@@ -121,20 +121,27 @@ print("\nWhat This Report Shows")
 print("-" * 80)
 print("""
 This report analyzes job postings from Canada's Social and Solidarity Economy
-(SSE) to understand what skills employers need, how skills connect to each other,
-and how different types of organizations differ in their hiring patterns.
+(SSE) to reveal patterns in what skills employers actually need when they hire.
 
-The SSE includes cooperatives, nonprofits, social enterprises, and other
-organizations that balance social mission with economic activity.
+THE SSE INCLUDES:
+  • Cooperatives (worker-owned businesses, housing co-ops, credit unions)
+  • Nonprofits (charities, associations, foundations)
+  • Social enterprises (businesses with social missions)
+  • Community organizations
 
-We'll walk through:
-  • Which skills are most in demand (and how often they appear)
-  • How skills cluster together (skills that tend to appear in the same jobs)
-  • How organizational context matters (does governance type predict skills?)
-  • Non-obvious patterns that emerge when we look at the data systematically
+WHAT YOU'LL LEARN:
+  1. Which skills show up most often in job postings
+  2. Which skills tend to appear together (skill combinations employers look for)
+  3. How different types of organizations (sectors and governance models) need different skills
+  4. Surprising patterns that only show up when we analyze lots of data at once
 
-The goal is to help you understand the SSE labour market through data,
-explaining both what we found and how we found it.
+WHY THIS MATTERS:
+If you're looking for work in the SSE, this tells you which skills to develop.
+If you're hiring, this shows what your peers are looking for. If you're making
+policy or designing training programs, this reveals actual labour market needs.
+
+We'll explain our methods as we go, so you understand where numbers come from
+and what they mean - not just what the findings are.
 """)
 
 print(f"\nDataset Overview")
@@ -148,15 +155,24 @@ print(f"Organizations in database: {len(orgs_df):,}")
 # ============================================================================
 
 print("\n\n" + "=" * 80)
-print("PART 1: SKILL DEMAND")
+print("PART 1: SKILL DEMAND - WHAT EMPLOYERS ARE LOOKING FOR")
 print("=" * 80)
 print("""
-First, let's look at which skills appear most often across all job postings.
-This tells us what the SSE labour market values right now.
+Let's start simple: which skills appear most often in job postings?
 
-We count how many jobs mention each skill and calculate what percentage of
-all jobs require it. A skill appearing in 40% of jobs is nearly universal;
-one in 5% is specialized but still significant.
+HOW TO READ THIS:
+  • "Jobs" column = number of postings that mentioned this skill
+  • "Pct" column = percentage of ALL jobs that want this skill
+
+WHAT THE PERCENTAGES MEAN:
+  • 40%+ = Nearly universal skill (most jobs want it)
+  • 20-40% = Very common skill (many jobs want it)
+  • 10-20% = Common skill (substantial demand)
+  • 5-10% = Specialized but significant
+  • Under 5% = Niche or emerging skill
+
+Think of these as your "market signals" - if you're building skills,
+start with the most common ones in your area of interest.
 """)
 
 skill_freq = Counter(s for skills in jobs_with_orgs["skills"] for s in skills)
@@ -183,21 +199,34 @@ print(f"appearing in {most_common_count} jobs ({100*most_common_count/n_jobs:.1f
 # ============================================================================
 
 print("\n\n" + "=" * 80)
-print("PART 2: HOW SKILLS CONNECT")
+print("PART 2: SKILL COMBINATIONS - WHAT GOES TOGETHER")
 print("=" * 80)
 print("""
-Skills don't exist in isolation. Jobs typically require multiple skills working
-together. Understanding which skills co-occur (appear in the same job posting)
-helps us see natural skill combinations.
+Skills rarely work alone. Most jobs need multiple skills working together.
+Understanding which skills appear in the SAME job posting tells us about
+natural skill combinations.
 
-We use a metric called "lift" to measure co-occurrence strength:
-  • Lift = (how often A and B appear together) / (how often we'd expect by chance)
-  • Lift > 1 means the pair appears together MORE than random chance
-  • Lift < 1 means they appear together LESS than random
-  • Higher lift = stronger connection between the skills
+EXAMPLE: If "project management" and "budgeting" appear together often,
+that suggests employers want these as a package. If you have one, learning
+the other makes you more competitive.
 
-We also count raw occurrences to filter out noise (rare pairs might have high
-lift by accident, so we only consider pairs appearing in 5+ jobs).
+HOW WE MEASURE CONNECTIONS:
+We use a measure called "lift" (think of it as "connection strength"):
+
+  • Lift = How often two skills appear together ÷ How often we'd expect by random chance
+  • Lift = 1.0 means "appearing together at random rates" (no special connection)
+  • Lift = 2.0 means "appearing together TWICE as often as random" (strong connection)
+  • Lift = 3.0 means "appearing together THREE times as often" (very strong connection)
+
+WHY THIS MATTERS:
+High lift scores reveal skill combinations employers specifically look for.
+If two skills have high lift, having both makes you much more valuable than
+having just one.
+
+STATISTICAL NOTE: We only show pairs that appear in 5+ jobs AND pass a
+statistical test (p < 0.05), which means we're confident the pattern is real,
+not just random chance. "Expected" column shows what we'd see if skills
+appeared randomly - compare to actual "count" to see the difference.
 """)
 
 pair_counts = Counter()
@@ -252,11 +281,14 @@ significant_pairs = cooccur[
     (cooccur["p_value"] < SIGNIFICANCE_LEVEL)
 ]
 
-print(f"Statistically significant pairs (p < {SIGNIFICANCE_LEVEL}): {len(significant_pairs):,}")
-print(f"\nTop 30 Co-Occurring Skill Pairs (by frequency, statistically significant)")
+print(f"Pairs that appear together frequently and reliably: {len(significant_pairs):,}")
+print(f"(These passed our quality tests: appear in 5+ jobs, statistically significant)")
+print(f"\nTop 30 Skill Combinations")
 print("-" * 80)
-print("Pairs shown have appeared together in at least 5 jobs with p < 0.05.")
-print("'Expected' shows how many times we'd see this pair by chance alone.")
+print("Reading this table:")
+print("  • Count = jobs where both skills appear")
+print("  • Expected = jobs we'd expect if random (baseline)")
+print("  • Lift = how much stronger than random (higher = stronger connection)")
 print()
 print(significant_pairs.head(30)[["skill_a", "skill_b", "count", "expected", "lift"]].to_string(index=False))
 
@@ -265,22 +297,38 @@ print(significant_pairs.head(30)[["skill_a", "skill_b", "count", "expected", "li
 # ============================================================================
 
 print("\n\n" + "=" * 80)
-print("PART 3: DISCOVERING SKILL CLUSTERS")
+print("PART 3: SKILL FAMILIES - GROUPS THAT WORK TOGETHER")
 print("=" * 80)
 print("""
-Rather than hand-picking skill categories, we let the data show us which
-skills naturally group together. We use network analysis and machine learning:
+Now we take skill combinations to the next level. Instead of just looking
+at pairs, we use machine learning to find entire FAMILIES of skills that
+work together.
 
-1. Build a network where each skill is a node
-2. Draw edges between skills that co-occur frequently (5+ jobs, lift ≥ 1.5)
-3. Use clustering algorithms to find groups of tightly connected skills
+WHAT IS A SKILL CLUSTER?
+Think of it like friend groups. If Alice often hangs out with Bob, and Bob
+often hangs out with Carol, and Carol often hangs out with Alice, they form
+a natural group. We do the same with skills - finding groups where all the
+skills frequently appear together.
 
-This is called "unsupervised learning" - we don't tell the algorithm what
-clusters to find; it discovers patterns in the co-occurrence data.
+HOW WE FIND THEM:
+1. Build a network: Each skill is a point, connections between skills that
+   appear together frequently are lines between them
+2. Look for tight groups: Skills that are all connected to each other
+3. Use algorithms to find the natural dividing lines
 
-We use hierarchical clustering, which builds a tree of similarities and cuts
-it at the optimal level (determined by silhouette scores, which measure how
-well-separated and internally cohesive the clusters are).
+This is called "unsupervised learning" - we don't tell the computer what
+groups to find. We let the patterns in the data reveal themselves.
+
+MEASURING QUALITY:
+We use "silhouette scores" to check if our groups make sense:
+  • Score above 0.50 = Groups are clearly distinct and well-defined
+  • Score 0.25-0.50 = Groups are decent but overlapping
+  • Score below 0.25 = Groups are fuzzy (maybe there aren't natural divisions)
+
+WHY THIS MATTERS:
+These clusters might represent job families or functional areas. Understanding
+them helps you see what skills "package together" in the real labour market,
+not just in theory.
 """)
 
 
@@ -310,15 +358,16 @@ def find_optimal_cluster_count(distance_matrix, skill_list, max_k=20):
     """
     Determine optimal number of clusters using silhouette analysis.
 
-    Silhouette scores range from -1 to 1:
-    - Score > 0.5: Strong structure
-    - Score 0.25-0.5: Moderate structure
-    - Score < 0.25: Weak or artificial structure
+    Silhouette scores measure cluster quality:
+    - Score > 0.5: Strong, well-separated clusters
+    - Score 0.25-0.5: Moderate clustering structure
+    - Score < 0.25: Weak clustering (groups overlap significantly)
 
     Returns optimal k and all scores for inspection.
     """
     if not _validate_sample_size(len(skill_list), "cluster analysis"):
-        print(f"\nWARNING: Sample size ({len(skill_list)}) below recommended minimum.")
+        print(f"\nNOTE: We have {len(skill_list)} skills to group. Ideally we'd have {MIN_SAMPLE_SIZE}+")
+        print("Results will still be useful but may be less stable.")
 
     silhouette_scores = []
     k_range = range(2, min(max_k + 1, len(skill_list)))
@@ -339,21 +388,26 @@ def find_optimal_cluster_count(distance_matrix, skill_list, max_k=20):
     optimal_k = list(k_range)[optimal_idx]
     optimal_score = silhouette_scores[optimal_idx]
 
-    print("\nTesting different numbers of clusters...")
-    print("(Silhouette scores range from -1 to 1; higher = better separation)")
-    print("(Scores > 0.5 indicate strong structure; < 0.25 suggest weak clustering)")
-    print("\nk  | Silhouette Score | Interpretation")
-    print("---|------------------|----------------")
+    print("\nTesting different numbers of groups...")
+    print("(Looking for the grouping that creates the clearest, most distinct families)")
+    print("\nNumber of | Quality  | Interpretation")
+    print("Groups    | Score    |")
+    print("----------|----------|----------------")
     for k, score in zip(k_range, silhouette_scores):
-        interpretation = "Strong" if score > 0.5 else "Moderate" if score > 0.25 else "Weak"
-        marker = " ← OPTIMAL" if k == optimal_k else ""
-        print(f"{k:2d} | {score:.4f}          | {interpretation}{marker}")
+        if score > 0.5:
+            interpretation = "Strong separation"
+        elif score > 0.25:
+            interpretation = "Moderate groups"
+        else:
+            interpretation = "Weak/overlapping"
+        marker = " ← BEST FIT" if k == optimal_k else ""
+        print(f"{k:2d}        | {score:.3f}    | {interpretation}{marker}")
 
-    print(f"\nSelected {optimal_k} clusters (highest silhouette score: {optimal_score:.4f})")
+    print(f"\nWe'll use {optimal_k} groups (clearest structure with quality score: {optimal_score:.3f})")
 
     if optimal_score < 0.25:
-        print("WARNING: Low silhouette score suggests weak clustering structure.")
-        print("Results should be interpreted cautiously.")
+        print("\nNOTE: The quality score is low, which means these groups overlap quite a bit.")
+        print("The clusters are still useful patterns, but boundaries between them aren't sharp.")
 
     return optimal_k, list(zip(k_range, silhouette_scores))
 
@@ -435,10 +489,12 @@ def generate_cluster_name(skills, skill_freq, max_skills=3):
 
 # Build network and discover clusters
 G = build_skill_network(cooccur, min_count=MIN_COOCCUR_COUNT, min_lift=MIN_LIFT, max_p=SIGNIFICANCE_LEVEL)
-print(f"\nSkill network statistics:")
-print(f"  Nodes (skills): {G.number_of_nodes()}")
-print(f"  Edges (skill pairs): {G.number_of_edges()}")
-print(f"  Connected components: {nx.number_connected_components(G)}")
+print(f"\nOur skill network:")
+print(f"  Skills analyzed: {G.number_of_nodes()}")
+print(f"  Strong connections found: {G.number_of_edges()}")
+print(f"  (A connection means two skills appear together frequently, lift ≥ {MIN_LIFT})")
+print(f"  Separate sub-networks: {nx.number_connected_components(G)}")
+print(f"  (This tells us if skills form one big connected web or separate islands)")
 
 if G.number_of_edges() > 0:
     # Calculate network modularity as a quality metric
@@ -446,8 +502,11 @@ if G.number_of_edges() > 0:
         # Community detection for modularity calculation
         communities = nx.community.greedy_modularity_communities(G, weight='weight')
         modularity = nx.community.modularity(G, communities, weight='weight')
-        print(f"  Network modularity: {modularity:.3f}")
-        print(f"    (Modularity > 0.3 suggests strong community structure)")
+        print(f"\n  Network modularity: {modularity:.3f}")
+        if modularity > 0.3:
+            print(f"  (This is good! Values > 0.3 mean skills naturally form distinct communities)")
+        else:
+            print(f"  (Lower modularity means skills are more evenly mixed across the network)")
     except:
         pass
 
@@ -455,8 +514,10 @@ clusters = hierarchical_clustering(G, skill_freq)
 
 # Analyze cluster membership
 skill_sets = [set(skills) for skills in jobs_with_orgs["skills"]]
-print(f"\n\nDiscovered Clusters and Their Characteristics")
+print(f"\n\nThe Skill Families We Found")
 print("-" * 80)
+print("Each family represents skills that frequently appear together in job postings.")
+print("Think of them as different 'flavors' of work in the SSE.\n")
 
 for cluster in clusters:
     cluster_skills = set(cluster["skills"])
@@ -465,30 +526,43 @@ for cluster in clusters:
     jobs_with_cluster = sum(1 for job_skills in skill_sets if len(job_skills & cluster_skills) >= 2)
     pct = 100 * jobs_with_cluster / n_jobs
 
-    print(f"\nCluster {cluster['cluster_id'] + 1}: {name}")
-    print(f"  Size: {cluster['size']} skills")
-    print(f"  Jobs requiring 2+ skills from this cluster: {jobs_with_cluster} ({pct:.1f}%)")
-    print(f"  Top skills: {', '.join(_skill_label(s) for s in cluster['skills'][:8])}")
+    print(f"\nFamily #{cluster['cluster_id'] + 1}: {name}")
+    print(f"  Skills in this family: {cluster['size']}")
+    print(f"  Jobs using this skill combination: {jobs_with_cluster} ({pct:.1f}% of all jobs)")
+    print(f"  Key skills: {', '.join(_skill_label(s) for s in cluster['skills'][:8])}")
     if len(cluster["skills"]) > 8:
-        print(f"  ... and {len(cluster['skills']) - 8} more")
+        print(f"  Plus {len(cluster['skills']) - 8} more related skills")
+
+    # Add interpretation
+    if pct > 30:
+        print(f"  → This is a CORE skill family in the SSE")
+    elif pct > 15:
+        print(f"  → This is a COMMON skill family")
+    elif pct > 5:
+        print(f"  → This is a SPECIALIZED skill family")
+    else:
+        print(f"  → This is a NICHE skill family")
 
 # ============================================================================
 # ORGANIZATIONAL CONTEXT: SECTORS
 # ============================================================================
 
 print("\n\n" + "=" * 80)
-print("PART 4: SKILLS BY SECTOR")
+print("PART 4: HOW DIFFERENT SECTORS NEED DIFFERENT SKILLS")
 print("=" * 80)
 print("""
-Organizations in the SSE work across many sectors (healthcare, education,
-community development, arts & culture, etc.). Do different sectors look for
-different skills?
+The SSE isn't one labour market - it's many. Organizations work in different
+sectors (healthcare, arts, housing, environment, etc.), and each has its own
+skill needs.
 
-Here we analyze which skills are most in-demand within each sector. We can
-identify:
-  • Sector-specific skills (e.g., "counseling" in health & social services)
-  • Cross-sector skills that appear everywhere (e.g., "communication")
-  • Sectors with specialized vs. generalist skill requirements
+WHY THIS MATTERS:
+  • Job seekers: See which sectors value skills you have (or want to build)
+  • Sector switchers: Understand what new skills you'd need
+  • Employers: Benchmark your skill needs against your sector
+  • Training providers: See actual demand by sector
+
+We analyze which skills are most wanted within each sector, revealing both
+sector-specific needs and cross-sector patterns.
 """)
 
 jobs_with_sector = jobs_with_orgs[jobs_with_orgs["sector_id"].notna()].copy()
@@ -525,20 +599,38 @@ if n_jobs_with_sector >= MIN_SAMPLE_SIZE:
 # ============================================================================
 
 print("\n\n" + "=" * 80)
-print("PART 5: SKILLS BY GOVERNANCE TYPE")
+print("PART 5: HOW ORGANIZATIONAL STRUCTURE SHAPES SKILL NEEDS")
 print("=" * 80)
 print("""
-The SSE includes diverse organizational forms, each with different governance
-structures:
-  • GOV_1: Cooperatives (worker-owned, consumer co-ops, etc.)
-  • GOV_2: Community-based organizations
-  • GOV_3: Social enterprises
-  • GOV_4: Nonprofits (member-based and charitable)
-  • GOV_5: Other SSE forms
-  • EXCLUDED: Not classified as SSE
+Not all SSE organizations are structured the same way. Their GOVERNANCE MODEL
+(how they're owned, controlled, and run) varies significantly:
 
-Does governance structure correlate with skill needs? For example, do worker
-cooperatives look for different skills than traditional nonprofits?
+  • GOV_1: COOPERATIVES
+    Worker-owned businesses, consumer co-ops, housing co-ops, credit unions
+    Key feature: Democratic member control
+
+  • GOV_2: COMMUNITY ORGANIZATIONS
+    Community-based groups, grassroots organizations
+    Key feature: Community-driven mission
+
+  • GOV_3: SOCIAL ENTERPRISES
+    Businesses with explicit social/environmental missions
+    Key feature: Revenue-generating with social purpose
+
+  • GOV_4: NONPROFITS
+    Charities, member-based associations, foundations
+    Key feature: Non-distribution constraint (no profit distribution)
+
+  • GOV_5: OTHER SSE FORMS
+    Indigenous organizations, hybrid models, emerging forms
+
+INTERESTING QUESTION:
+Does how an organization is structured affect what skills it needs?
+For example, do worker cooperatives (where workers are also owners) look for
+different skills than traditional charities?
+
+This matters because it reveals whether governance is just a legal detail or
+actually shapes the nature of work itself.
 """)
 
 jobs_with_gov = jobs_with_orgs[jobs_with_orgs["governance_category"].notna()].copy()
@@ -590,28 +682,43 @@ if len(jobs_with_subtype) > 0:
 # ============================================================================
 
 print("\n\n" + "=" * 80)
-print("PART 6: NON-OBVIOUS INSIGHTS")
+print("PART 6: SURPRISING PATTERNS IN THE DATA")
 print("=" * 80)
 print("""
-Now that we've seen the basic patterns, let's look for insights that aren't
-immediately obvious - patterns that only emerge when we analyze the data
-systematically.
+Now for the interesting part: patterns that you wouldn't know without
+analyzing the data systematically.
+
+These aren't just "most common" lists. They're insights that emerge when
+we look at relationships, compare groups, and apply statistical methods
+to lots of job postings at once.
+
+Think of this as "What would I miss if I only read 10-20 job postings by hand?"
 """)
 
 # Insight 1: Bridge skills (skills that connect different sectors)
-print("\n\n1. BRIDGE SKILLS: Connecting Across Sectors")
+print("\n\n1. BRIDGE SKILLS: Your Passport Across Sectors")
 print("-" * 80)
 print("""
-Some skills appear frequently in multiple sectors, acting as "bridges" that
-could help workers transition between sectors or allow organizations to
-collaborate across boundaries.
+Imagine you work in healthcare SSE but want to move to arts & culture SSE.
+Which skills would transfer? "Bridge skills" are the answer.
 
-We identify bridge skills using statistical criteria:
-  • Appears in at least 4 different sectors
-  • Appears in at least 10% of jobs in each of those 4+ sectors
-  • Has sufficient observations for reliable estimates (30+ total jobs)
+WHAT ARE BRIDGE SKILLS?
+Skills that show up frequently across MULTIPLE sectors. They're your
+transferable skills - useful no matter which part of the SSE you work in.
 
-Note: 10% threshold is a practical heuristic, not a statistical test.
+HOW WE IDENTIFY THEM:
+  • Appears significantly in at least 4 different sectors
+  • "Significantly" = shows up in 10%+ of jobs in those sectors
+  • Has enough data points to trust the pattern (30+ jobs total)
+
+WHY THE 10% THRESHOLD?
+It's a practical benchmark. If a skill is in 10%+ of jobs, it's not just
+appearing randomly - employers in that sector actively want it.
+
+WHO SHOULD CARE:
+  • Career changers: These skills help you pivot between sectors
+  • Employers: These skills help you hire from broader talent pools
+  • Trainers: Universal skills are high-ROI training investments
 """)
 
 if n_jobs_with_sector >= MIN_SAMPLE_SIZE:
@@ -659,20 +766,34 @@ else:
     print(f"\nInsufficient data for bridge skill analysis (n={n_jobs_with_sector}).")
 
 # Insight 2: Governance model skill differences
-print("\n\n2. GOVERNANCE-SPECIFIC SKILL PATTERNS")
+print("\n\n2. DOES GOVERNANCE STRUCTURE ACTUALLY MATTER?")
 print("-" * 80)
 print("""
-Do cooperatives hire for different skills than member-based nonprofits?
-We compare skills that are significantly more common in one governance type
-versus others.
+We're comparing cooperatives (GOV_1) with traditional nonprofits (GOV_4)
+to see if organizational structure correlates with different skill needs.
 
-Statistical approach:
-  • Use chi-square test to assess if differences are statistically significant
-  • Require minimum 3 occurrences and p < 0.05 for significance
-  • Show percentage point differences (e.g., 35% vs 15% = 20 pp difference)
+WHAT WE'RE LOOKING FOR:
+Skills that are significantly MORE common in one type versus the other.
 
-Limitations: Multiple comparisons increase false positive risk. Interpret
-with caution and consider practical significance alongside statistical significance.
+THE METHOD:
+  • Calculate how often each skill appears in each governance type (as %)
+  • Use statistical tests (chi-square) to verify differences aren't random
+  • Only show differences that are both large (15+ percentage points) AND
+    statistically significant (p < 0.05)
+
+WHAT "P < 0.05" MEANS:
+There's less than a 5% chance this pattern happened randomly. In other words,
+we're at least 95% confident the difference is real.
+
+IMPORTANT CAVEAT:
+We're comparing many skills at once ("multiple comparisons"). This increases
+the chance that some "significant" findings are false alarms. Treat these as
+exploratory findings that suggest hypotheses, not proven facts.
+
+WHAT THIS CAN'T TELL US:
+Whether governance CAUSES these differences. Maybe cooperatives are in different
+sectors than nonprofits, or different sizes, or in different regions - and THAT'S
+what drives skill differences. This analysis finds correlations, not causes.
 """)
 
 if n_jobs_with_gov >= MIN_SAMPLE_SIZE and "GOV_1" in gov_counts.index and "GOV_4" in gov_counts.index:
@@ -708,14 +829,19 @@ if n_jobs_with_gov >= MIN_SAMPLE_SIZE and "GOV_1" in gov_counts.index and "GOV_4
 
         gov1_distinctive.sort(key=lambda x: x[1] - x[2], reverse=True)
 
-        print(f"\nSkills more common in GOV_1 (Cooperatives, n={len(gov1_jobs)})")
-        print("vs GOV_4 (Nonprofits, n={}):".format(len(gov4_jobs)))
+        print(f"\nSkills more common in GOV_1 (Cooperatives, n={len(gov1_jobs)} jobs)")
+        print(f"compared to GOV_4 (Nonprofits, n={len(gov4_jobs)} jobs):")
         print("-" * 80)
+        print("Reading this: '35.0% vs 15.0%' means 35% of cooperative jobs want this skill,")
+        print("but only 15% of nonprofit jobs do - a 20 percentage point gap.")
+        print()
         if gov1_distinctive:
             for skill, pct1, pct4, p_val in gov1_distinctive[:10]:
-                print(f"  {_skill_label(skill)}: {pct1*100:.1f}% vs {pct4*100:.1f}% (p={p_val:.3f})")
+                gap = (pct1 - pct4) * 100
+                print(f"  {_skill_label(skill)}: {pct1*100:.1f}% vs {pct4*100:.1f}% (p={p_val:.3f}, gap={gap:.1f}pp)")
         else:
             print("  No statistically significant differences found.")
+            print("  (This could mean both types need similar skills, or we need more data)")
 
         # Find skills significantly more common in GOV_4
         gov4_distinctive = []
@@ -741,11 +867,12 @@ if n_jobs_with_gov >= MIN_SAMPLE_SIZE and "GOV_1" in gov_counts.index and "GOV_4
         gov4_distinctive.sort(key=lambda x: x[1] - x[2], reverse=True)
 
         print(f"\nSkills more common in GOV_4 (Nonprofits)")
-        print("vs GOV_1 (Cooperatives):")
+        print("compared to GOV_1 (Cooperatives):")
         print("-" * 80)
         if gov4_distinctive:
             for skill, pct4, pct1, p_val in gov4_distinctive[:10]:
-                print(f"  {_skill_label(skill)}: {pct4*100:.1f}% vs {pct1*100:.1f}% (p={p_val:.3f})")
+                gap = (pct4 - pct1) * 100
+                print(f"  {_skill_label(skill)}: {pct4*100:.1f}% vs {pct1*100:.1f}% (p={p_val:.3f}, gap={gap:.1f}pp)")
         else:
             print("  No statistically significant differences found.")
     else:
@@ -755,23 +882,40 @@ else:
     print(f"\nInsufficient data for governance comparison (n={n_jobs_with_gov}).")
 
 # Insight 3: Sector specialization
-print("\n\n3. SECTOR SPECIALIZATION: Generalists vs. Specialists")
+print("\n\n3. SPECIALIST SECTORS VS. GENERALIST SECTORS")
 print("-" * 80)
 print("""
-Some sectors have highly specialized skill requirements (many unique skills,
-few shared with other sectors), while others hire generalists (common skills
-used everywhere).
+Some sectors need very specialized skills (think: healthcare with medical skills).
+Others hire more for general-purpose skills anyone might have (communication,
+organization, etc.).
 
-We measure this by looking at:
-  • Skill diversity: How many unique skills per job (average)
-  • Skill exclusivity: What % of skills are 80%+ concentrated in this sector
+This matters for career planning:
+  • Specialist sectors: Need specific training, but once you have it, strong fit
+  • Generalist sectors: Easier to enter, skills transfer more broadly
 
-Interpretation:
-  • High diversity + high exclusivity = specialized sector (niche skills)
-  • Low diversity + low exclusivity = generalist sector (common skills)
+HOW WE MEASURE:
+  1. SKILL DIVERSITY: Average number of skills per job
+     - More skills = jobs require broader skill sets
+     - Fewer skills = more focused roles
 
-Note: Exclusivity threshold (80%) is a practical heuristic for sector-specific skills.
-Only analyzing sectors with 30+ jobs for statistical reliability.
+  2. SKILL EXCLUSIVITY: % of skills that are sector-specific (80%+ in one sector)
+     - High exclusivity = sector has unique skills not used elsewhere
+     - Low exclusivity = sector uses common skills
+
+INTERPRETING THE PATTERNS:
+  • High diversity + high exclusivity = Very specialized sector
+    (many skills needed, most are unique to this sector)
+
+  • Low diversity + low exclusivity = Very generalist sector
+    (fewer skills needed, most are common everywhere)
+
+  • High diversity + low exclusivity = Complex generalist sector
+    (many skills needed, but they're transferable)
+
+NOTE: The 80% threshold is a practical rule of thumb. A skill appearing in
+80%+ of one sector and only 20% elsewhere is clearly sector-specific.
+
+We only analyze sectors with 30+ jobs to ensure reliability.
 """)
 
 if n_jobs_with_sector >= MIN_SAMPLE_SIZE:
@@ -816,19 +960,31 @@ else:
     print(f"\nInsufficient data for sector specialization analysis (n={n_jobs_with_sector}).")
 
 # Insight 4: Remote work predictors
-print("\n\n4. SKILLS THAT PREDICT REMOTE WORK")
+print("\n\n4. SKILLS THAT PREDICT REMOTE WORK OPPORTUNITIES")
 print("-" * 80)
 print("""
-With is_remote data available for jobs, we can identify skills that are
-strong predictors of remote work opportunities.
+Want to work remotely? Some skills are much more common in remote job postings
+than in on-site jobs. This reveals which types of work are more location-flexible.
 
-Statistical approach:
-  • Compare skill frequencies in remote vs. on-site jobs
-  • Use chi-square test for statistical significance (p < 0.05)
-  • Require minimum 5 occurrences in remote jobs
-  • Show both percentage differences and relative ratios
+WHY THIS IS USEFUL:
+  • Job seekers: Target skills that lead to remote opportunities
+  • Employers: Understand which roles are easier to hire remotely
+  • Policy: See which SSE work can support distributed employment
 
-This helps identify skills associated with location-flexible work.
+THE APPROACH:
+  • Compare skill frequencies in remote vs. on-site job postings
+  • Look for skills that are 50%+ more common in remote jobs
+  • Verify with statistical tests (chi-square, p < 0.05)
+  • Require at least 5 occurrences in remote jobs (avoid flukes)
+
+HOW TO READ THE RESULTS:
+"Remote 45%, On-site 15%" means:
+  - 45% of remote jobs want this skill
+  - Only 15% of on-site jobs want it
+  - This skill is 3x more common in remote roles (strong signal!)
+
+This doesn't mean you MUST have these skills to work remotely, but they
+indicate job types that are commonly remote-friendly in the SSE.
 """)
 
 if "is_remote" in jobs_with_orgs.columns:
@@ -887,14 +1043,23 @@ else:
     print("\nRemote work data not available in dataset.")
 
 # Insight 5: Skill cluster distribution across governance
-print("\n\n5. SKILL CLUSTER ADOPTION BY GOVERNANCE TYPE")
+print("\n\n5. WHICH GOVERNANCE TYPES USE WHICH SKILL FAMILIES")
 print("-" * 80)
 print("""
-We discovered skill clusters earlier through network analysis. Now we can see
-if different governance types preferentially adopt different clusters.
+Remember those skill families (clusters) we discovered in Part 3? Now we can
+see if different types of organizations tend to use different families.
 
-This reveals whether organizational structure correlates with the type of
-work being done (and skills needed).
+EXAMPLE: Maybe cooperatives draw heavily from one skill family (participatory
+decision-making skills?) while nonprofits draw from another (fundraising and
+grant writing?).
+
+This is exploratory - we're looking for patterns that might suggest how
+organizational structure relates to the type of work being done.
+
+HOW TO READ THIS:
+"GOV_1: 45%" means 45% of cooperative job postings require 2+ skills from
+this family. Higher percentage = this family is more central to that
+governance type's work.
 """)
 
 if n_jobs_with_gov > 0 and clusters:
@@ -912,14 +1077,16 @@ if n_jobs_with_gov > 0 and clusters:
     jobs_with_orgs["cluster_membership"] = job_cluster_membership
 
     # Analyze cluster adoption by governance
-    print(f"\nCluster Adoption Rates by Governance Type")
+    print(f"\nHow Different Governance Types Use Skill Families")
     print("-" * 80)
+    print("Showing % of jobs in each governance type that require 2+ skills from each family")
+    print()
 
     for cluster in clusters[:5]:  # Top 5 clusters only
         cluster_id = cluster["cluster_id"]
         cluster_name = generate_cluster_name(cluster["skills"], skill_freq)
 
-        print(f"\n{cluster_name} (Cluster {cluster_id + 1})")
+        print(f"\n{cluster_name} (Family #{cluster_id + 1})")
 
         for gov in sorted(gov_counts.index):
             if gov == "EXCLUDED":
@@ -934,87 +1101,156 @@ if n_jobs_with_gov > 0 and clusters:
                     if cluster_id in clusters_list
                 )
                 pct = 100 * jobs_with_cluster / len(gov_jobs_filtered)
-                print(f"  {gov}: {pct:.1f}% ({jobs_with_cluster}/{len(gov_jobs_filtered)} jobs)")
+
+                # Add interpretation markers
+                if pct > 40:
+                    marker = " ← CORE to this type"
+                elif pct > 25:
+                    marker = " ← Common"
+                elif pct > 10:
+                    marker = ""
+                else:
+                    marker = " (rare)"
+
+                print(f"  {gov}: {pct:.1f}% ({jobs_with_cluster}/{len(gov_jobs_filtered)} jobs){marker}")
 
 # ============================================================================
 # SUMMARY AND METHODOLOGICAL NOTES
 # ============================================================================
 
 print("\n\n" + "=" * 80)
-print("WHAT WE LEARNED")
+print("KEY TAKEAWAYS")
 print("=" * 80)
 print("""
-This data-driven analysis of Canadian SSE job postings reveals:
+After analyzing thousands of SSE job postings, here's what the data reveals:
 
-1. DEMAND PATTERNS: The SSE values both soft skills (communication, teamwork)
-   and sector-specific technical skills. The most in-demand skills appear in
-   30-40% of jobs, indicating they're broadly useful but not universal.
+1. THE SSE VALUES BOTH SOFT AND TECHNICAL SKILLS
+   The most in-demand skills (appearing in 30-40% of jobs) mix interpersonal
+   abilities (communication, teamwork) with technical capacities (specific
+   tools and methods). Neither alone is enough.
 
-2. SKILL CLUSTERS: Skills group into natural clusters based on co-occurrence,
-   discovered through network analysis rather than predetermined categories.
-   These clusters likely represent distinct job families or functional areas.
+2. SKILLS FORM NATURAL FAMILIES
+   Skills group into clusters based on how they appear together. These likely
+   represent different types of work in the SSE - not artificial categories
+   we imposed, but patterns that emerged from actual hiring practices.
 
-3. SECTOR DIFFERENCES: Different sectors show distinct skill profiles. Some
-   sectors are highly specialized (unique skills), while others draw from a
-   common pool of generalist skills.
+3. SECTORS HAVE DISTINCT SKILL PROFILES
+   Healthcare SSE doesn't look like arts & culture SSE. Some sectors are
+   highly specialized (unique skills), others draw from a common pool.
+   Choose your sector based on the skills you have or want to build.
 
-4. GOVERNANCE MATTERS: Organizational governance type correlates with skill
-   needs. Cooperatives, nonprofits, and social enterprises each have somewhat
-   different hiring patterns, reflecting their different operational models.
+4. GOVERNANCE STRUCTURE CORRELATES WITH SKILLS
+   How an organization is structured (cooperative, nonprofit, social enterprise)
+   relates to what skills it needs. This isn't just legal paperwork - it
+   reflects different ways of working.
 
-5. BRIDGE SKILLS: Certain skills act as bridges across sectors, appearing
-   significantly in multiple domains. Workers with these skills have more
-   flexibility to move between sectors.
+5. BRIDGE SKILLS OFFER FLEXIBILITY
+   Certain skills appear significantly across multiple sectors. These are your
+   transferable skills - invest in them if you want career flexibility within
+   the SSE.
 
-6. REMOTE WORK PATTERNS: Specific skills predict remote work opportunities,
-   suggesting certain job types are more amenable to distributed work.
+6. REMOTE WORK HAS A SKILL PROFILE
+   Some skills strongly predict remote work opportunities. If location
+   flexibility matters to you, develop skills that lead to remote-friendly roles.
 
-The key insight: The SSE labour market is not monolithic. Understanding the
-interplay between skills, sectors, and governance types helps job seekers,
-employers, and policy makers make better decisions.
+THE BIG PICTURE:
+The SSE labour market isn't one thing - it's a diverse ecosystem. Understanding
+where your skills fit (or what skills you need) requires looking at the
+intersection of sector, governance type, and work mode. This data analysis
+reveals those patterns so you can make informed decisions.
 """)
 
 print("\n\n" + "=" * 80)
-print("METHODOLOGICAL NOTES AND LIMITATIONS")
+print("ABOUT OUR METHODS (FOR THE CURIOUS)")
 print("=" * 80)
 print(f"""
-DATA QUALITY:
-  • Total jobs analyzed: {n_jobs:,}
-  • Jobs with organizational context: {n_jobs_with_org:,} ({100*n_jobs_with_org/n_jobs:.1f}%)
-  • Statistical minimum sample size threshold: {MIN_SAMPLE_SIZE}
+This report uses data science and statistical methods to find patterns in
+job postings. Here's how we did it, in plain language:
 
-STATISTICAL METHODS:
-  • Co-occurrence lift: Ratio of observed to expected frequency under independence
-  • Statistical significance: Chi-square tests with α = {SIGNIFICANCE_LEVEL}
-  • Clustering: Hierarchical agglomerative clustering with average linkage
-  • Distance metric: Inverse lift (d = 1/lift), bounded to [0,1]
-  • Cluster quality: Silhouette scores (>0.5 = strong, 0.25-0.5 = moderate, <0.25 = weak)
+HOW WE COLLECTED DATA:
+  • Analyzed {n_jobs:,} SSE job postings from Canadian organizations
+  • {100*n_jobs_with_org/n_jobs:.1f}% linked to organizational data (sector, governance type)
+  • Used a minimum threshold of {MIN_SAMPLE_SIZE} jobs for most analyses (below that,
+    patterns become unreliable)
 
-KEY ASSUMPTIONS:
-  • Skills are accurately extracted and normalized from job postings
-  • Co-occurrence implies functional relationship (may not always hold)
-  • Distance from inverse lift approximates valid metric (triangle inequality not guaranteed)
-  • Organizational categories (sector, governance) are correctly assigned
-  • Sample represents broader SSE labour market (selection bias may exist)
+HOW WE MEASURED CONNECTIONS:
+  • "Lift" = how often two skills appear together vs. random chance
+    (Lift of 2.0 = appearing together twice as often as random)
 
-LIMITATIONS:
-  • Multiple comparisons not corrected (increases false positive risk for rare findings)
-  • Temporal dynamics not captured (snapshot, not time series)
-  • Geographic variation not analyzed
-  • Causality cannot be inferred (correlation only)
-  • Small subgroups may produce unstable estimates despite statistical tests
-  • Threshold choices (10% for bridge skills, 80% for exclusivity) are heuristics, not statistically derived
+  • "Statistical significance" (p < 0.05) = less than 5% chance the pattern
+    is random noise. We use chi-square tests to verify patterns are real.
 
-VERIFICATION:
-  • All percentage calculations verified against source counts
-  • Clustering algorithms use standard sklearn implementations
-  • Statistical tests use scipy implementations (chi-square)
-  • Network metrics use networkx standard implementations
+  • "Expected frequency" = what we'd see if skills appeared randomly,
+    calculated from how common each skill is overall
 
-REPRODUCIBILITY:
-  • Random seed not set (clustering may vary slightly on re-run due to tie-breaking)
-  • All thresholds and parameters defined as constants at top of analysis sections
-  • Data sources: {jobs_path.name}, {orgs_path.name}
+HOW WE FOUND SKILL FAMILIES:
+  • Built a network connecting skills that frequently appear together
+  • Used clustering algorithms (hierarchical agglomerative clustering) to
+    find natural groups
+  • Measured quality with "silhouette scores" - higher means clearer groups
+  • Let the data reveal patterns instead of imposing predetermined categories
+
+WHAT THIS CAN TELL US:
+  ✓ Which skills appear frequently (demand)
+  ✓ Which skills appear together (combinations)
+  ✓ How different org types differ (comparisons)
+  ✓ Statistical confidence in patterns (not just anecdotes)
+
+WHAT THIS CANNOT TELL US:
+  ✗ Causation (only correlation - we see patterns, not causes)
+  ✗ Future trends (this is a snapshot, not prediction)
+  ✗ Why employers want these skills (we see what, not why)
+  ✗ Whether candidates actually have these skills (demand, not supply)
+""")
+
+print("\n\n" + "=" * 80)
+print("LIMITATIONS AND CAVEATS")
+print("=" * 80)
+print("""
+Every analysis has limits. Here's what this report cannot tell you:
+
+1. CAUSATION VS. CORRELATION
+   We can see that cooperatives and nonprofits have different skill patterns,
+   but we don't know WHY. Is it because of governance structure itself? Or
+   because they work in different sectors? Or different sizes? Or different
+   regions? This analysis finds associations, not causes.
+
+2. THE MULTIPLE COMPARISONS PROBLEM
+   We ran many statistical tests (every skill, every sector, etc.). When you
+   run hundreds of tests, some will appear "significant" by pure chance, even
+   with p < 0.05. Think of these findings as suggesting hypotheses to explore
+   further, not proven facts.
+
+3. THIS IS A SNAPSHOT, NOT A MOVIE
+   This analysis captures one moment in time. It doesn't show trends,
+   seasonal patterns, or how the labour market is changing. "Most in-demand
+   now" doesn't mean "most in-demand in 2 years."
+
+4. GEOGRAPHIC LIMITS
+   If jobs are from different regions, and we haven't separated by region,
+   we might be mixing different regional labour markets. A skill in-demand
+   in Toronto might not be in-demand in rural Saskatchewan.
+
+5. SKILL EXTRACTION QUALITY
+   We assume skills are correctly identified and named in job postings.
+   Real-world job postings are messy - synonyms, misspellings, vague terms.
+   Our skill extraction and normalization does its best, but isn't perfect.
+
+6. SAMPLE REPRESENTATION
+   Do these job postings represent the whole SSE labour market? Or just the
+   part that posts jobs on certain platforms? Selection bias might mean
+   we're missing certain types of organizations or jobs.
+
+7. THRESHOLDS ARE HEURISTICS
+   Choices like "10% for bridge skills" or "80% for exclusivity" are
+   practical benchmarks, not statistically derived optimal values. Different
+   thresholds would yield somewhat different results.
+
+BOTTOM LINE:
+Use these findings as informative patterns and useful signals, not absolute
+truths. They're strongest for understanding general trends and making
+relative comparisons (X is more common than Y), weaker for precise predictions
+or causal claims.
 """)
 
 print("\n" + "=" * 80)
