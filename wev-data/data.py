@@ -1,18 +1,23 @@
-import json
+# Bootstrap before any Python-3-only imports: `python` on PATH may be MAMP's
+# Python 2.7, which cannot even parse later lines (e.g. pathlib, *unpacking).
 import os
 import sys
+
+_venv_python = os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".venv", "bin", "python")
+)
+if os.path.isfile(_venv_python) and os.path.realpath(sys.executable) != os.path.realpath(
+    _venv_python
+):
+    try:
+        import pandas  # noqa: F401
+    except ImportError:
+        os.execv(_venv_python, [_venv_python] + sys.argv)
+
+import json
 from collections import Counter, defaultdict
 from itertools import combinations
 from pathlib import Path
-
-# `python` on PATH is MAMP's x86_64 binary. `python3` starts, but it does not
-# have the project packages. Re-run with the repo venv when pandas is missing.
-_venv_python = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "python"
-if _venv_python.exists() and Path(sys.executable).resolve() != _venv_python.resolve():
-    try:
-        import pandas  # noqa: F401
-    except ModuleNotFoundError:
-        os.execv(_venv_python, [str(_venv_python), *sys.argv])
 
 import pandas as pd
 import numpy as np
