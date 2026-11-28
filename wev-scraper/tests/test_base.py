@@ -568,6 +568,33 @@ def test_preflight_raises_after_all_samples_error():
     assert scraper._close_page_safely.call_count == 1
 
 
+def test_preflight_restores_processed_urls_after_sampling():
+    """CSI-style get_job_url mutates processed_urls; preflight must not keep those."""
+    scraper = StubScraper(make_source())
+    scraper.processed_urls = set()
+    detail = MagicMock()
+    scraper.safe_open_job_page = MagicMock(return_value=(detail, True))
+
+    def tracking_get_job_url(item):
+        url = f"https://example.com/job/{item}"
+        if url in scraper.processed_urls:
+            return None
+        scraper.processed_urls.add(url)
+        return url
+
+    scraper.get_job_url = tracking_get_job_url
+    scraper.get_listing_data = MagicMock(return_value={})
+    scraper._peek_core_fields = MagicMock(
+        return_value={"job_title": "Program Manager", "description": "Full role details."}
+    )
+    scraper.upload_error_screenshot_from_page = MagicMock()
+    scraper._close_page_safely = MagicMock()
+
+    scraper._run_layout_preflight(["a", "b"], max_samples=2)
+    assert scraper.processed_urls == set()
+    assert tracking_get_job_url("a") == "https://example.com/job/a"
+
+
 def test_preflight_skipped_via_env(monkeypatch):
     monkeypatch.setenv("SKIP_SCRAPER_PREFLIGHT", "1")
     scraper = StubScraper(make_source())
