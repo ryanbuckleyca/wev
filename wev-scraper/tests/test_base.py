@@ -520,6 +520,54 @@ def test_preflight_passes_on_later_sample_after_thin_first():
     assert scraper.safe_open_job_page.call_count == 2
 
 
+def test_preflight_continues_after_listing_and_extraction_errors():
+    scraper = StubScraper(make_source())
+    detail = MagicMock()
+    scraper.safe_open_job_page = MagicMock(return_value=(detail, True))
+    scraper.get_job_url = MagicMock(side_effect=[
+        "https://example.com/job/1",
+        "https://example.com/job/2",
+        "https://example.com/job/3",
+    ])
+    scraper.get_listing_data = MagicMock(side_effect=[
+        RuntimeError("stale listing locator"),
+        {},
+        {},
+    ])
+    scraper._peek_core_fields = MagicMock(side_effect=[
+        RuntimeError("extract blew up"),
+        {"job_title": "Program Manager", "description": "Full role details."},
+    ])
+    scraper.upload_error_screenshot_from_page = MagicMock()
+    scraper._close_page_safely = MagicMock()
+
+    scraper._run_layout_preflight(["a", "b", "c"], max_samples=3)
+    assert scraper.safe_open_job_page.call_count == 2
+    assert scraper._peek_core_fields.call_count == 2
+    assert scraper._close_page_safely.call_count == 2
+
+
+def test_preflight_raises_after_all_samples_error():
+    scraper = StubScraper(make_source())
+    detail = MagicMock()
+    scraper.safe_open_job_page = MagicMock(return_value=(detail, True))
+    scraper.get_job_url = MagicMock(side_effect=[
+        "https://example.com/job/1",
+        "https://example.com/job/2",
+    ])
+    scraper.get_listing_data = MagicMock(side_effect=[
+        RuntimeError("listing boom"),
+        {},
+    ])
+    scraper._peek_core_fields = MagicMock(side_effect=RuntimeError("extract boom"))
+    scraper.upload_error_screenshot_from_page = MagicMock()
+    scraper._close_page_safely = MagicMock()
+
+    with pytest.raises(RuntimeError, match="sample extraction failed"):
+        scraper._run_layout_preflight(["a", "b"], max_samples=2)
+    assert scraper._close_page_safely.call_count == 1
+
+
 def test_preflight_skipped_via_env(monkeypatch):
     monkeypatch.setenv("SKIP_SCRAPER_PREFLIGHT", "1")
     scraper = StubScraper(make_source())

@@ -650,7 +650,11 @@ class BaseScraper:
                 continue
 
             attempted += 1
-            listing_data = self.get_listing_data(item) or {}
+            try:
+                listing_data = self.get_listing_data(item) or {}
+            except Exception as e:
+                last_error = f"get_listing_data failed ({job_url}): {e}"
+                continue
             listing_data = {**listing_data, "listing_url": job_url}
 
             scraper_log(f"\tPreflight: opening sample job {attempted}/{max_samples} {job_url}")
@@ -664,22 +668,25 @@ class BaseScraper:
                 continue
 
             try:
-                fields = self._peek_core_fields(job_page, listing_data)
-                issues = []
-                if not is_usable_job_title(fields.get("job_title")):
-                    issues.append("job_title")
-                if not is_usable_description(fields.get("description")):
-                    issues.append("description")
-                if not issues:
-                    scraper_log("\tPreflight passed (listing + sample job look intact)")
-                    return
-                last_error = (
-                    f"sample job missing usable {', '.join(issues)} ({job_url})"
-                )
                 try:
-                    self.upload_error_screenshot_from_page(job_page, context_name="preflight")
-                except Exception:
-                    pass
+                    fields = self._peek_core_fields(job_page, listing_data)
+                    issues = []
+                    if not is_usable_job_title(fields.get("job_title")):
+                        issues.append("job_title")
+                    if not is_usable_description(fields.get("description")):
+                        issues.append("description")
+                    if not issues:
+                        scraper_log("\tPreflight passed (listing + sample job look intact)")
+                        return
+                    last_error = (
+                        f"sample job missing usable {', '.join(issues)} ({job_url})"
+                    )
+                    try:
+                        self.upload_error_screenshot_from_page(job_page, context_name="preflight")
+                    except Exception:
+                        pass
+                except Exception as e:
+                    last_error = f"sample extraction failed ({job_url}): {e}"
             finally:
                 self._close_page_safely(job_page)
 
