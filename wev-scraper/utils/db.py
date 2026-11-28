@@ -170,7 +170,11 @@ def _extract_response_data(response):
     return data if isinstance(data, dict) else None
 
 
-_EXISTING_JOB_COLUMNS = "id, listing_url, summary, sse_rating, sse_details, is_sse"
+# job_title/description are loaded so override updates can preserve them when
+# a scrape returns empty or placeholder values (see preserve_core_fields_on_empty_scrape).
+_EXISTING_JOB_COLUMNS = (
+    "id, listing_url, job_title, description, summary, sse_rating, sse_details, is_sse"
+)
 
 
 def _find_existing_job(job):
@@ -312,6 +316,11 @@ def _build_update_row(job, source_id, existing_data, *, organization_id=None):
     from utils.field_management import build_update_row_with_field_preservation
     row = build_update_row_with_field_preservation(row, source_id, existing_data)
 
+    # Core scrape fields are not in field_management groups — never wipe a good
+    # title/description with empty or placeholder scrape output on override.
+    from utils.job_quality import preserve_core_fields_on_empty_scrape
+    row = preserve_core_fields_on_empty_scrape(row, existing_data)
+
     # When resolution returned nothing, drop organization_id so existing
     # DB value is preserved rather than overwritten with NULL.
     if organization_id is None:
@@ -324,6 +333,10 @@ def save_job(job, source_id, *, resolver=None):
 
     If SHOULD_OVERRIDE_EXISTING is set, update the exact-URL row instead of skipping.
     Near-duplicates with a different URL are always skipped (never overwrite the other row).
+
+    New inserts also require a usable title and non-empty description so a
+    partial layout break cannot land thin rows. Overrides may still run with
+    thin scrapes; empty title/description are preserved from the existing row.
 
     Args:
         job: Job dict from the scraper.
@@ -361,6 +374,15 @@ def save_job(job, source_id, *, resolver=None):
         override_mode = is_truthy_env("SHOULD_OVERRIDE_EXISTING")
         if not override_mode:
             scraper_log(f"Job already exists, skipping (SHOULD_OVERRIDE_EXISTING=0): {job['listing_url']}")
+            return "skipped", None
+    else:
+        from utils.job_quality import insert_completeness_issues
+        quality_issues = insert_completeness_issues(job)
+        if quality_issues:
+            scraper_log(
+                f"Skipping incomplete job ({', '.join(quality_issues)}): "
+                f"{job.get('listing_url') or 'no_url'}"
+            )
             return "skipped", None
 
     # Resolve organization — we're about to write (insert or update)
