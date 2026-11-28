@@ -423,10 +423,14 @@ class BaseScraper:
             self.open_listings_page(self.listings_page)
             self.setup_pagination(self.listings_page)
             all_duplicate_pages = 0
+            preflight_done = False
             while True:
                 if self.should_quit_list:
                     break
                 items = self.get_listing_items(self.listings_page)
+                if not preflight_done:
+                    self._run_layout_preflight(items)
+                    preflight_done = True
                 run_new_scraped, run_new_skipped, run_dup_urls = self._process_listing_items(items)
                 if self.should_quit_list:
                     scraper_log(f"\tStopped after page {self.current_page_number} (chronological early exit).")
@@ -597,6 +601,106 @@ class BaseScraper:
             scraper_log(f"\tProcessing {len(items_list)} jobs on page {self.current_page_number}...")
             for i, item in enumerate(items_list):
                 yield i, item
+
+    def _peek_core_fields(self, job_page, listing_data=None):
+        """Resolve title/description for preflight without appending to self.jobs."""
+        listing_data = listing_data or {}
+        return {
+            "job_title": (
+                listing_data.get("job_title")
+                or self._get_field("job_title", job_page, listing_data)
+            ),
+            "description": (
+                listing_data.get("description")
+                or self._get_field("description", job_page, listing_data)
+            ),
+        }
+
+    def _run_layout_preflight(self, items, *, max_samples: int = 3):
+        """Verify listing + a sample job still yield usable title/description.
+
+        Tries up to ``max_samples`` listing URLs so one atypical card (e.g. PDF
+        embed, promo) does not abort a healthy source. Fails only when every
+        attempted sample is unusable. Set SKIP_SCRAPER_PREFLIGHT=1 to bypass.
+        """
+        if is_truthy_env("SKIP_SCRAPER_PREFLIGHT"):
+            scraper_log("\tPreflight skipped (SKIP_SCRAPER_PREFLIGHT=1)")
+            return
+
+        from utils.job_quality import is_usable_description, is_usable_job_title
+
+        def _candidate_items():
+            if hasattr(items, "count") and hasattr(items, "nth"):
+                for i in range(items.count()):
+                    yield items.nth(i)
+            else:
+                for item in (items or []):
+                    yield item
+
+        # Some scrapers (e.g. CSI) mutate dedup state inside get_job_url. Preflight
+        # must not consume those entries before _process_listing_items runs.
+        processed_urls = getattr(self, "processed_urls", None)
+        processed_snapshot = set(processed_urls) if isinstance(processed_urls, set) else None
+        attempted = 0
+        last_error = None
+        try:
+            for item in _candidate_items():
+                if attempted >= max_samples:
+                    break
+                try:
+                    job_url = self.get_job_url(item)
+                except Exception:
+                    job_url = None
+                if not job_url:
+                    continue
+
+                attempted += 1
+                try:
+                    listing_data = self.get_listing_data(item) or {}
+                except Exception as e:
+                    last_error = f"get_listing_data failed ({job_url}): {e}"
+                    continue
+                listing_data = {**listing_data, "listing_url": job_url}
+
+                scraper_log(f"\tPreflight: opening sample job {attempted}/{max_samples} {job_url}")
+                job_page, ok = self.safe_open_job_page(
+                    job_url,
+                    wait_selector=self.get_job_wait_selector(),
+                    timeout=self.job_page_timeout_ms,
+                )
+                if not ok or job_page is None:
+                    last_error = f"could not open sample job page ({job_url})"
+                    continue
+
+                try:
+                    try:
+                        fields = self._peek_core_fields(job_page, listing_data)
+                        issues = []
+                        if not is_usable_job_title(fields.get("job_title")):
+                            issues.append("job_title")
+                        if not is_usable_description(fields.get("description")):
+                            issues.append("description")
+                        if not issues:
+                            scraper_log("\tPreflight passed (listing + sample job look intact)")
+                            return
+                        last_error = (
+                            f"sample job missing usable {', '.join(issues)} ({job_url})"
+                        )
+                        try:
+                            self.upload_error_screenshot_from_page(job_page, context_name="preflight")
+                        except Exception:
+                            pass
+                    except Exception as e:
+                        last_error = f"sample extraction failed ({job_url}): {e}"
+                finally:
+                    self._close_page_safely(job_page)
+
+            if attempted == 0:
+                raise RuntimeError("Preflight failed: no job URL found on listing page")
+            raise RuntimeError(f"Preflight failed after {attempted} sample(s): {last_error}")
+        finally:
+            if processed_snapshot is not None:
+                self.processed_urls = processed_snapshot
 
     # ---- Selector extraction helpers ----
     def extract_with_selectors(self, page, selectors: dict):

@@ -174,7 +174,7 @@ def test_process_single_source_no_class(mock_get_class):
 def test_process_single_source_success(mock_get_class):
     mock_scraper_class = MagicMock()
     mock_scraper = mock_scraper_class.return_value
-    mock_scraper.fetch_jobs.return_value = [{"job_title": "Job 1"}]
+    mock_scraper.fetch_jobs.return_value = [{"job_title": "Job 1", "description": "Body"}]
     mock_get_class.return_value = mock_scraper_class
 
     orchestrator = ScraperOrchestrator(dry_run=True)
@@ -183,6 +183,26 @@ def test_process_single_source_success(mock_get_class):
     assert len(orchestrator.results.summary) == 1
     assert orchestrator.results.summary[0]["source"] == "S1"
     assert orchestrator.results.summary[0]["jobs_found"] == 1
+
+
+@patch("scrape.get_scraper_class")
+def test_process_single_source_adds_quality_warning(mock_get_class):
+    mock_scraper_class = MagicMock()
+    mock_scraper = mock_scraper_class.return_value
+    mock_scraper.fetch_warnings = []
+    mock_scraper.fetch_jobs.return_value = [
+        {"job_title": "Unknown", "description": ""},
+        {"job_title": "Unknown", "description": ""},
+        {"job_title": "Unknown", "description": ""},
+    ]
+    mock_get_class.return_value = mock_scraper_class
+
+    orchestrator = ScraperOrchestrator(dry_run=True)
+    orchestrator._process_single_source({"id": "s1", "name": "S1"})
+
+    warnings = orchestrator.results.summary[0].get("warnings") or []
+    assert any("High incomplete scrape rate" in str(w) for w in warnings)
+    assert orchestrator.had_failures()
 
 @patch("scrape.save_job")
 @patch("scrape.log_scrape_run")

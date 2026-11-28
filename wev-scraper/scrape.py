@@ -358,9 +358,14 @@ class ScraperOrchestrator:
             _log(f"Found {len(jobs)} jobs.")
 
             source_summary = self._save_or_compare_jobs(jobs, source)
-            warnings = getattr(scraper, "fetch_warnings", None) or []
+            warnings = list(getattr(scraper, "fetch_warnings", None) or [])
+            from utils.job_quality import quality_warning_for_batch
+            quality_warning = quality_warning_for_batch(jobs)
+            if quality_warning:
+                _log(f"  ⚠️  {quality_warning}")
+                warnings.append(quality_warning)
             if warnings:
-                source_summary["warnings"] = list(warnings)
+                source_summary["warnings"] = warnings
             self.results.summary.append(source_summary)
 
             if "job_ids" in source_summary:
