@@ -1614,7 +1614,11 @@ def maintain_organization_duplicates(*, interactive: bool) -> List[str]:
         lines.append(f"Merged {auto_count} exact duplicate organization pair(s).")
 
     lines.extend(describe_duplicate_reviews(decisions))
-    reviews = [decision for decision in decisions if decision.bucket == "review"]
+    reviews = [
+        decision
+        for decision in decisions
+        if decision.bucket in ("review", "skip")
+    ]
     if reviews and interactive:
         _log("These organization pairs need a yes or a skip before the jobs can link.")
         review_interactively(decisions, apply=True)

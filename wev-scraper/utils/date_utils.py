@@ -193,8 +193,8 @@ def is_recent_job(
         cutoff_date = now - timedelta(weeks=weeks)
         is_recent = date_posted >= cutoff_date
     except (ValueError, TypeError) as e:
-        print(f"Notice: Skipping a job posted on '{date_posted_str}' because its date could not be formatted: {e}")
+        print(f"\tNotice: Skipping a job posted on '{date_posted_str}' because its date could not be formatted: {e}")
         is_recent = False
     if not is_recent and date_posted_str:
-        print(f"Notice: Skipping a job posted on {date_posted_str} because it is older than {weeks}-week cutoff.")
+        print(f"\tNotice: Skipping a job posted on {date_posted_str} because it is older than {weeks}-week cutoff.")
     return is_recent

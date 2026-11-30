@@ -1306,6 +1306,7 @@ def _geocode_with_geocodio_uncached(
     if elapsed < 1.0:
         time.sleep(1.0 - elapsed)
 
+    progress_printed = False
     try:
         client = _get_geocodio_client()
         if not client:
@@ -1322,6 +1323,7 @@ def _geocode_with_geocodio_uncached(
                 end=" ",
                 flush=True,
             )
+            progress_printed = True
             location_to_geocode = explicit_location
         else:
             # Strategy 2: Fall back to cleaning the full location string
@@ -1341,6 +1343,7 @@ def _geocode_with_geocodio_uncached(
                 )
             else:
                 print(f"\tGeocoding '{location}'...", end=" ", flush=True)
+            progress_printed = True
             location_to_geocode = cleaned_location
 
         # Record start time for this request (for rate limiting)
@@ -1470,6 +1473,8 @@ def _geocode_with_geocodio_uncached(
         detail = str(e)
         if len(detail) > 120:
             detail = detail[:117] + "..."
-        print(f"\t✗ Geocoding failed ({type(e).__name__}): {detail}")
+        # Progress already printed on this line with a leading tab; don't double-indent.
+        prefix = "" if progress_printed else "\t"
+        print(f"{prefix}✗ Geocoding failed ({type(e).__name__}): {detail}")
         _last_request_time = time.time()
         return None
