@@ -679,13 +679,29 @@ def _print_org_postings(org_id: int, job_count: int, *, indent: str = "      ") 
             print(f"{indent}    {job['listing_url']}")
 
 
+def _force_merge_decision(decision: ClusterDecision, survivor_id: int) -> ClusterDecision:
+    """Rebuild a cluster so *survivor_id* is kept and every other row is merged away."""
+    ids = {int(r["id"]) for r in decision.rows}
+    if survivor_id not in ids:
+        raise ValueError(f"org #{survivor_id} is not in this pair")
+    merge_ids = sorted(i for i in ids if i != survivor_id)
+    return ClusterDecision(
+        bucket=decision.bucket,
+        normalized_name=decision.normalized_name,
+        reason=f"forced merge despite {decision.reason}",
+        survivor_id=survivor_id,
+        merge_ids=merge_ids,
+        domains=list(decision.domains),
+        rows=list(decision.rows),
+    )
+
+
 def review_interactively(decisions: list[ClusterDecision], *, apply: bool = False) -> None:
     """Walk clusters one at a time in the terminal.
 
-    ``review`` pairs are mergeable: when *apply* is true, ``y`` merges that one
-    cluster (jobs move to the survivor, then the duplicate org row is deleted).
-    ``skip`` pairs (websites point to different organizations) are shown read-only
-    so a person can open the postings and check, but are never merged here.
+    ``review`` pairs: ``y`` merges into the suggested survivor.
+    ``skip`` pairs (conflicting websites): Enter skips; ``1``/``2``/… force-merges
+    into that numbered org (jobs move, duplicate org row deleted).
     """
     todo = [d for d in decisions if d.bucket in ("review", "skip")]
     if not todo:
@@ -693,7 +709,7 @@ def review_interactively(decisions: list[ClusterDecision], *, apply: bool = Fals
         return
 
     mergeable_total = sum(1 for d in todo if d.bucket == "review")
-    reference_total = len(todo) - mergeable_total
+    conflict_total = len(todo) - mergeable_total
 
     print(f"\n{'=' * 72}")
     print(f"ORGANIZATION DUPLICATE REVIEW — {len(todo)} pair(s) to look at")
@@ -705,10 +721,10 @@ def review_interactively(decisions: list[ClusterDecision], *, apply: bool = Fals
         "duplicate record. No job posting is ever deleted.\n"
     )
     print(f"  {mergeable_total} pair(s) can be merged (same name, compatible website).")
-    if reference_total:
+    if conflict_total:
         print(
-            f"  {reference_total} pair(s) are shown for reference only — their websites\n"
-            "  point to different organizations, so they are not merged here.\n"
+            f"  {conflict_total} pair(s) have conflicting websites — pick which org\n"
+            "  to keep with 1/2/…, or Enter to leave them as separate records.\n"
         )
 
     for i, d in enumerate(todo, 1):
@@ -717,18 +733,19 @@ def review_interactively(decisions: list[ClusterDecision], *, apply: bool = Fals
         survivor_name = (survivor or {}).get("name") or d.normalized_name
         merging = [r for r in d.rows if r["id"] in d.merge_ids]
         moving_jobs = sum(r.get("job_count") or 0 for r in merging)
+        numbered_rows = list(d.rows)
 
         print(f"\n{'─' * 72}")
         heading = "Possible duplicate" if mergeable else "Same name, different websites"
         print(f"[{i}/{len(todo)}]  {heading}: {survivor_name!r}")
         print(f"Why: {d.reason}")
         print()
-        for r in d.rows:
+        for n, r in enumerate(numbered_rows, 1):
             keep = r["id"] == d.survivor_id
             if mergeable:
                 marker = "\u25cf KEEP THIS RECORD" if keep else f"\u25cb MERGE INTO #{d.survivor_id}"
             else:
-                marker = f"\u25cb org #{r['id']}"
+                marker = f"{n}. org #{r['id']}"
             print(f"  {marker}  \u2014  org #{r['id']}  {r.get('name')!r}")
             print(f"      website:  {r.get('website') or '(none)'}{_website_note(r.get('website'))}")
             print(f"      location on file:  {r.get('location') or '(none)'}")
@@ -746,12 +763,16 @@ def review_interactively(decisions: list[ClusterDecision], *, apply: bool = Fals
             merge_hint = f"y=merge into #{d.survivor_id}" if apply else "y=preview merge"
             prompt = f"\n[{i}/{len(todo)}]  Enter=skip  {merge_hint}  q=quit > "
         else:
-            print(
-                "  These are NOT merged automatically because their websites point to\n"
-                "  different organizations. Open the postings above to decide; if they\n"
-                "  really are one employer, fix a website so the domains agree."
+            action = "keep" if apply else "preview keep"
+            keep_hints = "  ".join(
+                f"{n}={action} #{r['id']}" for n, r in enumerate(numbered_rows, 1)
             )
-            prompt = f"\n[{i}/{len(todo)}]  Enter=next  q=quit > "
+            print(
+                "  Websites disagree, so this is not merged automatically. If they\n"
+                "  really are one employer, pick which record to keep (jobs from the\n"
+                "  other move onto it; the empty org row is deleted)."
+            )
+            prompt = f"\n[{i}/{len(todo)}]  Enter=next  {keep_hints}  q=quit > "
 
         try:
             reply = input(prompt).strip().lower()
@@ -766,6 +787,23 @@ def review_interactively(decisions: list[ClusterDecision], *, apply: bool = Fals
                 apply_clusters([d])
             else:
                 print("  Dry run — not merged. Re-run without --dry-run to confirm.")
+            continue
+        if not mergeable and reply.isdigit():
+            choice = int(reply)
+            if 1 <= choice <= len(numbered_rows):
+                chosen_id = int(numbered_rows[choice - 1]["id"])
+                forced = _force_merge_decision(d, chosen_id)
+                others = ", ".join(f"#{mid}" for mid in forced.merge_ids)
+                if apply:
+                    print(f"  Force-merging {others} into #{chosen_id}...")
+                    apply_clusters([forced])
+                else:
+                    print(
+                        f"  Dry run — would keep #{chosen_id} and merge {others}. "
+                        "Re-run without --dry-run to confirm."
+                    )
+            else:
+                print(f"  Ignoring {reply!r} (use 1–{len(numbered_rows)}, Enter, or q).")
     else:
         print(f"\nDone — reviewed all {len(todo)} pair(s).")
 
