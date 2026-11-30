@@ -1207,7 +1207,6 @@ def test_parked_reply_action_maps_keys():
 
     assert parked_reply_action("parse_failed", "r") == "retry"
     assert parked_reply_action("parse_failed", "i") == "ignore"
-    assert parked_reply_action("parse_failed", "d") == "delete"
     assert parked_reply_action("parse_failed", "") == "skip"
     assert parked_reply_action("parse_failed", "q") == "quit"
     assert parked_reply_action("private_residence", "r") == "again"
