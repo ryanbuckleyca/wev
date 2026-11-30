@@ -142,7 +142,7 @@ class SerpApiGoogleJobsScraper(BaseApiScraper):
                 next_token = (payload.get("serpapi_pagination") or {}).get("next_page_token")
                 if not next_token or not batch:
                     break
-                scraper_log(f"\tpage {page + 1}: +{len(batch)} (unique={len(by_key)})")
+                scraper_log(f"page {page + 1}: +{len(batch)} (unique={len(by_key)})")
         return list(by_key.values())[:limit]
 
     def _serpapi_record_is_recent(self, job: dict[str, Any], *, weeks: int) -> bool:
