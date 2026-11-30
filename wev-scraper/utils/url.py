@@ -10,13 +10,12 @@ def normalize_listing_url(url: str | None) -> str:
 
 
 def listings_base_for_log(url: str | None) -> str:
-    """Listings page for the page header: origin + path, ending in ``...``.
+    """Listings page for log headers: origin + path (no query/fragment).
 
-    Query/fragment are dropped; a trailing slash on the path is dropped before
-    appending ``...``.
+    A trailing slash on the path is dropped.
 
-    ``https://macommunaute.ca/emplois/?page=3`` → ``https://macommunaute.ca/emplois...``
-    ``https://www.idealist.org/en/nonprofit-job`` → ``https://www.idealist.org/en/nonprofit-job...``
+    ``https://macommunaute.ca/emplois/?page=3`` → ``https://macommunaute.ca/emplois``
+    ``https://www.idealist.org/en/nonprofit-job`` → ``https://www.idealist.org/en/nonprofit-job``
     """
     if not isinstance(url, str):
         return "unknown site"
@@ -26,9 +25,9 @@ def listings_base_for_log(url: str | None) -> str:
     parsed = urlparse(raw)
     if parsed.scheme and parsed.netloc:
         path = (parsed.path or "").rstrip("/")
-        return f"{parsed.scheme}://{parsed.netloc}{path}..."
+        return f"{parsed.scheme}://{parsed.netloc}{path}"
     path = raw.split("?", 1)[0].rstrip("/")
-    return f"{path}..." if path else "unknown site"
+    return path if path else "unknown site"
 
 
 def short_listing_url_for_log(url: str | None) -> str:

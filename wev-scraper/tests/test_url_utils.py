@@ -18,11 +18,15 @@ def test_normalize_listing_url():
 def test_listings_base_for_log():
     assert (
         listings_base_for_log("https://macommunaute.ca/emplois/?page=3")
-        == "https://macommunaute.ca/emplois..."
+        == "https://macommunaute.ca/emplois"
     )
     assert (
         listings_base_for_log("https://www.idealist.org/en/nonprofit-job")
-        == "https://www.idealist.org/en/nonprofit-job..."
+        == "https://www.idealist.org/en/nonprofit-job"
+    )
+    assert (
+        listings_base_for_log("https://ecoworks.eco.ca/jobs")
+        == "https://ecoworks.eco.ca/jobs"
     )
     assert listings_base_for_log("") == "unknown site"
     assert listings_base_for_log(None) == "unknown site"

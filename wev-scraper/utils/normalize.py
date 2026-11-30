@@ -16,6 +16,7 @@ from utils.location_parser import (
 )
 from utils.log import scraper_log
 from utils.municipality_canonical import canonicalize_municipality
+from utils.url import short_listing_url_for_log
 
 
 def normalize_text(text: Optional[str]) -> Optional[str]:
@@ -114,9 +115,10 @@ def normalize_job_data(job_data: dict) -> dict | None:
 
     # Drop US-only listings before geocoding / further processing.
     if looks_like_us_location(cleaned_location) or looks_like_us_location(job_data.get("location")):
+        listing = job_data.get("listing_url")
         scraper_log(
             f"\tSkipping US-only job during normalize: "
-            f"{job_data.get('listing_url') or 'no_url'} "
+            f"{short_listing_url_for_log(listing) if listing else 'no_url'} "
             f"(location={cleaned_location or job_data.get('location')!r})"
         )
         return None

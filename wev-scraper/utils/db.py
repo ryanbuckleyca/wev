@@ -365,7 +365,8 @@ def save_job(job, source_id, *, resolver=None):
         )
         return "skipped", None
 
-    scraper_log(f"Checking for existing job with URL: {job['listing_url']}")
+    short_url = short_listing_url_for_log(job["listing_url"])
+    scraper_log(f"Checking for existing job with URL: {short_url}")
     try:
         existing_data = _find_existing_job(job)
         if existing_data:
@@ -377,15 +378,16 @@ def save_job(job, source_id, *, resolver=None):
     if existing_data:
         override_mode = is_truthy_env("SHOULD_OVERRIDE_EXISTING")
         if not override_mode:
-            scraper_log(f"Job already exists, skipping (SHOULD_OVERRIDE_EXISTING=0): {job['listing_url']}")
+            scraper_log(
+                f"Job already exists, skipping (SHOULD_OVERRIDE_EXISTING=0): {short_url}"
+            )
             return "skipped", None
     else:
         from utils.job_quality import insert_completeness_issues
         quality_issues = insert_completeness_issues(job)
         if quality_issues:
             scraper_log(
-                f"Skipping incomplete job ({', '.join(quality_issues)}): "
-                f"{job.get('listing_url') or 'no_url'}"
+                f"Skipping incomplete job ({', '.join(quality_issues)}): {short_url}"
             )
             return "skipped", None
 
@@ -406,11 +408,13 @@ def save_job(job, source_id, *, resolver=None):
         )
 
     if existing_data:
-        scraper_log(f"Job already exists, overwriting (SHOULD_OVERRIDE_EXISTING=1): {job['listing_url']}")
+        scraper_log(
+            f"Job already exists, overwriting (SHOULD_OVERRIDE_EXISTING=1): {short_url}"
+        )
         try:
             row = _build_update_row(job, source_id, existing_data, organization_id=organization_id)
             supabase.table("jobs").update(row).eq("id", existing_data["id"]).execute()
-            scraper_log(f"✅ Successfully overwrote existing job: {job['listing_url']}")
+            scraper_log(f"✅ Successfully overwrote existing job: {short_url}")
             return "updated", existing_data["id"]
         except Exception as e:
             scraper_log(f"❌ Error overwriting job: {e}")
@@ -428,17 +432,18 @@ def save_job(job, source_id, *, resolver=None):
         scraper_log(f"Error checking for near-duplicate job (proceeding with insert): {e}")
         near = None
     if near:
+        near_url = short_listing_url_for_log(near.get("listing_url"))
         scraper_log(
             f"Near-duplicate of existing job {near.get('id')} "
-            f"({near.get('listing_url')}), skipping insert: {job['listing_url']}"
+            f"({near_url}), skipping insert: {short_url}"
         )
         return "skipped", None
 
-    scraper_log(f"Inserting new job: {job['listing_url']}")
+    scraper_log(f"Inserting new job: {short_url}")
     try:
         resp = supabase.table("jobs").insert(_job_row(job, source_id, organization_id=organization_id)).execute()
         inserted_id = (resp.data or [{}])[0].get("id") if resp.data else None
-        scraper_log(f"Successfully inserted new job: {job['listing_url']}")
+        scraper_log(f"Successfully inserted new job: {short_url}")
         return "added", inserted_id
     except Exception as e:
         err_str = str(e)
@@ -450,7 +455,7 @@ def save_job(job, source_id, *, resolver=None):
                 try:
                     row = _build_update_row(job, source_id, existing, organization_id=organization_id)
                     supabase.table("jobs").update(row).eq("id", existing["id"]).execute()
-                    scraper_log(f"Updated existing job after insert conflict: {job['listing_url']}")
+                    scraper_log(f"Updated existing job after insert conflict: {short_url}")
                     return "updated", existing["id"]
                 except Exception as e2:
                     scraper_log(f"Failed to update existing row after insert conflict: {e2}")
