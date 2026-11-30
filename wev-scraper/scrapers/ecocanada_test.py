@@ -65,10 +65,10 @@ def test_peek_core_fields_reads_window_job():
 def test_get_job_url_prefers_detail_over_apply_and_filters():
     scraper = EcoCanadaScraper(make_source())
     hrefs = [
-        "/jobs/804301000-project-manager",
-        "/companies/eco-canada",
         "/jobs/full-time",
         "/jobs/804301000/apply",
+        "/companies/eco-canada",
+        "/jobs/804301000-project-manager",
     ]
     anchors = MagicMock()
     anchors.count.return_value = len(hrefs)

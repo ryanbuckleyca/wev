@@ -43,8 +43,16 @@ def short_listing_url_for_log(url: str | None) -> str:
     raw = url.strip()
     if not raw:
         return "/"
-    parsed = urlparse(raw)
-    path = parsed.path if (parsed.scheme and parsed.netloc) else raw.split("?", 1)[0]
+    try:
+        parsed = urlparse(raw)
+    except ValueError:
+        # Malformed URLs (e.g. bad IPv6 brackets) must not abort log formatting
+        # in _process_record before duplicate checks on later records.
+        parsed = None
+    if parsed is not None and parsed.scheme and parsed.netloc:
+        path = parsed.path or "/"
+    else:
+        path = raw.split("?", 1)[0]
     path = path or "/"
     trailing_slash = path.endswith("/") and path != "/"
     parts = [part for part in path.split("/") if part]

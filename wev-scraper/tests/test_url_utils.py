@@ -51,6 +51,9 @@ def test_short_listing_url_for_log():
     assert short_listing_url_for_log("/relative/path") == "/path"
     assert short_listing_url_for_log("") == "/"
     assert short_listing_url_for_log(None) == "/"
+    # urlparse raises ValueError on bad IPv6 brackets; keep logging non-fatal.
+    assert short_listing_url_for_log("http://[") == "/["
+    assert short_listing_url_for_log("http://[/jobs/abc-123/") == "/abc-123/"
 
 def test_add_url_dedup_variants():
     urls = set()
