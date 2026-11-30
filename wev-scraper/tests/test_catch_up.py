@@ -1246,23 +1246,53 @@ def test_parked_intro_frames_the_location_decision():
     assert "decide where it really is" in intro.lower()
 
 
-def test_parked_intro_partial_fill_lists_missing_and_allows_multi_site():
-    from utils.catch_up import _parked_intro
+def test_parked_intro_partial_fill_points_at_checklist_and_allows_multi_site():
+    from utils.catch_up import _parked_intro, _profile_completeness_lines
 
-    intro = _parked_intro(
-        {
-            "assessment_skip_reason": "partial_fill",
-            "sector_id": "community-development-philanthropy-volunteering",
-            "language": "en",
-            "governance_subtype": None,
-            "description_en": None,
-            "description_fr": None,
-            "values_list": [],
-        }
-    )
+    row = {
+        "assessment_skip_reason": "partial_fill",
+        "sector_id": "community-development-philanthropy-volunteering",
+        "language": "en",
+        "governance_subtype": None,
+        "description_en": None,
+        "description_fr": None,
+        "values_list": [],
+    }
+    intro = _parked_intro(row)
     assert "still incomplete" in intro.lower()
-    assert "governance" in intro.lower()
+    assert "checklist" in intro.lower()
     assert "home base" in intro.lower()
+    assert "some fields" not in intro.lower()
+
+    lines = "\n".join(_profile_completeness_lines(row))
+    assert "Missing for a complete profile:" in lines
+    assert "- governance subtype" in lines
+    assert "- English description" in lines
+    assert "- French description" in lines
+    assert "- values" in lines
+    assert "Already present: sector, language" in lines
+
+
+def test_parked_intro_incomplete_without_missing_fields_avoids_some_fields():
+    from utils.catch_up import _parked_intro, _profile_completeness_lines
+
+    row = {
+        "assessment_skip_reason": "incomplete_backlog",
+        "sector_id": "community-development-philanthropy-volunteering",
+        "language": "en",
+        "governance_subtype": "REGISTERED_CHARITY",
+        "description_en": "English text",
+        "description_fr": "Texte français",
+        "values_list": ["equity"],
+    }
+    intro = _parked_intro(row)
+    assert "some fields" not in intro.lower()
+    assert "looks filled" in intro.lower()
+
+    lines = "\n".join(_profile_completeness_lines(row))
+    assert "every required field looks filled" in lines
+    assert "Already present:" in lines
+    assert "governance subtype" in lines
 
 
 def test_print_parked_postings_shows_shared_blurb_once(monkeypatch, capsys):

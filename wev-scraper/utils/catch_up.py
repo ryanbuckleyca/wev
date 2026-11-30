@@ -1303,19 +1303,74 @@ def _retry_parked_org(row: Dict[str, Any]) -> str:
     return f"Tried {name} again. Still waiting: {detail}"
 
 
+# Required assessed fields → labels shown in the parked-org completeness checklist.
 _MISSING_FIELD_LABELS = {
     "sector_id": "sector",
-    "governance_subtype": "governance",
+    "governance_subtype": "governance subtype",
     "description_en": "English description",
     "description_fr": "French description",
     "language": "language",
     "values_list": "values",
 }
+_REQUIRED_PROFILE_FIELDS = tuple(_MISSING_FIELD_LABELS.keys())
 
 
 def _parked_missing_labels(row: Dict[str, Any]) -> List[str]:
     """Human labels for the profile fields this parked org still lacks."""
     return [_MISSING_FIELD_LABELS.get(f, f) for f in find_missing_org_fields(row)]
+
+
+def _parked_present_labels(row: Dict[str, Any]) -> List[str]:
+    """Human labels for required profile fields that are already set."""
+    missing = set(find_missing_org_fields(row))
+    return [
+        _MISSING_FIELD_LABELS[field]
+        for field in _REQUIRED_PROFILE_FIELDS
+        if field not in missing
+    ]
+
+
+def _profile_completeness_lines(row: Dict[str, Any]) -> List[str]:
+    """Lines naming what is missing vs already set for a complete org profile."""
+    missing = _parked_missing_labels(row)
+    present = _parked_present_labels(row)
+    lines: List[str] = []
+    if missing:
+        lines.append("  Missing for a complete profile:")
+        lines.extend(f"    - {label}" for label in missing)
+    else:
+        lines.append(
+            "  Missing for a complete profile: (none — every required field looks filled)"
+        )
+    if present:
+        lines.append(f"  Already present: {', '.join(present)}")
+    return lines
+
+
+def _incomplete_profile_intro(row: Dict[str, Any], *, partial: bool) -> str:
+    """Short reason sentence; the checklist lists the concrete missing fields."""
+    missing = _parked_missing_labels(row)
+    multi_site = (
+        " Job posting places can differ from the organization's home base — that is fine."
+        if partial
+        else ""
+    )
+    if missing:
+        started = (
+            "Assessment started but the profile is still incomplete"
+            if partial
+            else "The profile is still incomplete"
+        )
+        return (
+            f"{started}.{multi_site} "
+            "See the checklist below. Retry the assessment, set the org place, "
+            "or set it aside."
+        )
+    # Parked as incomplete, but required columns look filled (stale flag / race).
+    return (
+        "This organization is still marked incomplete, but every required profile "
+        "field looks filled now. Retry to clear the flag, or set it aside."
+    )
 
 
 def _parked_intro(row: Dict[str, Any]) -> str:
@@ -1338,20 +1393,23 @@ def _parked_intro(row: Dict[str, Any]) -> str:
         SKIP_REASON_NO_NEW_FIELDS,
         SKIP_REASON_INCOMPLETE_BACKLOG,
     ):
-        missing = _parked_missing_labels(row)
-        still = (", ".join(missing) if missing else "some fields")
-        if reason == SKIP_REASON_PARTIAL_FILL:
-            return (
-                f"Assessment started but the profile is still incomplete "
-                f"(still needs: {still}). Job posting places can differ from the "
-                f"organization's home base — that is fine. Retry, set the org place, "
-                f"or set it aside."
-            )
-        return (
-            f"The profile is still incomplete (still needs: {still}). "
-            "Retry the assessment, set the org place, or set it aside."
+        return _incomplete_profile_intro(
+            row, partial=(reason == SKIP_REASON_PARTIAL_FILL)
         )
-    return _parked_sentence(row) + " You can try the assessment again or set it aside."
+    return (
+        _parked_sentence(row)
+        + " You can try the assessment again or set it aside."
+    )
+
+
+def _shows_profile_completeness(reason: str) -> bool:
+    """Whether this parked reason should print the missing/present field checklist."""
+    return reason in {
+        SKIP_REASON_PARTIAL_FILL,
+        SKIP_REASON_NO_NEW_FIELDS,
+        SKIP_REASON_INCOMPLETE_BACKLOG,
+        "location_mismatch",
+    }
 
 
 def _posting_source(url: str) -> str:
@@ -1413,6 +1471,9 @@ def _prompt_parked_org(row: Dict[str, Any]) -> str:
     org_place = _parked_place(row)
     print(f"\n{name}")
     print(f"  {_parked_intro(row)}")
+    if _shows_profile_completeness(reason):
+        for line in _profile_completeness_lines(row):
+            print(line)
     _print_parked_postings(row.get("id"), org_place=org_place)
     if row.get("website"):
         print(f"  Website: {row['website']}")
@@ -1484,11 +1545,15 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
         ]
         for row in rows:
             lines.append(f"  {row.get('name') or '(unnamed)'} — {_parked_sentence(row)}")
+            reason = row.get("assessment_skip_reason") or ""
+            if _shows_profile_completeness(reason):
+                lines.extend(_profile_completeness_lines(row))
             for job in source_jobs_for_org(row.get("id")):
                 lines.extend(source_job_lines(job))
         lines.append(
             "This run is not a terminal, so nothing was chosen. "
-            "Re-run the scraper in a terminal: c corrects the place, r assesses once more, i stops listing it."
+            "Re-run the scraper in a terminal: c corrects the place, r assesses once more, "
+            "i stops listing it."
         )
         return lines
 

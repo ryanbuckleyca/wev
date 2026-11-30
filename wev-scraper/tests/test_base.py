@@ -603,6 +603,48 @@ def test_preflight_skipped_via_env(monkeypatch):
     scraper.safe_open_job_page.assert_not_called()
 
 
+def test_preflight_skipped_when_listing_page_is_empty():
+    """Legitimate zero results (e.g. Idealist Canada internships) must not fail preflight."""
+    scraper = StubScraper(make_source())
+    scraper.safe_open_job_page = MagicMock()
+    empty = MagicMock()
+    empty.count.return_value = 0
+    empty.nth = MagicMock()
+    scraper._run_layout_preflight(empty)
+    scraper.safe_open_job_page.assert_not_called()
+
+
+def test_preflight_fails_when_cards_exist_but_no_urls():
+    scraper = StubScraper(make_source())
+    scraper.get_job_url = MagicMock(return_value=None)
+    scraper.safe_open_job_page = MagicMock()
+    with pytest.raises(RuntimeError, match="no job URL extracted"):
+        scraper._run_layout_preflight(["card-a", "card-b"])
+    scraper.safe_open_job_page.assert_not_called()
+
+
+def test_fetch_jobs_screenshots_before_closing_browser_on_error():
+    scraper = StubScraper(make_source())
+    page = MagicMock()
+    scraper.start_browser = MagicMock(return_value=page)
+    scraper.open_listings_page = MagicMock()
+    scraper.setup_pagination = MagicMock()
+    scraper.get_listing_items = MagicMock(side_effect=RuntimeError("boom"))
+    order: list[str] = []
+    scraper.upload_error_screenshot_from_page = MagicMock(
+        side_effect=lambda *a, **k: order.append("screenshot")
+    )
+    scraper.close_browser = MagicMock(side_effect=lambda: order.append("close"))
+
+    with pytest.raises(RuntimeError, match="boom"):
+        scraper.fetch_jobs()
+
+    scraper.upload_error_screenshot_from_page.assert_called_once()
+    assert scraper.upload_error_screenshot_from_page.call_args.args[0] is page
+    assert scraper.upload_error_screenshot_from_page.call_args.kwargs.get("reason") == "boom"
+    assert order == ["screenshot", "close"]
+
+
 # --- Utilities & Browser Lifecycle ---
 
 @pytest.fixture
