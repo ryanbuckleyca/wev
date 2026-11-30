@@ -54,7 +54,7 @@ class WorkInCultureScraper(BaseScraper):
             if btn.count() > 0 and btn.first.is_enabled(timeout=2000):
                 return True
         except PlaywrightTimeoutError as e:
-            scraper_log(f"\tLoad-more button detection timed out: {e}\n{traceback.format_exc()}")
+            scraper_log(f"Load-more button detection timed out: {e}\n{traceback.format_exc()}")
             return False
         return False
 
@@ -70,24 +70,24 @@ class WorkInCultureScraper(BaseScraper):
         if self._has_enabled_load_more_button(page):
             try:
                 btn = page.locator(self.INFINITE_HITS_LOAD_MORE_BUTTON).first
-                scraper_log("\tClicking Algolia 'Load More' button…")
+                scraper_log("Clicking Algolia 'Load More' button…")
                 btn.scroll_into_view_if_needed()
                 btn.click(timeout=5000)
                 page.wait_for_timeout(1000)
                 return
             except Exception as e:
-                scraper_log(f"\tInfiniteHits button click failed: {e}\n{traceback.format_exc()}")
+                scraper_log(f"InfiniteHits button click failed: {e}\n{traceback.format_exc()}")
                 raise
 
         try:
             next_link_locator = page.locator(f"{self.PAGINATION_NEXT_ITEM} a")
             if next_link_locator.count() > 0:
                 next_link = next_link_locator.first
-                scraper_log("\tClicking Algolia pagination next link…")
+                scraper_log("Clicking Algolia pagination next link…")
                 next_link.click(timeout=5000)
                 page.wait_for_timeout(1000)
             else:
                 raise Exception("No pagination next link found")
         except Exception as e:
-            scraper_log(f"\tPagination failed: {e}\n{traceback.format_exc()}")
+            scraper_log(f"Pagination failed: {e}\n{traceback.format_exc()}")
             raise

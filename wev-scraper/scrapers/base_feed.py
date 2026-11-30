@@ -108,7 +108,7 @@ class BaseFeedScraper:
     def fetch_jobs(self, **kwargs) -> list[dict[str, Any]]:
         """Fetch and parse the RSS/Atom feed. Returns list of job dicts."""
         feed = self._fetch_feed_content()
-        scraper_log(f"\tFeed parsed: {len(feed.entries)} entries")
+        scraper_log(f"Feed parsed: {len(feed.entries)} entries")
 
         lang = self.date_language or self.language or "en"
         weeks = get_within_weeks()
@@ -116,7 +116,7 @@ class BaseFeedScraper:
 
         for i, entry in enumerate(feed.entries):
             if self._max_jobs is not None and len(self.jobs) >= self._max_jobs:
-                scraper_log(f"\t🛑 Reached max jobs limit ({self._max_jobs}).")
+                scraper_log(f"🛑 Reached max jobs limit ({self._max_jobs}).")
                 break
 
             self.total_listings_found += 1
@@ -135,7 +135,7 @@ class BaseFeedScraper:
 
     def _fetch_feed_content(self) -> feedparser.FeedParserDict:
         feed_url = self.get_feed_url()
-        scraper_log(f"\tFetching feed: {feed_url}")
+        scraper_log(f"Fetching feed: {feed_url}")
         try:
             with requests.get(
                 feed_url,
@@ -159,28 +159,28 @@ class BaseFeedScraper:
         """Process a single feed entry. Returns (job_dict, should_break)."""
         fields = self.parse_entry(entry)
         if fields is None:
-            scraper_log(f"\t\tSkipping entry {index + 1}: parse_entry returned None")
+            scraper_log(f"\tSkipping entry {index + 1}: parse_entry returned None")
             return None, False
 
         listing_url = fields.get("listing_url", "")
         norm_url = normalize_listing_url(listing_url)
         short_url = short_listing_url_for_log(listing_url)
         if not norm_url:
-            scraper_log(f"\t\tSkipping entry {index + 1}: no valid URL")
+            scraper_log(f"\tSkipping entry {index + 1}: no valid URL")
             return None, False
 
         if norm_url in self.existing_urls and skip_on_existing:
-            scraper_log(f"\t\tSkipping entry {index + 1} ({short_url}): already in database")
+            scraper_log(f"\tSkipping entry {index + 1} ({short_url}): already in database")
             self.skipped_duplicates += 1
             return None, False
 
         compare_only = is_truthy_env("COMPARE_ONLY")
         if compare_only and norm_url not in self.existing_urls:
-            scraper_log(f"\t\tSkipping entry {index + 1} ({short_url}): new URL (compare-only mode)")
+            scraper_log(f"\tSkipping entry {index + 1} ({short_url}): new URL (compare-only mode)")
             return None, False
 
         if norm_url in self.scraped_urls:
-            scraper_log(f"\t\tSkipping entry {index + 1} ({short_url}): already scraped")
+            scraper_log(f"\tSkipping entry {index + 1} ({short_url}): already scraped")
             return None, False
         self.scraped_urls.add(norm_url)
 
@@ -188,14 +188,14 @@ class BaseFeedScraper:
         title = fields.get("job_title", "Unknown")
         if date_str:
             if not is_recent_job(date_str, weeks=weeks, lang=lang):
-                scraper_log(f"\t\tSkipping outdated entry {index + 1}: '{title}'")
+                scraper_log(f"\tSkipping outdated entry {index + 1}: '{title}'")
                 if self.is_chronological:
-                    scraper_log("\t\tStopping early: chronological feed encountered non-recent entry")
+                    scraper_log("\tStopping early: chronological feed encountered non-recent entry")
                     return None, True
                 return None, False
-            scraper_log(f"\t\tProcessing entry {index + 1}: '{title}' posted {date_str}")
+            scraper_log(f"\tProcessing entry {index + 1}: '{title}' posted {date_str}")
         else:
-            scraper_log(f"\t\tProcessing entry {index + 1}: '{title}' (date not available)")
+            scraper_log(f"\tProcessing entry {index + 1}: '{title}' (date not available)")
 
         if date_str:
             try:

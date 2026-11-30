@@ -53,7 +53,7 @@ def update_jobs_data(job_ids=None, force_update=False):
             # Normalize all fields (includes Geocodio call with rate limiting)
             normalized = normalize_job_data(job)
             if normalized is None:
-                print(f"\t⊘ Job {job_id} skipped (US-only location)")
+                print(f"⊘ Job {job_id} skipped (US-only location)")
                 skipped += 1
                 continue
 
@@ -74,11 +74,11 @@ def update_jobs_data(job_ids=None, force_update=False):
             
             supabase.table("jobs").update(update_data).eq("id", job_id).execute()
             
-            print(f"\t✓ Job {job_id} normalized")
+            print(f"✓ Job {job_id} normalized")
             updated += 1
             
         except Exception as e:
-            print(f"\t✗ Failed to update job {job_id}: {e}")
+            print(f"✗ Failed to update job {job_id}: {e}")
             failed += 1
     
     print(f"\nData normalization complete: {updated} updated, {failed} failed, {skipped} skipped")

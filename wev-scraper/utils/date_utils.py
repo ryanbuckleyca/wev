@@ -171,7 +171,7 @@ def is_recent_job(
     against the same clock (avoids boundary drift vs ``_prepare_date_posted``).
     """
     if date_posted_str is None:
-        print("\tNotice: No date provided, skipping date check.")
+        print("Notice: No date provided, skipping date check.")
         return False
 
     is_recent = False
@@ -193,8 +193,8 @@ def is_recent_job(
         cutoff_date = now - timedelta(weeks=weeks)
         is_recent = date_posted >= cutoff_date
     except (ValueError, TypeError) as e:
-        print(f"\tNotice: Skipping a job posted on '{date_posted_str}' because its date could not be formatted: {e}")
+        print(f"Notice: Skipping a job posted on '{date_posted_str}' because its date could not be formatted: {e}")
         is_recent = False
     if not is_recent and date_posted_str:
-        print(f"\tNotice: Skipping a job posted on {date_posted_str} because it is older than {weeks}-week cutoff.")
+        print(f"Notice: Skipping a job posted on {date_posted_str} because it is older than {weeks}-week cutoff.")
     return is_recent
