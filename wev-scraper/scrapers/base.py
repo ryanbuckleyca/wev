@@ -7,7 +7,11 @@ from utils.date_utils import _parse_localized_date, is_recent_job
 from utils.env import is_truthy_env
 from utils.log import scraper_log
 from utils.normalize import normalize_job_data
-from utils.url import normalize_listing_url
+from utils.url import (
+    listings_base_for_log,
+    normalize_listing_url,
+    short_listing_url_for_log,
+)
 
 
 def _is_ci() -> bool:
@@ -145,8 +149,11 @@ class BaseScraper:
         self._pagination_seen_urls = set()
         # Flag to track if we should stop scraping early (for chronological scrapers)
         self.should_quit_list = False
-        # Standardized job page wait/timeout configuration
-        self.job_page_timeout_ms = 10_000
+        # Standardized job page wait/timeout configuration (subclass may set
+        # job_page_timeout_ms as a class attribute for slower boards).
+        self.job_page_timeout_ms = int(
+            getattr(type(self), "job_page_timeout_ms", 10_000) or 10_000
+        )
         # Resolve job limits once at construction time so they're stable across pages
         self._max_jobs = self._parse_int_env("MAX_JOBS_PER_SOURCE")
         self._max_jobs_per_page = self._parse_int_env("MAX_JOBS_PER_PAGE")
@@ -294,6 +301,14 @@ class BaseScraper:
     def get_job_wait_selector(self):
         return self.job_wait_selector
 
+    def wait_for_job_page_ready(self, page, timeout: int) -> None:
+        """Optional post-selector readiness check. Override for JS-hydrated boards.
+
+        Called from ``safe_open_job_page`` after ``job_wait_selector`` appears.
+        Raise on failure so the open is retried.
+        """
+        return None
+
     def has_next_page(self, page):
         return False
 
@@ -336,7 +351,7 @@ class BaseScraper:
 
             if not is_recent_job(date_str, weeks=weeks, lang=lang):
                 url = listing_data.get("listing_url", "")
-                url_display = f" ({url})" if url else ""
+                url_display = f" ({short_listing_url_for_log(url)})" if url else ""
                 scraper_log(f"\t\tSkipping out-dated job {index + 1}{url_display}: '{title}'...")
                 if self.is_chronological:
                     scraper_log("\t\tStopping early: chronological scraper encountered non-recent job")
@@ -462,13 +477,26 @@ class BaseScraper:
                 except Exception as e:
                     scraper_log(f"\tNotice: Pagination failed on page {self.current_page_number}: {e}")
                     try:
-                        self.upload_error_screenshot_from_page(self.listings_page)
+                        self.upload_error_screenshot_from_page(
+                            self.listings_page,
+                            reason=f"pagination failed on page {self.current_page_number}: {e}",
+                        )
                     except Exception:
                         pass
                     break
+            return self.jobs
+        except Exception as e:
+            # Browser is closed in ``finally`` below, so capture here — the
+            # orchestrator's post-close screenshot fallback would find no page.
+            try:
+                page = self.listings_page or self.page
+                if page is not None:
+                    self.upload_error_screenshot_from_page(page, reason=str(e))
+            except Exception:
+                pass
+            raise
         finally:
             self.close_browser()
-        return self.jobs
 
     def _process_listing_items(self, items):
         """Process listing items. Returns a 3-tuple:
@@ -523,11 +551,12 @@ class BaseScraper:
                     compare_only = False
 
                 norm_url = normalize_listing_url(job_url)
+                short_url = short_listing_url_for_log(job_url)
                 if not norm_url:
                     scraper_log(f"\t\tSkipping job {i + 1} ({job_url!r}), URL normalizes to empty")
                     continue
                 if norm_url in self.existing_urls and skip_on_existing:
-                    scraper_log(f"\t\tSkipping job {i + 1} ({job_url}), already exists in database")
+                    scraper_log(f"\t\tSkipping job {i + 1} ({short_url}), already exists in database")
                     self.skipped_duplicates += 1
                     newly_skipped += 1
                     # Still record in the pagination-seen set (not a scrape
@@ -539,7 +568,7 @@ class BaseScraper:
                     continue
 
                 if compare_only and norm_url not in self.existing_urls:
-                    scraper_log(f"\t\tSkipping job {i + 1} ({job_url}), new URL (compare-only mode)")
+                    scraper_log(f"\t\tSkipping job {i + 1} ({short_url}), new URL (compare-only mode)")
                     # Record in the pagination-seen set (not a scrape candidate)
                     # so repeated pages with these URLs are flagged as cycling
                     # even though we never open/extract them.
@@ -551,7 +580,7 @@ class BaseScraper:
                 if norm_url in self._pagination_seen_urls:
                     already_seen_this_run += 1
                 if norm_url in self.scraped_urls:
-                    scraper_log(f"\t\tSkipping job {i + 1} ({job_url}), already scraped this run")
+                    scraper_log(f"\t\tSkipping job {i + 1} ({short_url}), already scraped this run")
                     self._pagination_seen_urls.add(norm_url)
                     continue
                 self._pagination_seen_urls.add(norm_url)
@@ -567,7 +596,7 @@ class BaseScraper:
                     timeout=self.job_page_timeout_ms,
                 )
                 if not success:
-                    scraper_log(f"\t\tSkipping job {i + 1} ({job_url}), failed to open job page")
+                    scraper_log(f"\t\tSkipping job {i + 1} ({short_url}), failed to open job page")
                     continue
 
                 before = len(self.jobs)
@@ -585,11 +614,27 @@ class BaseScraper:
                         pass
         return newly_scraped, newly_skipped, already_seen_this_run
 
+    def _listings_site_for_log(self) -> str:
+        """Listings base for the page header (origin + path + ``...``)."""
+        try:
+            page_url = getattr(self.listings_page, "url", None)
+        except Exception:
+            page_url = None
+        if page_url:
+            return listings_base_for_log(page_url)
+        source_url = (self.source or {}).get("url")
+        if source_url:
+            return listings_base_for_log(source_url)
+        return "unknown site"
+
     def _iter_items(self, items):
         # Supports Playwright Locator or a list of Locators
+        site = self._listings_site_for_log()
         if hasattr(items, "count") and hasattr(items, "nth"):
             count = items.count()
-            scraper_log(f"\tProcessing {count} jobs on page {self.current_page_number}...")
+            scraper_log(
+                f"\tProcessing {count} jobs on page {self.current_page_number} of {site}"
+            )
             for i in range(count):
                 try:
                     yield i, items.nth(i)
@@ -598,7 +643,9 @@ class BaseScraper:
                     return
         else:
             items_list = list(items) if items else []
-            scraper_log(f"\tProcessing {len(items_list)} jobs on page {self.current_page_number}...")
+            scraper_log(
+                f"\tProcessing {len(items_list)} jobs on page {self.current_page_number} of {site}"
+            )
             for i, item in enumerate(items_list):
                 yield i, item
 
@@ -616,18 +663,41 @@ class BaseScraper:
             ),
         }
 
+    @staticmethod
+    def _listing_item_count(items) -> int | None:
+        """How many listing cards are present, or None when count is unavailable."""
+        if items is None:
+            return 0
+        if hasattr(items, "count") and callable(items.count) and hasattr(items, "nth"):
+            try:
+                return int(items.count())
+            except Exception:
+                return None
+        try:
+            return len(items)
+        except Exception:
+            return None
+
     def _run_layout_preflight(self, items, *, max_samples: int = 3):
         """Verify listing + a sample job still yield usable title/description.
 
         Tries up to ``max_samples`` listing URLs so one atypical card (e.g. PDF
         embed, promo) does not abort a healthy source. Fails only when every
         attempted sample is unusable. Set SKIP_SCRAPER_PREFLIGHT=1 to bypass.
+
+        An empty listing page (legitimate zero results) skips preflight — that is
+        not a layout break.
         """
         if is_truthy_env("SKIP_SCRAPER_PREFLIGHT"):
             scraper_log("\tPreflight skipped (SKIP_SCRAPER_PREFLIGHT=1)")
             return
 
         from utils.job_quality import is_usable_description, is_usable_job_title
+
+        item_count = self._listing_item_count(items)
+        if item_count == 0:
+            scraper_log("\tPreflight skipped (no listing cards — empty results)")
+            return
 
         def _candidate_items():
             if hasattr(items, "count") and hasattr(items, "nth"):
@@ -687,7 +757,11 @@ class BaseScraper:
                             f"sample job missing usable {', '.join(issues)} ({job_url})"
                         )
                         try:
-                            self.upload_error_screenshot_from_page(job_page, context_name="preflight")
+                            self.upload_error_screenshot_from_page(
+                                job_page,
+                                context_name="preflight",
+                                reason=last_error,
+                            )
                         except Exception:
                             pass
                     except Exception as e:
@@ -696,7 +770,10 @@ class BaseScraper:
                     self._close_page_safely(job_page)
 
             if attempted == 0:
-                raise RuntimeError("Preflight failed: no job URL found on listing page")
+                cards = f"{item_count} listing card(s)" if item_count is not None else "listing cards"
+                raise RuntimeError(
+                    f"Preflight failed: {cards} on the page but no job URL extracted"
+                )
             raise RuntimeError(f"Preflight failed after {attempted} sample(s): {last_error}")
         finally:
             if processed_snapshot is not None:
@@ -749,12 +826,28 @@ class BaseScraper:
         return data
 
 
-    def upload_error_screenshot_from_page(self, page, context_name: str | None = None):
-        """Capture screenshot from page, upload to Supabase, and print the URL. Call when an error occurs (e.g. pagination timeout)."""
+    def upload_error_screenshot_from_page(
+        self,
+        page,
+        context_name: str | None = None,
+        *,
+        reason: str | None = None,
+    ):
+        """Capture screenshot from page, upload to Supabase, and print the URL.
+
+        ``reason`` is logged with the page URL so the shot can be matched to the
+        real failure (CSS in the image is irrelevant for data extraction).
+        """
         from utils.db import get_supabase_url, supabase
         from utils.storage import capture_and_upload_error_screenshot
         source_name = context_name or (self.source.get("name") if self.source else None) or "scraper"
-        capture_and_upload_error_screenshot(page, supabase, get_supabase_url(), source_name)
+        capture_and_upload_error_screenshot(
+            page,
+            supabase,
+            get_supabase_url(),
+            source_name,
+            reason=reason,
+        )
 
     def _resolve_headless(self, headless: bool) -> bool:
         """Return False if the --headed flag was set via SCRAPER_HEADED env var."""
@@ -934,6 +1027,8 @@ class BaseScraper:
                 if wait_selector and not self.safe_wait_for_selector(job_page, wait_selector, timeout):
                     raise Exception(f"Selector '{wait_selector}' not found")
 
+                self.wait_for_job_page_ready(job_page, timeout)
+
                 return (job_page, True)
             except Exception as e:
                 scraper_log(f"\tError opening job page ({attempt}/{max_retries}): {e} — {full_url}")
@@ -941,7 +1036,12 @@ class BaseScraper:
                     # Only upload a screenshot after all retries are exhausted
                     try:
                         if job_page:
-                            self.upload_error_screenshot_from_page(job_page)
+                            self.upload_error_screenshot_from_page(
+                                job_page,
+                                reason=(
+                                    f"job page open failed after {max_retries} tries: {e}"
+                                ),
+                            )
                     except Exception:
                         pass
                 self._close_page_safely(job_page)

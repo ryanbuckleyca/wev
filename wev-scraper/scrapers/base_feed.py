@@ -9,7 +9,7 @@ from utils.date_utils import _parse_localized_date, get_within_weeks, is_recent_
 from utils.env import get_int_env, is_truthy_env
 from utils.log import scraper_log
 from utils.normalize import normalize_job_data
-from utils.url import normalize_listing_url
+from utils.url import normalize_listing_url, short_listing_url_for_log
 
 
 class BaseFeedScraper:
@@ -164,22 +164,23 @@ class BaseFeedScraper:
 
         listing_url = fields.get("listing_url", "")
         norm_url = normalize_listing_url(listing_url)
+        short_url = short_listing_url_for_log(listing_url)
         if not norm_url:
             scraper_log(f"\t\tSkipping entry {index + 1}: no valid URL")
             return None, False
 
         if norm_url in self.existing_urls and skip_on_existing:
-            scraper_log(f"\t\tSkipping entry {index + 1} ({listing_url}): already in database")
+            scraper_log(f"\t\tSkipping entry {index + 1} ({short_url}): already in database")
             self.skipped_duplicates += 1
             return None, False
 
         compare_only = is_truthy_env("COMPARE_ONLY")
         if compare_only and norm_url not in self.existing_urls:
-            scraper_log(f"\t\tSkipping entry {index + 1} ({listing_url}): new URL (compare-only mode)")
+            scraper_log(f"\t\tSkipping entry {index + 1} ({short_url}): new URL (compare-only mode)")
             return None, False
 
         if norm_url in self.scraped_urls:
-            scraper_log(f"\t\tSkipping entry {index + 1} ({listing_url}): already scraped")
+            scraper_log(f"\t\tSkipping entry {index + 1} ({short_url}): already scraped")
             return None, False
         self.scraped_urls.add(norm_url)
 

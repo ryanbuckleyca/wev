@@ -17,7 +17,7 @@ from utils.date_utils import _parse_localized_date, is_recent_job
 from utils.env import get_int_env, is_truthy_env
 from utils.log import scraper_log
 from utils.normalize import normalize_job_data
-from utils.url import normalize_listing_url
+from utils.url import normalize_listing_url, short_listing_url_for_log
 
 _NORMALIZE_KEYS = (
     "job_title",
@@ -193,9 +193,10 @@ class BaseApiScraper:
             scraper_log(f"\t\tSkipping job {index + 1}: no valid URL")
             return None, False
 
+        short_url = short_listing_url_for_log(listing_url)
         if norm_url in self.existing_urls and skip_on_existing and not compare_only:
             scraper_log(
-                f"\t\tSkipping job {index + 1} ({listing_url}): already in database"
+                f"\t\tSkipping job {index + 1} ({short_url}): already in database"
             )
             self.skipped_duplicates += 1
             return None, False
@@ -203,7 +204,7 @@ class BaseApiScraper:
         # Compare-only keeps new URLs so the orchestrator can report [NEW] counts.
 
         if norm_url in self.scraped_urls:
-            scraper_log(f"\t\tSkipping job {index + 1} ({listing_url}): already scraped")
+            scraper_log(f"\t\tSkipping job {index + 1} ({short_url}): already scraped")
             return None, False
 
         if self._should_stop_before_accept(record, fields, weeks=weeks):

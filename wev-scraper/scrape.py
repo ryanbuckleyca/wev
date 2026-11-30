@@ -560,16 +560,22 @@ class ScraperOrchestrator:
         _log(f"❌ Error scraping {source_name}: {e}")
         traceback.print_exc()
         self.results.summary.append({"source": source_name, "error": str(e)})
-        self._capture_error_screenshot(scraper, source_name)
+        self._capture_error_screenshot(scraper, source_name, reason=str(e))
 
-    def _capture_error_screenshot(self, scraper, source_name: str):
+    def _capture_error_screenshot(self, scraper, source_name: str, reason: str | None = None):
         if not scraper:
             return
         page = getattr(scraper, "page", None) or getattr(scraper, "listings_page", None)
         if page:
             try:
                 from utils.storage import capture_and_upload_error_screenshot
-                capture_and_upload_error_screenshot(page, supabase, get_supabase_url(), source_name)
+                capture_and_upload_error_screenshot(
+                    page,
+                    supabase,
+                    get_supabase_url(),
+                    source_name,
+                    reason=reason,
+                )
             except Exception as se:
                 _log(f"  Warning: Could not capture screenshot: {se}")
 

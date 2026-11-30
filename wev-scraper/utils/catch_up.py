@@ -1075,12 +1075,14 @@ def _allows_place_correction(reason: str) -> bool:
 
 
 def parked_reply_action(reason: str, reply: str) -> str:
-    """Map one keypress to ignore, retry, correct, skip, quit, or again."""
+    """Map one keypress to ignore, retry, correct, delete, skip, quit, or again."""
     reply = reply.strip().lower()
     if reply in {"q", "quit"}:
         return "quit"
     if reply in {"i", "ignore"}:
         return "ignore"
+    if reply in {"d", "delete"}:
+        return "delete"
     if reply in {"c", "correct"}:
         if _allows_place_correction(reason):
             return "correct"
@@ -1142,6 +1144,59 @@ def _set_parked_reason(row: Dict[str, Any], new_reason: str | None) -> bool:
     )
     resp = _require_unchanged_reason(query, read_reason).execute()
     return bool(resp.data)
+
+
+def _count_jobs_for_org(org_id: Any) -> int:
+    """How many jobs currently point at this organization (for delete warnings)."""
+    try:
+        resp = (
+            supabase.table("jobs")
+            .select("id", count="exact")
+            .eq("organization_id", org_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception:
+        return len(source_jobs_for_org(org_id, limit=1000))
+    if resp.count is not None:
+        return int(resp.count)
+    return len(resp.data or [])
+
+
+def _delete_organization(row: Dict[str, Any]) -> str:
+    """Delete the organization row. Linked jobs keep their text; organization_id becomes null."""
+    oid = row["id"]
+    name = row.get("name") or "(unnamed)"
+    try:
+        resp = supabase.table("organizations").delete().eq("id", oid).execute()
+    except Exception as e:
+        return f"Could not delete {name}: {e}"
+    if not resp.data:
+        return f"Could not delete {name} (no row removed)."
+    return (
+        f"Deleted {name}. Any linked jobs were kept and unlinked "
+        "(organization_id cleared)."
+    )
+
+
+def _confirm_delete_organization(row: Dict[str, Any]) -> str | None:
+    """Ask for an explicit yes. Returns ``delete``, ``quit``, or None to re-prompt the menu."""
+    name = row.get("name") or "(unnamed)"
+    n_jobs = _count_jobs_for_org(row.get("id"))
+    job_note = (
+        f"{n_jobs} linked job(s) will stay in the database but lose this organization link."
+        if n_jobs
+        else "No jobs are linked to this organization."
+    )
+    print(f"  Delete {name}? {job_note}")
+    print("  Type yes to delete permanently, or press Enter to cancel.")
+    reply = _read_review_line("  Confirm delete: ")
+    if reply is None:
+        return "quit"
+    if reply.strip().lower() in {"y", "yes"}:
+        return "delete"
+    print("  Delete cancelled.")
+    return None
 
 
 def _read_review_line(prompt: str) -> str | None:
@@ -1303,19 +1358,74 @@ def _retry_parked_org(row: Dict[str, Any]) -> str:
     return f"Tried {name} again. Still waiting: {detail}"
 
 
+# Required assessed fields → labels shown in the parked-org completeness checklist.
 _MISSING_FIELD_LABELS = {
     "sector_id": "sector",
-    "governance_subtype": "governance",
+    "governance_subtype": "governance subtype",
     "description_en": "English description",
     "description_fr": "French description",
     "language": "language",
     "values_list": "values",
 }
+_REQUIRED_PROFILE_FIELDS = tuple(_MISSING_FIELD_LABELS.keys())
 
 
 def _parked_missing_labels(row: Dict[str, Any]) -> List[str]:
     """Human labels for the profile fields this parked org still lacks."""
     return [_MISSING_FIELD_LABELS.get(f, f) for f in find_missing_org_fields(row)]
+
+
+def _parked_present_labels(row: Dict[str, Any]) -> List[str]:
+    """Human labels for required profile fields that are already set."""
+    missing = set(find_missing_org_fields(row))
+    return [
+        _MISSING_FIELD_LABELS[field]
+        for field in _REQUIRED_PROFILE_FIELDS
+        if field not in missing
+    ]
+
+
+def _profile_completeness_lines(row: Dict[str, Any]) -> List[str]:
+    """Lines naming what is missing vs already set for a complete org profile."""
+    missing = _parked_missing_labels(row)
+    present = _parked_present_labels(row)
+    lines: List[str] = []
+    if missing:
+        lines.append("  Missing for a complete profile:")
+        lines.extend(f"    - {label}" for label in missing)
+    else:
+        lines.append(
+            "  Missing for a complete profile: (none — every required field looks filled)"
+        )
+    if present:
+        lines.append(f"  Already present: {', '.join(present)}")
+    return lines
+
+
+def _incomplete_profile_intro(row: Dict[str, Any], *, partial: bool) -> str:
+    """Short reason sentence; the checklist lists the concrete missing fields."""
+    missing = _parked_missing_labels(row)
+    multi_site = (
+        " Job posting places can differ from the organization's home base — that is fine."
+        if partial
+        else ""
+    )
+    if missing:
+        started = (
+            "Assessment started but the profile is still incomplete"
+            if partial
+            else "The profile is still incomplete"
+        )
+        return (
+            f"{started}.{multi_site} "
+            "See the checklist below. Retry the assessment, set the org place, "
+            "set it aside, or delete it."
+        )
+    # Parked as incomplete, but required columns look filled (stale flag / race).
+    return (
+        "This organization is still marked incomplete, but every required profile "
+        "field looks filled now. Retry to clear the flag, set it aside, or delete it."
+    )
 
 
 def _parked_intro(row: Dict[str, Any]) -> str:
@@ -1338,20 +1448,23 @@ def _parked_intro(row: Dict[str, Any]) -> str:
         SKIP_REASON_NO_NEW_FIELDS,
         SKIP_REASON_INCOMPLETE_BACKLOG,
     ):
-        missing = _parked_missing_labels(row)
-        still = (", ".join(missing) if missing else "some fields")
-        if reason == SKIP_REASON_PARTIAL_FILL:
-            return (
-                f"Assessment started but the profile is still incomplete "
-                f"(still needs: {still}). Job posting places can differ from the "
-                f"organization's home base — that is fine. Retry, set the org place, "
-                f"or set it aside."
-            )
-        return (
-            f"The profile is still incomplete (still needs: {still}). "
-            "Retry the assessment, set the org place, or set it aside."
+        return _incomplete_profile_intro(
+            row, partial=(reason == SKIP_REASON_PARTIAL_FILL)
         )
-    return _parked_sentence(row) + " You can try the assessment again or set it aside."
+    return (
+        _parked_sentence(row)
+        + " You can try the assessment again, set it aside, or delete it."
+    )
+
+
+def _shows_profile_completeness(reason: str) -> bool:
+    """Whether this parked reason should print the missing/present field checklist."""
+    return reason in {
+        SKIP_REASON_PARTIAL_FILL,
+        SKIP_REASON_NO_NEW_FIELDS,
+        SKIP_REASON_INCOMPLETE_BACKLOG,
+        "location_mismatch",
+    }
 
 
 def _posting_source(url: str) -> str:
@@ -1413,6 +1526,9 @@ def _prompt_parked_org(row: Dict[str, Any]) -> str:
     org_place = _parked_place(row)
     print(f"\n{name}")
     print(f"  {_parked_intro(row)}")
+    if _shows_profile_completeness(reason):
+        for line in _profile_completeness_lines(row):
+            print(line)
     _print_parked_postings(row.get("id"), org_place=org_place)
     if row.get("website"):
         print(f"  Website: {row['website']}")
@@ -1438,7 +1554,8 @@ def _prompt_parked_org(row: Dict[str, Any]) -> str:
             else:
                 print("    c  Set the organization home base (city + province), then re-assess")
         print("    r  Try the assessment again now")
-        print("    i  Stop listing it")
+        print("    i  Stop listing it (keep the org row)")
+    print("    d  Delete this organization (jobs stay; link cleared)")
     print("    Enter  Decide later — kept for the next scrape")
     print("    q  Stop reviewing the rest")
 
@@ -1458,14 +1575,24 @@ def _prompt_parked_org(row: Dict[str, Any]) -> str:
             city, province = place
             row["_corrected_place"] = (city, province)
             return "correct"
+        if action == "delete":
+            confirmed = _confirm_delete_organization(row)
+            if confirmed == "quit":
+                return "quit"
+            if confirmed is None:
+                continue
+            return "delete"
         if action != "again":
             return action
         if reason == "private_residence" and reply.strip().lower() in {"r", "retry"}:
-            print("  Assessing this again would stop for the same reason. Use i to take it off the list.")
+            print(
+                "  Assessing this again would stop for the same reason. "
+                "Use i to stop listing it, or d to delete it."
+            )
         elif _allows_place_correction(reason):
-            print("  Please type c, r, i, q, or press Enter.")
+            print("  Please type c, r, i, d, q, or press Enter.")
         else:
-            print("  Please type r, i, q, or press Enter.")
+            print("  Please type r, i, d, q, or press Enter.")
 
 
 def review_parked_organizations(*, interactive: bool) -> List[str]:
@@ -1473,6 +1600,7 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
 
     ``r`` clears the flag and assesses that organization once in this run.
     ``i`` writes ``ignored`` so later runs leave it off the list.
+    ``d`` deletes the organization (linked jobs are unlinked, not deleted).
     Enter leaves the flag in place for the next scrape.
     """
     rows = _load_parked_org_rows()
@@ -1484,18 +1612,22 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
         ]
         for row in rows:
             lines.append(f"  {row.get('name') or '(unnamed)'} — {_parked_sentence(row)}")
+            reason = row.get("assessment_skip_reason") or ""
+            if _shows_profile_completeness(reason):
+                lines.extend(_profile_completeness_lines(row))
             for job in source_jobs_for_org(row.get("id")):
                 lines.extend(source_job_lines(job))
         lines.append(
             "This run is not a terminal, so nothing was chosen. "
-            "Re-run the scraper in a terminal: c corrects the place, r assesses once more, i stops listing it."
+            "Re-run the scraper in a terminal: c corrects the place, r assesses once more, "
+            "i stops listing it, d deletes the organization."
         )
         return lines
 
     print(
         f"\n{len(rows)} organization(s) need a quick decision before their employer profile "
-        "can be filled in.\nThe jobs are already saved and nothing is deleted — this only "
-        "affects the organization profile.\nSkip any you are unsure about; they come back next scrape."
+        "can be filled in.\nJobs stay saved unless you choose delete (d), which removes the "
+        "organization and unlinks its jobs.\nSkip any you are unsure about; they come back next scrape."
     )
     lines: List[str] = []
     for row in rows:
@@ -1511,6 +1643,8 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
                 lines.append(f"Stopped listing {name}.")
             else:
                 lines.append(f"Could not update {name}. It stays listed.")
+        elif action == "delete":
+            lines.append(_delete_organization(row))
         elif action == "retry":
             lines.append(_retry_parked_org(row))
         elif action == "correct":

@@ -1,3 +1,5 @@
+from unittest.mock import MagicMock
+
 from scrapers.ecocanada import EcoCanadaScraper
 
 
@@ -8,16 +10,80 @@ def test_get_listings_url():
     scraper = EcoCanadaScraper(make_source())
     assert scraper.get_listings_url() == "https://ecoworks.eco.ca/jobs"
 
+
+def test_job_page_timeout_is_longer_than_default():
+    scraper = EcoCanadaScraper(make_source())
+    assert scraper.job_page_timeout_ms == 30_000
+
+
 def test_has_next_page(page):
     scraper = EcoCanadaScraper(make_source())
-    
-    # Test True
-    page.set_content('<ul class="pagination"><li class="page-item"><a rel="next" href="/jobs?page=2">Next</a></li></ul>')
+
+    # Live JBoard markup: next link without Bootstrap .page-item
+    page.set_content(
+        '<ul class="pagination">'
+        '<li class="disabled" aria-label="« Previous"></li>'
+        '<li><a rel="next" href="/jobs?page=2" aria-label="Next »"></a></li>'
+        "</ul>"
+    )
     assert scraper.has_next_page(page) is True
-    
-    # Test False
-    page.set_content('<ul class="pagination"><li class="page-item"><span>1</span></li></ul>')
+
+    # Legacy markup with .page-item still works
+    page.set_content(
+        '<ul class="pagination"><li class="page-item">'
+        '<a rel="next" href="/jobs?page=2">Next</a></li></ul>'
+    )
+    assert scraper.has_next_page(page) is True
+
+    page.set_content('<ul class="pagination"><li><span>1</span></li></ul>')
     assert scraper.has_next_page(page) is False
+
+
+def test_wait_for_job_page_ready_waits_on_window_job():
+    scraper = EcoCanadaScraper(make_source())
+    page = MagicMock()
+    scraper.wait_for_job_page_ready(page, timeout=30_000)
+    page.wait_for_function.assert_called_once()
+    expr, kwargs = page.wait_for_function.call_args.args[0], page.wait_for_function.call_args.kwargs
+    assert "window.job" in expr
+    assert kwargs["timeout"] == 30_000
+
+
+def test_peek_core_fields_reads_window_job():
+    scraper = EcoCanadaScraper(make_source())
+    page = MagicMock()
+    page.evaluate.return_value = {
+        "title": "Planner, Lands",
+        "description": "<p>Full role body</p>",
+    }
+    fields = scraper._peek_core_fields(page, {})
+    assert fields["job_title"] == "Planner, Lands"
+    assert fields["description"] == "<p>Full role body</p>"
+    page.evaluate.assert_called_once_with("window.job")
+
+
+def test_get_job_url_prefers_detail_over_apply_and_filters():
+    scraper = EcoCanadaScraper(make_source())
+    hrefs = [
+        "/jobs/804301000-project-manager",
+        "/companies/eco-canada",
+        "/jobs/full-time",
+        "/jobs/804301000/apply",
+    ]
+    anchors = MagicMock()
+    anchors.count.return_value = len(hrefs)
+
+    def nth(i):
+        link = MagicMock()
+        link.get_attribute.return_value = hrefs[i]
+        return link
+
+    anchors.nth.side_effect = nth
+    item = MagicMock()
+    item.locator.return_value = anchors
+    scraper.build_full_url = lambda href: f"https://ecoworks.eco.ca{href}"
+
+    assert scraper.get_job_url(item) == "https://ecoworks.eco.ca/jobs/804301000-project-manager"
 
 def test_extract_job_fields(page):
     scraper = EcoCanadaScraper(make_source())
