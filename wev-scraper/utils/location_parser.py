@@ -770,7 +770,7 @@ def parse_address_with_geocodio(
     # ", USA" and keep allow_us geocoding.
     if looks_like_us_location(location) or looks_like_us_location(query):
         if not allow_us:
-            print(f"\tGeocoding '{location}'... skipped (US location)")
+            print(f"\t\tGeocoding '{location}'... skipped (US location)")
             return _empty
 
     try:
@@ -1278,13 +1278,13 @@ def _geocode_with_geocodio(
     if cache_key in _geocode_cache:
         cached = _geocode_cache[cache_key]
         if cached:
-            print(f"\tGeocoding '{location}'... ✓ (cached)")
+            print(f"\t\tGeocoding '{location}'... ✓ (cached)")
         return cached
     # Also check legacy key without us flag for CA-only callers
     if not allow_us and not keep_street and location in _geocode_cache:
         cached = _geocode_cache[location]
         if cached:
-            print(f"\tGeocoding '{location}'... ✓ (cached)")
+            print(f"\t\tGeocoding '{location}'... ✓ (cached)")
         return cached
 
     result = _geocode_with_geocodio_uncached(location, allow_us=allow_us, keep_street=keep_street)
@@ -1317,7 +1317,11 @@ def _geocode_with_geocodio_uncached(
 
         if explicit_location:
             # Use the explicit extraction - much more likely to be accurate
-            print(f"\tGeocoding '{location}' (extracted: '{explicit_location}')...", end=" ", flush=True)
+            print(
+                f"\t\tGeocoding '{location}' (extracted: '{explicit_location}')...",
+                end=" ",
+                flush=True,
+            )
             location_to_geocode = explicit_location
         else:
             # Strategy 2: Fall back to cleaning the full location string
@@ -1325,14 +1329,18 @@ def _geocode_with_geocodio_uncached(
 
             # Skip geocoding if cleaned location is empty or too short
             if not cleaned_location or len(cleaned_location.strip()) < 3:
-                print("Skipped (location too generic after cleaning)")
+                print("\t\tGeocoding skipped (location too generic after cleaning)")
                 _last_request_time = time.time()
                 return None
 
             if cleaned_location != location:
-                print(f"\tGeocoding '{location}' (cleaned: '{cleaned_location}')...", end=" ", flush=True)
+                print(
+                    f"\t\tGeocoding '{location}' (cleaned: '{cleaned_location}')...",
+                    end=" ",
+                    flush=True,
+                )
             else:
-                print(f"\tGeocoding '{location}'...", end=" ", flush=True)
+                print(f"\t\tGeocoding '{location}'...", end=" ", flush=True)
             location_to_geocode = cleaned_location
 
         # Record start time for this request (for rate limiting)

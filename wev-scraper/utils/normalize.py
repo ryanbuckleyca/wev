@@ -115,7 +115,7 @@ def normalize_job_data(job_data: dict) -> dict | None:
     # Drop US-only listings before geocoding / further processing.
     if looks_like_us_location(cleaned_location) or looks_like_us_location(job_data.get("location")):
         scraper_log(
-            f"Skipping US-only job during normalize: "
+            f"\t\tSkipping US-only job during normalize: "
             f"{job_data.get('listing_url') or 'no_url'} "
             f"(location={cleaned_location or job_data.get('location')!r})"
         )
