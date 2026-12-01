@@ -789,7 +789,12 @@ def review_interactively(decisions: list[ClusterDecision], *, apply: bool = Fals
                 print("  Dry run — not merged. Re-run without --dry-run to confirm.")
             continue
         if not mergeable and reply.isdigit():
-            choice = int(reply)
+            usage = f"  Ignoring {reply!r} (use 1–{len(numbered_rows)}, Enter, or q)."
+            try:
+                choice = int(reply)
+            except ValueError:
+                print(usage)
+                continue
             if 1 <= choice <= len(numbered_rows):
                 chosen_id = int(numbered_rows[choice - 1]["id"])
                 forced = _force_merge_decision(d, chosen_id)
@@ -803,7 +808,7 @@ def review_interactively(decisions: list[ClusterDecision], *, apply: bool = Fals
                         "Re-run without --dry-run to confirm."
                     )
             else:
-                print(f"  Ignoring {reply!r} (use 1–{len(numbered_rows)}, Enter, or q).")
+                print(usage)
     else:
         print(f"\nDone — reviewed all {len(todo)} pair(s).")
 
