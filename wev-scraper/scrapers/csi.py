@@ -55,7 +55,7 @@ class CSIScraper(BaseScraper):
                 elif "Hosted by:" in sr_only:
                     data["organization"] = full_text.replace("Hosted by:", "").strip()
         except Exception as e:
-            scraper_log(f"\t\tWarning: Could not extract listing data: {e}")
+            scraper_log(f"\tWarning: Could not extract listing data: {e}")
         return data
 
     def open_listings_page(self, page):

@@ -102,10 +102,10 @@ class TheirStackScraper(BaseApiScraper):
         sample_path = self.get_sample_path()
         if sample_path:
             records = self._load_sample_records(sample_path)
-            scraper_log(f"\tTheirStack sample: {len(records)} from {sample_path}")
+            scraper_log(f"TheirStack sample: {len(records)} from {sample_path}")
         else:
             records = self._fetch_canada_jobs()
-            scraper_log(f"\tTheirStack returned {len(records)} CA board jobs")
+            scraper_log(f"TheirStack returned {len(records)} CA board jobs")
 
         self.total_listings_found = len(records)
         weeks = get_within_weeks()
@@ -127,7 +127,7 @@ class TheirStackScraper(BaseApiScraper):
             need = min(page_size, limit - len(collected))
             body = self.build_search_body(need, offset=len(collected))
             scraper_log(
-                f"\tTheirStack search CA offset={body.get('offset')} "
+                f"TheirStack search CA offset={body.get('offset')} "
                 f"limit={body.get('limit')} "
                 f"domains_or={body.get('url_domain_or')} "
                 f"max_age_days={body.get('posted_at_max_age_days')}"

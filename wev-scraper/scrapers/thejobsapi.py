@@ -95,10 +95,10 @@ class TheJobsApiScraper(BaseApiScraper):
         sample_path = self.get_sample_path()
         if sample_path:
             details = self._load_sample_records(sample_path)
-            scraper_log(f"\tTJA sample: {len(details)} from {sample_path}")
+            scraper_log(f"TJA sample: {len(details)} from {sample_path}")
         else:
             details = self._fetch_canada_details()
-            scraper_log(f"\tTJA returned {len(details)} CA detail jobs")
+            scraper_log(f"TJA returned {len(details)} CA detail jobs")
 
         self.total_listings_found = len(details)
         weeks = get_within_weeks()
@@ -107,7 +107,7 @@ class TheJobsApiScraper(BaseApiScraper):
                 break
             if not isinstance(detail, dict):
                 scraper_log(
-                    f"\t\tSkipping job {index + 1}: detail is "
+                    f"\tSkipping job {index + 1}: detail is "
                     f"{type(detail).__name__}, expected dict"
                 )
                 continue
@@ -118,7 +118,7 @@ class TheJobsApiScraper(BaseApiScraper):
                 country = country_raw.strip().upper() or None
             else:
                 scraper_log(
-                    f"\t\tSkipping job {index + 1}: country is "
+                    f"\tSkipping job {index + 1}: country is "
                     f"{type(country_raw).__name__}, expected string"
                 )
                 continue
@@ -169,7 +169,7 @@ class TheJobsApiScraper(BaseApiScraper):
                 params["cursor"] = cursor
 
             scraper_log(
-                f"\tTJA list country={country} window={window} "
+                f"TJA list country={country} window={window} "
                 f"page={page} limit={page_size}"
                 + (f" cursor={cursor!r}" if cursor else "")
             )
@@ -203,7 +203,7 @@ class TheJobsApiScraper(BaseApiScraper):
                 empty_pages += 1
                 if empty_pages >= _EMPTY_PAGE_LIMIT:
                     scraper_log(
-                        f"\tWarning: stopping TJA pagination after "
+                        f"Warning: stopping TJA pagination after "
                         f"{empty_pages} consecutive pages with no valid records "
                         f"(keeping {len(collected)} job(s))"
                     )
@@ -260,7 +260,7 @@ class TheJobsApiScraper(BaseApiScraper):
                 except requests.RequestException as e:
                     if attempt >= max_attempts:
                         scraper_log(
-                            f"\t\tTJA detail {jid} failed after {max_attempts} "
+                            f"\tTJA detail {jid} failed after {max_attempts} "
                             f"attempts: {e}"
                         )
                     else:

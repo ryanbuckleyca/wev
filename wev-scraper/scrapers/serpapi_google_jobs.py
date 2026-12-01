@@ -61,10 +61,10 @@ class SerpApiGoogleJobsScraper(BaseApiScraper):
         sample_path = self.get_sample_path()
         if sample_path:
             records = self._load_sample_records(sample_path)
-            scraper_log(f"\tSerpApi Google Jobs sample: {len(records)} from {sample_path}")
+            scraper_log(f"SerpApi Google Jobs sample: {len(records)} from {sample_path}")
         else:
             records = self._fetch_canada_jobs()
-            scraper_log(f"\tSerpApi Google Jobs returned {len(records)} unique listings")
+            scraper_log(f"SerpApi Google Jobs returned {len(records)} unique listings")
 
         self.total_listings_found = len(records)
         weeks = get_within_weeks()
@@ -92,7 +92,7 @@ class SerpApiGoogleJobsScraper(BaseApiScraper):
         for query in self.get_queries():
             if len(by_key) >= limit or fetched >= fetch_budget:
                 break
-            scraper_log(f"\tSerpApi google_jobs q={query!r} location={location!r}")
+            scraper_log(f"SerpApi google_jobs q={query!r} location={location!r}")
             next_token: str | None = None
             for page in range(max_pages):
                 if len(by_key) >= limit or fetched >= fetch_budget:
@@ -120,7 +120,7 @@ class SerpApiGoogleJobsScraper(BaseApiScraper):
                         "(network or HTTP error; API key redacted)"
                     ) from None
                 if payload.get("error"):
-                    scraper_log(f"\t\tSerpApi error: {payload.get('error')}")
+                    scraper_log(f"\tSerpApi error: {payload.get('error')}")
                     break
                 batch = payload.get("jobs_results") or []
                 weeks = get_within_weeks()
@@ -142,7 +142,7 @@ class SerpApiGoogleJobsScraper(BaseApiScraper):
                 next_token = (payload.get("serpapi_pagination") or {}).get("next_page_token")
                 if not next_token or not batch:
                     break
-                scraper_log(f"\t\tpage {page + 1}: +{len(batch)} (unique={len(by_key)})")
+                scraper_log(f"page {page + 1}: +{len(batch)} (unique={len(by_key)})")
         return list(by_key.values())[:limit]
 
     def _serpapi_record_is_recent(self, job: dict[str, Any], *, weeks: int) -> bool:

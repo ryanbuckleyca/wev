@@ -1613,18 +1613,28 @@ def maintain_organization_duplicates(*, interactive: bool) -> List[str]:
         apply_auto_merges(decisions)
         lines.append(f"Merged {auto_count} exact duplicate organization pair(s).")
 
-    lines.extend(describe_duplicate_reviews(decisions))
-    reviews = [decision for decision in decisions if decision.bucket == "review"]
+    review_summary = describe_duplicate_reviews(decisions)
+    reviews = [
+        decision
+        for decision in decisions
+        if decision.bucket in ("review", "skip")
+    ]
     if reviews and interactive:
+        # Summary is captured before prompts; skip clusters may merge during review.
+        if review_summary:
+            lines.append("Pre-review state:")
+            lines.extend(review_summary)
         _log("These organization pairs need a yes or a skip before the jobs can link.")
         review_interactively(decisions, apply=True)
         lines.append("Those pairs were prompted in this run.")
-    elif reviews:
-        lines.append(
-            "This run is not a terminal, so those pairs were not prompted. "
-            "Re-run the scraper in a terminal, or: "
-            "python -m scripts.merge_duplicate_organizations --prod --needs-review --interactive"
-        )
+    else:
+        lines.extend(review_summary)
+        if reviews:
+            lines.append(
+                "This run is not a terminal, so those pairs were not prompted. "
+                "Re-run the scraper in a terminal, or: "
+                "python -m scripts.merge_duplicate_organizations --prod --needs-review --interactive"
+            )
     return lines
 
 

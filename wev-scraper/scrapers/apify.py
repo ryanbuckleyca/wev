@@ -92,11 +92,11 @@ class ApifyJobBankScraper(BaseApiScraper):
         sample_path = self.get_sample_path()
         if sample_path:
             records = self._load_sample_records(sample_path)
-            scraper_log(f"\tApify Job Bank sample: {len(records)} from {sample_path}")
+            scraper_log(f"Apify Job Bank sample: {len(records)} from {sample_path}")
         else:
             limit = self._max_jobs or get_int_env("APIFY_JOBBANK_MAX_ITEMS") or 50
             records = self._run_actor(limit)
-            scraper_log(f"\tApify Job Bank returned {len(records)} jobs")
+            scraper_log(f"Apify Job Bank returned {len(records)} jobs")
 
         self.total_listings_found = len(records)
         weeks = get_within_weeks()
@@ -118,7 +118,7 @@ class ApifyJobBankScraper(BaseApiScraper):
         total_wait = get_int_env("APIFY_JOBBANK_WAIT_SECS") or DEFAULT_WAIT_SECS
         actor_input = self.build_actor_input(limit)
         scraper_log(
-            f"\tStarting Apify actor {self.get_actor_id()} "
+            f"Starting Apify actor {self.get_actor_id()} "
             f"(maxItems={actor_input.get('maxItems')}, "
             f"keyword={actor_input.get('searchKeyword')!r}, "
             f"location={actor_input.get('location')!r})"
@@ -184,7 +184,7 @@ class ApifyJobBankScraper(BaseApiScraper):
             )
             if recovered:
                 scraper_log(
-                    f"\tRecovered Apify run {recovered.get('id')} after uncertain "
+                    f"Recovered Apify run {recovered.get('id')} after uncertain "
                     f"start ({type(e).__name__})"
                 )
                 return recovered
@@ -212,7 +212,7 @@ class ApifyJobBankScraper(BaseApiScraper):
                 response.raise_for_status()
                 payload = response.json()
         except requests.RequestException as e:
-            scraper_log(f"\tWarning: could not list Apify runs for recovery: {e}")
+            scraper_log(f"Warning: could not list Apify runs for recovery: {e}")
             return None
 
         items = payload.get("data", {}).get("items")
@@ -249,9 +249,9 @@ class ApifyJobBankScraper(BaseApiScraper):
                 timeout=self.request_timeout,
             ) as response:
                 response.raise_for_status()
-            scraper_log(f"\tAborted non-terminal Apify run {run_id}")
+            scraper_log(f"Aborted non-terminal Apify run {run_id}")
         except requests.RequestException as e:
-            scraper_log(f"\tWarning: failed to abort Apify run {run_id}: {e}")
+            scraper_log(f"Warning: failed to abort Apify run {run_id}: {e}")
 
     def _wait_for_run_terminal(
         self, run: dict[str, Any], *, total_wait_secs: int
@@ -288,7 +288,7 @@ class ApifyJobBankScraper(BaseApiScraper):
             except requests.RequestException as e:
                 consecutive_poll_failures += 1
                 scraper_log(
-                    f"\tWarning: poll failed for Apify run {run_id} "
+                    f"Warning: poll failed for Apify run {run_id} "
                     f"({consecutive_poll_failures}/3): {e}"
                 )
                 if consecutive_poll_failures >= 3:

@@ -35,7 +35,7 @@ class MaCommunauteScraper(BaseScraper):
                     page_numbers.append(int(m.group(1)))
             self.page_count = max(page_numbers) if page_numbers else 1
         except Exception as e:
-            scraper_log(f"\tMaCommunaute: could not determine page count ({e})")
+            scraper_log(f"MaCommunaute: could not determine page count ({e})")
             self.page_count = 1
 
     def has_next_page(self, page):

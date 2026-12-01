@@ -650,6 +650,69 @@ def test_review_interactively_stops_on_quit(monkeypatch, capsys):
     assert "https://example.com/jobs/4" in out
 
 
+def test_force_merge_decision_picks_survivor():
+    from scripts.merge_duplicate_organizations import _force_merge_decision
+
+    decision = classify_cluster(
+        "government of manitoba",
+        [
+            _row(id=2318, name="Government of Manitoba", domain="manitoba.ca", job_count=1),
+            _row(id=2874, name="Government of Manitoba", domain="gov.mb.ca", job_count=1),
+        ],
+    )
+    assert decision.bucket == "skip"
+    forced = _force_merge_decision(decision, 2318)
+    assert forced.survivor_id == 2318
+    assert forced.merge_ids == [2874]
+    assert "forced merge" in forced.reason
+
+
+def test_review_interactively_force_merges_conflicting_websites(monkeypatch, capsys):
+    from scripts.merge_duplicate_organizations import review_interactively
+
+    monkeypatch.setattr(
+        "utils.catch_up.source_jobs_for_org",
+        lambda org_id, **_k: [
+            {
+                "job_title": f"Role at {org_id}",
+                "municipality": "Winnipeg",
+                "province": "MB",
+                "listing_url": f"https://example.com/jobs/{org_id}",
+            }
+        ],
+    )
+    applied: list = []
+    monkeypatch.setattr(
+        "scripts.merge_duplicate_organizations.apply_clusters",
+        lambda decisions: applied.extend(decisions),
+    )
+    decision = classify_cluster(
+        "government of manitoba",
+        [
+            _row(id=2318, name="Government of Manitoba", domain="manitoba.ca", job_count=1),
+            _row(id=2874, name="Government of Manitoba", domain="gov.mb.ca", job_count=1),
+        ],
+    )
+    assert decision.bucket == "skip"
+    # rows are sorted by id, so 1 → 2318, 2 → 2874
+    answers = iter(["1"])
+    prompts: list[str] = []
+
+    def fake_input(prompt: str = "") -> str:
+        prompts.append(prompt)
+        return next(answers)
+
+    monkeypatch.setattr("builtins.input", fake_input)
+    review_interactively([decision], apply=True)
+    out = capsys.readouterr().out
+    assert prompts and "1=keep #2318" in prompts[0]
+    assert "2=keep #2874" in prompts[0]
+    assert "Force-merging #2874 into #2318" in out
+    assert len(applied) == 1
+    assert applied[0].survivor_id == 2318
+    assert applied[0].merge_ids == [2874]
+
+
 def test_website_note_labels_by_platform_type():
     from scripts.merge_duplicate_organizations import _website_note
 

@@ -83,7 +83,7 @@ class IdealistScraper(BaseScraper):
             self.is_chronological = self._sort_newest(page)
             if not self.is_chronological:
                 scraper_log(
-                    "\tIdealist: Newest sort unavailable — chronological early exit disabled"
+                    "Idealist: Newest sort unavailable — chronological early exit disabled"
                 )
             page.wait_for_timeout(1500)
 
@@ -144,7 +144,7 @@ class IdealistScraper(BaseScraper):
         # Prefer Enter — the first search-button match is often the hidden mobile one.
         loc.press("Enter")
         page.wait_for_timeout(2000)
-        scraper_log("\tIdealist: Canada location filter applied")
+        scraper_log("Idealist: Canada location filter applied")
 
     def _sort_newest(self, page) -> bool:
         """Click Newest when present. Returns True only on a successful click."""
@@ -156,10 +156,10 @@ class IdealistScraper(BaseScraper):
                 return False
             newest.first.click(timeout=3000)
             page.wait_for_timeout(1000)
-            scraper_log("\tIdealist: sorted by Newest")
+            scraper_log("Idealist: sorted by Newest")
             return True
         except Exception as e:
-            scraper_log(f"\tIdealist: could not sort by Newest ({e})")
+            scraper_log(f"Idealist: could not sort by Newest ({e})")
             return False
 
     def _has_empty_results(self, page) -> bool:
@@ -176,18 +176,18 @@ class IdealistScraper(BaseScraper):
         """Return cards, or an empty locator only when Idealist confirms zero hits."""
         self._is_error_page(page)
         if self._has_empty_results(page):
-            scraper_log("\tIdealist: no listing cards (empty Canada results)")
+            scraper_log("Idealist: no listing cards (empty Canada results)")
             return page.locator(self.listing_selector)
         try:
             page.wait_for_selector(self.listing_selector, state="attached", timeout=10_000)
         except Exception:
             # Results can flip to empty during the wait (filter settle).
             if self._has_empty_results(page):
-                scraper_log("\tIdealist: no listing cards (empty Canada results)")
+                scraper_log("Idealist: no listing cards (empty Canada results)")
                 return page.locator(self.listing_selector)
             raise
         items = page.locator(self.listing_selector)
-        scraper_log(f"\tFound {items.count()} listing items")
+        scraper_log(f"Found {items.count()} listing items")
         return items
 
     def has_next_page(self, page) -> bool:
@@ -197,7 +197,7 @@ class IdealistScraper(BaseScraper):
             nxt = page.get_by_role("link", name=_NEXT_PAGE_PATTERN)
             return nxt.count() > 0 and nxt.first.is_visible()
         except Exception as e:
-            scraper_log(f"\tIdealist: error checking for next page: {e}")
+            scraper_log(f"Idealist: error checking for next page: {e}")
             return False
 
     def go_next_page(self, page):
@@ -212,7 +212,7 @@ class IdealistScraper(BaseScraper):
         location = listing.get("location") or ""
         if not _CANADA_HINT.search(location):
             title = listing.get("job_title") or "?"
-            scraper_log(f"\t\tSkipping non-Canadian listing '{title}' @ {location or '(none)'}")
+            scraper_log(f"\tSkipping non-Canadian listing '{title}' @ {location or '(none)'}")
             return None
         try:
             link = item.locator(

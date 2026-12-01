@@ -154,7 +154,7 @@ class BaseApiScraper:
 
         if not isinstance(record, dict):
             scraper_log(
-                f"\t\tSkipping job {index + 1}: record is {type(record).__name__}, "
+                f"\tSkipping job {index + 1}: record is {type(record).__name__}, "
                 "expected dict"
             )
             return None, False
@@ -165,17 +165,17 @@ class BaseApiScraper:
             # Malformed provider fields (e.g. non-string employer / bad location
             # shape) must not abort the whole source run — skip siblings remain.
             scraper_log(
-                f"\t\tSkipping job {index + 1}: malformed record ({type(e).__name__}: {e})"
+                f"\tSkipping job {index + 1}: malformed record ({type(e).__name__}: {e})"
             )
             return None, False
         if not fields:
-            scraper_log(f"\t\tSkipping job {index + 1}: parse_job returned None")
+            scraper_log(f"\tSkipping job {index + 1}: parse_job returned None")
             return None, False
 
         listing_url = fields.get("listing_url", "")
         if listing_url is not None and not isinstance(listing_url, str):
             scraper_log(
-                f"\t\tSkipping job {index + 1}: listing_url is "
+                f"\tSkipping job {index + 1}: listing_url is "
                 f"{type(listing_url).__name__}, expected string"
             )
             return None, False
@@ -183,20 +183,20 @@ class BaseApiScraper:
             value = fields.get(key)
             if value is not None and not isinstance(value, str):
                 scraper_log(
-                    f"\t\tSkipping job {index + 1}: {key} is "
+                    f"\tSkipping job {index + 1}: {key} is "
                     f"{type(value).__name__}, expected string"
                 )
                 return None, False
 
         norm_url = normalize_listing_url(listing_url)
         if not norm_url:
-            scraper_log(f"\t\tSkipping job {index + 1}: no valid URL")
+            scraper_log(f"\tSkipping job {index + 1}: no valid URL")
             return None, False
 
         short_url = short_listing_url_for_log(listing_url)
         if norm_url in self.existing_urls and skip_on_existing and not compare_only:
             scraper_log(
-                f"\t\tSkipping job {index + 1} ({short_url}): already in database"
+                f"\tSkipping job {index + 1} ({short_url}): already in database"
             )
             self.skipped_duplicates += 1
             return None, False
@@ -204,7 +204,7 @@ class BaseApiScraper:
         # Compare-only keeps new URLs so the orchestrator can report [NEW] counts.
 
         if norm_url in self.scraped_urls:
-            scraper_log(f"\t\tSkipping job {index + 1} ({short_url}): already scraped")
+            scraper_log(f"\tSkipping job {index + 1} ({short_url}): already scraped")
             return None, False
 
         if self._should_stop_before_accept(record, fields, weeks=weeks):
@@ -222,15 +222,15 @@ class BaseApiScraper:
         lang = self.language or "en"
         if date_str:
             if not is_recent_job(str(date_str), weeks=weeks, lang=lang, now=now):
-                scraper_log(f"\t\tSkipping outdated job {index + 1}: '{title}'")
+                scraper_log(f"\tSkipping outdated job {index + 1}: '{title}'")
                 if self.is_chronological:
                     scraper_log(
-                        "\t\tStopping early: chronological API page encountered "
+                        "\tStopping early: chronological API page encountered "
                         "non-recent job"
                     )
                     return None, True
                 return None, False
-            scraper_log(f"\t\tProcessing job {index + 1}: '{title}' posted {date_str}")
+            scraper_log(f"\tProcessing job {index + 1}: '{title}' posted {date_str}")
             # Skip when ``_prepare_date_posted`` already rewrote the value
             # (e.g. SerpApi ``3 days ago`` → ISO date).
             if date_str == original_date:
@@ -241,7 +241,7 @@ class BaseApiScraper:
                     pass
         else:
             scraper_log(
-                f"\t\tProcessing job {index + 1}: '{title}' (date not available)"
+                f"\tProcessing job {index + 1}: '{title}' (date not available)"
             )
 
         if self.defer_scraped_url_until_accepted:
@@ -271,7 +271,7 @@ class BaseApiScraper:
             # can still be accepted (deferred and non-deferred modes).
             self.scraped_urls.discard(norm_url)
             scraper_log(
-                f"\t\tSkipping job {index + 1}: normalize failed "
+                f"\tSkipping job {index + 1}: normalize failed "
                 f"({type(e).__name__}: {e})"
             )
             return None, False

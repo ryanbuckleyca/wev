@@ -1306,6 +1306,7 @@ def _geocode_with_geocodio_uncached(
     if elapsed < 1.0:
         time.sleep(1.0 - elapsed)
 
+    progress_printed = False
     try:
         client = _get_geocodio_client()
         if not client:
@@ -1317,7 +1318,12 @@ def _geocode_with_geocodio_uncached(
 
         if explicit_location:
             # Use the explicit extraction - much more likely to be accurate
-            print(f"\tGeocoding '{location}' (extracted: '{explicit_location}')...", end=" ", flush=True)
+            print(
+                f"\tGeocoding '{location}' (extracted: '{explicit_location}')...",
+                end=" ",
+                flush=True,
+            )
+            progress_printed = True
             location_to_geocode = explicit_location
         else:
             # Strategy 2: Fall back to cleaning the full location string
@@ -1325,14 +1331,19 @@ def _geocode_with_geocodio_uncached(
 
             # Skip geocoding if cleaned location is empty or too short
             if not cleaned_location or len(cleaned_location.strip()) < 3:
-                print("Skipped (location too generic after cleaning)")
+                print("\tGeocoding skipped (location too generic after cleaning)")
                 _last_request_time = time.time()
                 return None
 
             if cleaned_location != location:
-                print(f"\tGeocoding '{location}' (cleaned: '{cleaned_location}')...", end=" ", flush=True)
+                print(
+                    f"\tGeocoding '{location}' (cleaned: '{cleaned_location}')...",
+                    end=" ",
+                    flush=True,
+                )
             else:
                 print(f"\tGeocoding '{location}'...", end=" ", flush=True)
+            progress_printed = True
             location_to_geocode = cleaned_location
 
         # Record start time for this request (for rate limiting)
@@ -1458,9 +1469,12 @@ def _geocode_with_geocodio_uncached(
         return None
 
     except Exception as e:
-        print(f"✗ Error: {type(e).__name__}: {e}")
-        # Debug: print more details about the error
-        if "get" in str(e).lower() or "AttributeError" in str(type(e).__name__):
-            print(f"\tDebug: address_components type: {type(address_components) if 'address_components' in locals() else 'N/A'}")
+        # Keep short so terminal soft-wrap doesn't dump Geocodio's full JSON body.
+        detail = str(e)
+        if len(detail) > 120:
+            detail = detail[:117] + "..."
+        # Progress already printed on this line with a leading tab; don't double-indent.
+        prefix = "" if progress_printed else "\t"
+        print(f"{prefix}✗ Geocoding failed ({type(e).__name__}): {detail}")
         _last_request_time = time.time()
         return None

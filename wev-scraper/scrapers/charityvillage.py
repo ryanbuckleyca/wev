@@ -129,7 +129,7 @@ def _build_no_redirect_opener():
 def _read_pdf_response(resp) -> bytes | None:
     ctype = resp.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
     if ctype != "application/pdf":
-        scraper_log(f"\tCharityVillage: rejecting PDF response with Content-Type={ctype or 'missing'}")
+        scraper_log(f"CharityVillage: rejecting PDF response with Content-Type={ctype or 'missing'}")
         return None
 
     try:
@@ -137,7 +137,7 @@ def _read_pdf_response(resp) -> bytes | None:
     except ValueError:
         clen = 0
     if clen > _PDF_MAX_BYTES:
-        scraper_log(f"\tCharityVillage: rejecting PDF larger than {_PDF_MAX_BYTES} bytes")
+        scraper_log(f"CharityVillage: rejecting PDF larger than {_PDF_MAX_BYTES} bytes")
         return None
 
     chunks = []
@@ -148,12 +148,12 @@ def _read_pdf_response(resp) -> bytes | None:
             break
         total += len(chunk)
         if total > _PDF_MAX_BYTES:
-            scraper_log(f"\tCharityVillage: PDF stream exceeded {_PDF_MAX_BYTES} bytes")
+            scraper_log(f"CharityVillage: PDF stream exceeded {_PDF_MAX_BYTES} bytes")
             return None
         chunks.append(chunk)
     pdf_bytes = b"".join(chunks)
     if not pdf_bytes.lstrip().startswith(b"%PDF"):
-        scraper_log("\tCharityVillage: rejecting PDF response without PDF magic bytes")
+        scraper_log("CharityVillage: rejecting PDF response without PDF magic bytes")
         return None
     return pdf_bytes
 
@@ -200,10 +200,10 @@ def _extract_text_from_pdf_url(pdf_url: str) -> str | None:
     try:
         pdf_url = _normalize_pdf_url(pdf_url)
         if not pdf_url:
-            scraper_log(f"\tCharityVillage: rejecting invalid PDF URL ({original_pdf_url})")
+            scraper_log(f"CharityVillage: rejecting invalid PDF URL ({original_pdf_url})")
             return None
         if not _is_safe_pdf_url(pdf_url):
-            scraper_log(f"\tCharityVillage: rejecting unsafe PDF URL host ({pdf_url})")
+            scraper_log(f"CharityVillage: rejecting unsafe PDF URL host ({pdf_url})")
             return None
         req = urllib.request.Request(pdf_url, headers={"User-Agent": "Mozilla/5.0"})
         opener = _build_no_redirect_opener()
@@ -214,27 +214,27 @@ def _extract_text_from_pdf_url(pdf_url: str) -> str | None:
         try:
             reader = PdfReader(io.BytesIO(pdf_bytes))
         except (PdfReadError, OSError, ValueError) as e:
-            scraper_log(f"\tCharityVillage: PDF parse failed ({pdf_url}): {e}")
+            scraper_log(f"CharityVillage: PDF parse failed ({pdf_url}): {e}")
             return None
         return _extract_bounded_pdf_text(reader)
     except urllib.error.HTTPError as e:
-        scraper_log(f"\tCharityVillage: PDF HTTP error ({pdf_url}): HTTP {e.code}")
+        scraper_log(f"CharityVillage: PDF HTTP error ({pdf_url}): HTTP {e.code}")
         return None
     except urllib.error.URLError as e:
         reason = getattr(e, "reason", e)
-        scraper_log(f"\tCharityVillage: PDF URL error ({pdf_url}): {reason}")
+        scraper_log(f"CharityVillage: PDF URL error ({pdf_url}): {reason}")
         return None
     except socket.timeout:
-        scraper_log(f"\tCharityVillage: PDF fetch timed out ({pdf_url})")
+        scraper_log(f"CharityVillage: PDF fetch timed out ({pdf_url})")
         return None
     except ssl.SSLError as e:
-        scraper_log(f"\tCharityVillage: PDF SSL error ({pdf_url}): {e}")
+        scraper_log(f"CharityVillage: PDF SSL error ({pdf_url}): {e}")
         return None
     except (PdfReadError, OSError, ValueError) as e:
-        scraper_log(f"\tCharityVillage: PDF extraction failed ({pdf_url}): {e}")
+        scraper_log(f"CharityVillage: PDF extraction failed ({pdf_url}): {e}")
         return None
     except Exception as e:
-        scraper_log(f"\tCharityVillage: unexpected PDF error ({pdf_url}): {type(e).__name__}: {e}")
+        scraper_log(f"CharityVillage: unexpected PDF error ({pdf_url}): {type(e).__name__}: {e}")
         return None
 
 
@@ -279,7 +279,7 @@ class CharityVillageScraper(BaseScraper):
                 return False
             return self._find_next_element(page) is not None
         except Exception as e:
-            scraper_log(f"\tCharityVillage: error checking for next page: {e}")
+            scraper_log(f"CharityVillage: error checking for next page: {e}")
             return False
 
     def go_next_page(self, page):
@@ -294,7 +294,7 @@ class CharityVillageScraper(BaseScraper):
                 page.keyboard.press("Escape")
                 page.wait_for_timeout(500)
         except Exception as e:
-            scraper_log(f"\tCharityVillage: notice dismissing overlay: {e!r}")
+            scraper_log(f"CharityVillage: notice dismissing overlay: {e!r}")
         next_el = self._find_next_element(page)
         if next_el:
             try:
@@ -303,13 +303,13 @@ class CharityVillageScraper(BaseScraper):
                 page.wait_for_timeout(3000)
                 return
             except Exception as e:
-                scraper_log(f"\tCharityVillage: error clicking next: {e}")
+                scraper_log(f"CharityVillage: error clicking next: {e}")
         next_url = self._build_page_url(page)
         try:
             self._goto_with_networkidle(page, next_url)
             page.wait_for_timeout(3000)
         except Exception as e:
-            scraper_log(f"\tCharityVillage: error going to page {self.current_page_number}: {e}")
+            scraper_log(f"CharityVillage: error going to page {self.current_page_number}: {e}")
             self.should_quit_list = True
 
     def _find_next_element(self, page):
@@ -325,7 +325,7 @@ class CharityVillageScraper(BaseScraper):
                 a = li.locator("a")
                 return a.first if a.count() > 0 else li.first
         except Exception as e:
-            scraper_log(f"\tCharityVillage: notice finding next element: {e!r}")
+            scraper_log(f"CharityVillage: notice finding next element: {e!r}")
         return None
 
     def _build_page_url(self, page) -> str:
@@ -350,13 +350,13 @@ class CharityVillageScraper(BaseScraper):
                 if pdf_url and ".pdf" in pdf_url.lower():
                     pdf_url = _normalize_pdf_url(pdf_url, page.url)
                     if not pdf_url:
-                        scraper_log("\tCharityVillage: rejecting invalid PDF iframe URL")
+                        scraper_log("CharityVillage: rejecting invalid PDF iframe URL")
                         return self._extract_text(page, "[data-testid='job-detail-description']")
-                    scraper_log(f"\tCharityVillage: description is a PDF — extracting from {pdf_url}")
+                    scraper_log(f"CharityVillage: description is a PDF — extracting from {pdf_url}")
                     text = _extract_text_from_pdf_url(pdf_url)
                     if text:
                         return text
-                    scraper_log("\tCharityVillage: PDF extraction returned no text, falling back to DOM")
+                    scraper_log("CharityVillage: PDF extraction returned no text, falling back to DOM")
         except Exception:
             pass
         return self._extract_text(page, "[data-testid='job-detail-description']")
@@ -406,7 +406,7 @@ class CharityVillageScraper(BaseScraper):
             if exp_match:
                 data["close_date"] = exp_match.group(1)
         except Exception as e:
-            scraper_log(f"\tCharityVillage: notice extracting listing data: {e!r}")
+            scraper_log(f"CharityVillage: notice extracting listing data: {e!r}")
         return data
 
     def _extract_text(self, page, selector: str) -> str | None:
@@ -416,5 +416,5 @@ class CharityVillageScraper(BaseScraper):
                 return None
             return loc.first.inner_text().strip()
         except Exception as e:
-            scraper_log(f"\tCharityVillage: notice extracting text for {selector!r}: {e!r}")
+            scraper_log(f"CharityVillage: notice extracting text for {selector!r}: {e!r}")
             return None

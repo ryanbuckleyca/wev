@@ -31,7 +31,7 @@ from scrapers.registry import (
 from utils.db import fetch_all_rows, get_supabase_url, log_scrape_run, save_job, supabase
 from utils.env import is_truthy_env
 from utils.log import scraper_log as _log
-from utils.url import add_url_dedup_variants, normalize_listing_url
+from utils.url import add_url_dedup_variants, listings_base_for_log, normalize_listing_url
 
 os.environ['PLAYWRIGHT_SYNC_MODE'] = '1'
 
@@ -355,7 +355,10 @@ class ScraperOrchestrator:
             scraper.existing_urls = self.existing_urls
 
             jobs = scraper.fetch_jobs()
-            _log(f"Found {len(jobs)} jobs.")
+            _log(
+                f"Found {len(jobs)} jobs on "
+                f"{listings_base_for_log(source.get('url'))}"
+            )
 
             source_summary = self._save_or_compare_jobs(jobs, source)
             warnings = list(getattr(scraper, "fetch_warnings", None) or [])
