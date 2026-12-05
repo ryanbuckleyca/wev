@@ -45,8 +45,8 @@ with orgs_path.open() as f:
 jobs_df = pd.DataFrame(jobs)
 orgs_df = pd.DataFrame(organizations)
 
-# Filter for SSE jobs with skills
-jobs_df = jobs_df[jobs_df["is_sse"]]
+# Filter for SSE jobs with skills (null is_sse treated as non-SSE)
+jobs_df = jobs_df[jobs_df["is_sse"].eq(True)]
 
 
 def normalize_skills(v):
