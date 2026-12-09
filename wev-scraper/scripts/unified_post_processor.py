@@ -473,16 +473,15 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
         qualifications = _grounded_mentions(
             job_result.get("qualifications"), description, kinds={"education", "experience"}
         )
-        # A terms pass records that we looked, even when the posting names
-        # nothing, so the job is not selected again.
-        if task == "terms":
-            update_data["benefits"] = benefits or []
-            update_data["qualifications"] = qualifications or []
-        else:
-            if benefits is not None:
-                update_data["benefits"] = benefits
-            if qualifications is not None:
-                update_data["qualifications"] = qualifications
+        # None = the model did not return the field: leave the column alone
+        # (NULL stays NULL so a later terms pass retries it). An empty list is
+        # written only where nothing is stored yet, so a rerun of "all" never
+        # erases items an earlier run found.
+        for column, items in (("benefits", benefits), ("qualifications", qualifications)):
+            if items is None:
+                continue
+            if items or (job or {}).get(column) is None:
+                update_data[column] = items
 
     if task in ["all", "skills"] and "skills_raw" in job_result:
         # Persist intentional empty lists (thin teasers) so we do not re-extract forever.

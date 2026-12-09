@@ -505,3 +505,19 @@ def test_main_cli_accepts_prod_flag(mock_process):
         main()
 
     mock_process.assert_called_once()
+
+
+def test_terms_leaves_columns_null_when_model_omits_them():
+    job = {"description": "We offer extended health and dental coverage.", "benefits": None, "qualifications": None}
+    data = _build_update_data("terms", {"benefits": []}, job)
+    assert data["benefits"] == []  # the model looked and found none
+    assert "qualifications" not in data  # the model did not answer: retry later
+
+
+def test_all_does_not_erase_stored_benefits_with_an_empty_result():
+    stored = [{"label": "extended health", "quote": "extended health and dental coverage"}]
+    job = {"description": "We offer extended health and dental coverage.", "language": "en",
+           "benefits": stored, "qualifications": [], "organizations": {"is_sse": True}}
+    result = {"benefits": [{"label": "pension", "quote": "a defined-benefit pension"}], "qualifications": []}
+    data = _build_update_data("all", result, job)
+    assert "benefits" not in data and "qualifications" not in data
