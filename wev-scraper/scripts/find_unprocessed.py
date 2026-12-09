@@ -120,8 +120,6 @@ for o in all_orgs:
         reasons.append("no_sse")
     if not o.get("website"):
         reasons.append("no_website")
-    if not o.get("values_list"):
-        reasons.append("no_values_list")
     if reasons:
         unprocessed_orgs.append((o, reasons))
 

@@ -1,0 +1,229 @@
+#!/usr/bin/env python
+"""Interactive terminal review for organizations' published values.
+
+Runs the values step (utils.org_values) one organization at a time and shows
+you the cases that need a person: values named in a sentence rather than a
+list, principles, report pages, repaired names, lists the checks threw out.
+Clear cases are skipped (or written with --write-clear). Nothing is written
+without a y/N.
+
+Every decision is appended to a decisions file, so a re-run skips what you
+already decided and the decisions can be copied into
+tests/fixtures/org_values_gold.json to improve the extractor.
+
+Local DB by default. Production needs --prod (same guard as other scripts).
+
+Usage:
+    ./venv/bin/python -m scripts.review_org_values --limit 20
+    ./venv/bin/python -m scripts.review_org_values --ids 216,1801,2694
+    ./venv/bin/python -m scripts.review_org_values --limit 50 --all        # review clear cases too
+    ./venv/bin/python -m scripts.review_org_values --limit 50 --write-clear # write clear cases without asking
+    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_values --prod --limit 20
+
+Keys while reviewing
+--------------------
+  a      accept: write these values (asks y/N)
+  e      edit the list (items separated by " | "), then write (asks y/N)
+  x      no published values: write "checked, none" (asks y/N)
+  s      skip (not recorded; shows up again next run)
+  o      open the source page in your browser
+  n      add a note to the decision (e.g. why), then choose again
+  q      quit (decisions so far are saved)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import textwrap
+import webbrowser
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+# Importing the backfill script applies the same --prod guard and DB setup.
+from scripts.backfill_org_published_values import fetch_rows, update_for  # noqa: E402
+from utils.db import supabase  # noqa: E402
+from utils.org_values import (  # noqa: E402
+    ValuesExtraction,
+    extract_published_values,
+    values_model_name,
+)
+
+DEFAULT_DECISIONS = Path(__file__).resolve().parents[1] / "data" / "org_values_review_decisions.jsonl"
+
+FLAG_TEXT = {
+    "values_from_sentence": "values are named in a sentence, not listed under a heading",
+    "principles_not_values": "the list is headed as principles",
+    "names_taken_from_lines_above": "the model copied descriptions; names were taken from the line above each",
+    "source_is_report_or_plan": "source is a report, plan or dated page — may not be current",
+    "items_are_phrases": "each value is part of a longer phrase (e.g. \"We clean with humility\")",
+    "items_are_sentences": "values are full sentences",
+    "model_list_rejected": "the model found a list but the checks rejected it",
+    "values_heading_but_no_list": "a page has a values heading, but no list was kept",
+}
+
+
+def load_decided(path: Path) -> set[int]:
+    if not path.exists():
+        return set()
+    decided = set()
+    for line in path.read_text().splitlines():
+        try:
+            decided.add(int(json.loads(line)["id"]))
+        except (ValueError, KeyError, json.JSONDecodeError):
+            continue
+    return decided
+
+
+def record(path: Path, row: dict, ex: ValuesExtraction, decision: str, items: list[str], note: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    entry = {
+        "id": row["id"], "name": row["name"], "website": row["website"],
+        "decision": decision,  # accepted | edited | no_values
+        "items": items,
+        "source_url": ex.source_url,
+        "heading": ex.heading,
+        "kind": ex.kind,
+        "model_items": ex.items or ex.dropped,
+        "flags": ex.flags,
+        "evidence": ex.evidence,
+        "note": note or None,
+        "model": values_model_name(),
+        "decided_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    with path.open("a") as fh:
+        fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def show(i: int, total: int, row: dict, ex: ValuesExtraction) -> None:
+    print("\n" + "─" * 78)
+    print(f"[{i}/{total}] {row['id']}  {row['name']}   {row['website']}")
+    if ex.status == "extracted":
+        print(f"  Found {ex.kind} ({len(ex.items)}) on {ex.source_url}")
+        if ex.heading:
+            print(f"  Heading: {ex.heading}")
+        for n, (item, definition) in enumerate(zip(ex.items, ex.definitions or [None] * len(ex.items), strict=False), 1):
+            print(f"   {n:>2}. {item}" + (f"  — {definition[:90]}" if definition else ""))
+    else:
+        print(f"  No list kept ({ex.reason}).")
+        if ex.dropped:
+            print("  The model proposed:")
+            for n, item in enumerate(ex.dropped, 1):
+                print(f"   {n:>2}. {item}")
+    if ex.flags:
+        print("  Why review:")
+        for f in ex.flags:
+            print(f"   • {FLAG_TEXT.get(f, f)}")
+    if ex.evidence:
+        print("  On the page:")
+        print(textwrap.indent(textwrap.fill(f"“{ex.evidence}”", 74), "    "))
+
+
+def confirm(prompt: str) -> bool:
+    return input(f"{prompt} [y/N] ").strip().lower() == "y"
+
+
+def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool) -> bool:
+    final = ValuesExtraction("extracted" if items else "absent", items=items,
+                             source_url=ex.source_url if items else None)
+    update = update_for(final)
+    if dry_run:
+        print(f"  (dry run) would write: {json.dumps(update, ensure_ascii=False)[:200]}")
+        return True
+    supabase.table("organizations").update(update).eq("id", row["id"]).execute()
+    print("  written.")
+    return True
+
+
+def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
+    """Returns False when the user quits."""
+    note = ""
+    while True:
+        key = input("  a accept · e edit · x no values · s skip · o open · n note · q quit > ").strip().lower()
+        if key == "q":
+            return False
+        if key == "s":
+            return True
+        if key == "o":
+            if ex.source_url:
+                webbrowser.open(ex.source_url)
+            else:
+                webbrowser.open(row["website"])
+            continue
+        if key == "n":
+            note = input("  note: ").strip()
+            continue
+        if key == "a":
+            items = ex.items or ex.dropped
+            if not items:
+                print("  nothing to accept; use e to type the values or x for none.")
+                continue
+            if confirm(f"  Write {len(items)} values?") and write(row, ex, items, args.dry_run):
+                record(decisions, row, ex, "accepted", items, note)
+                return True
+            continue
+        if key == "e":
+            current = " | ".join(ex.items or ex.dropped)
+            print(f"  current: {current}")
+            raw = input("  values (separate with \" | \"; empty to cancel): ").strip()
+            items = [x.strip() for x in raw.split("|") if x.strip()]
+            if items and confirm(f"  Write {len(items)} values?") and write(row, ex, items, args.dry_run):
+                record(decisions, row, ex, "edited", items, note)
+                return True
+            continue
+        if key == "x":
+            if confirm("  Mark as checked, no published values?") and write(row, ex, [], args.dry_run):
+                record(decisions, row, ex, "no_values", [], note)
+                return True
+            continue
+        print("  ?")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--ids", help="comma-separated organization ids")
+    ap.add_argument("--limit", type=int)
+    ap.add_argument("--recheck", action="store_true", help="include rows already checked")
+    ap.add_argument("--all", action="store_true", help="review clear cases too, not only flagged ones")
+    ap.add_argument("--write-clear", action="store_true", help="write clear (unflagged) results without asking")
+    ap.add_argument("--redo", action="store_true", help="include orgs already in the decisions file")
+    ap.add_argument("--decisions", type=Path, default=DEFAULT_DECISIONS)
+    ap.add_argument("--dry-run", action="store_true", help="show what would be written; write nothing to the DB")
+    ap.add_argument("--prod", action="store_true")
+    args = ap.parse_args()
+
+    ids = [int(x) for x in args.ids.split(",")] if args.ids else None
+    rows = fetch_rows(ids, args.limit, args.recheck or bool(ids))
+    decided = set() if args.redo else load_decided(args.decisions)
+    rows = [r for r in rows if r["id"] not in decided]
+    print(f"{len(rows)} organizations to check ({'dry run' if args.dry_run else 'writing'}); "
+          f"decisions → {args.decisions}")
+
+    shown = written = 0
+    for i, row in enumerate(rows, 1):
+        print(f"\n… checking {row['id']} {row['name']!r}", flush=True)
+        ex = extract_published_values(row["name"], row["website"])
+        if ex.status == "error":
+            print(f"  error ({ex.reason}); left unchecked for a later run.")
+            continue
+        clear = not ex.flags
+        if clear and not args.all:
+            if args.write_clear:
+                write(row, ex, ex.items, args.dry_run)
+                written += 1
+            else:
+                print(f"  clear: {ex.status} {ex.items or ''} — not shown (use --all or --write-clear)")
+            continue
+        shown += 1
+        show(i, len(rows), row, ex)
+        if not review_one(row, ex, args, args.decisions):
+            break
+    print(f"\ndone: reviewed {shown}, wrote {written} clear cases automatically. Decisions: {args.decisions}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

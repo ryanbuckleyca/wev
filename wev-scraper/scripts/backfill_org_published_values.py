@@ -1,0 +1,108 @@
+#!/usr/bin/env python
+"""Fill organizations.values_raw from each org's own published values section.
+
+Values-only: runs utils.org_values (Tavily on the employer domain → small model
+→ verbatim check → optional Knowdell match) without re-running the full
+assessment. Rows with values_raw IS NULL (never checked) are processed;
+--recheck also redoes rows already checked.
+
+Local DB by default. Production needs --prod (same guard as other scripts).
+
+    python scripts/backfill_org_published_values.py --limit 50 --dry-run
+    python scripts/backfill_org_published_values.py --ids 530,3270,8
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+if "--prod" in sys.argv[1:]:
+    if os.environ.get("CONFIRM_PROD_RUN") != "YES":
+        print("Refusing to write production. Set CONFIRM_PROD_RUN=YES with --prod.")
+        sys.exit(1)
+    os.environ["USE_PROD_DB"] = "1"
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from settings import ensure_env_loaded  # noqa: E402
+
+ensure_env_loaded()
+
+from utils.db import supabase  # noqa: E402
+from utils.org_values import extract_published_values  # noqa: E402
+from utils.org_values_knowdell import knowdell_labels  # noqa: E402
+
+COLUMNS = "id,name,website,values_raw"
+
+
+def fetch_rows(ids: list[int] | None, limit: int | None, recheck: bool) -> list[dict]:
+    q = supabase.table("organizations").select(COLUMNS).not_.is_("website", "null").order("id")
+    if ids:
+        q = q.in_("id", ids)
+    elif not recheck:
+        q = q.is_("values_raw", "null")
+    if limit:
+        q = q.limit(limit)
+    try:
+        return q.execute().data or []
+    except Exception as exc:
+        if "values_raw" in str(exc):
+            sys.exit("organizations.values_raw is missing — apply "
+                     "supabase/migrations/20261209130000_org_published_values.sql first.")
+        raise
+
+
+def update_for(extraction) -> dict | None:
+    if not extraction.checked:
+        return None
+    items = list(extraction.items) if extraction.status == "extracted" else []
+    labels = knowdell_labels(items) if items else []
+    return {
+        "values_raw": items,
+        "values_source_url": extraction.source_url if items else None,
+        "values": "; ".join(items) if items else None,
+        "values_list": labels,
+        "values_rated": [{"value": v, "rank": i + 1} for i, v in enumerate(labels)] or None,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--ids", help="comma-separated organization ids")
+    ap.add_argument("--limit", type=int)
+    ap.add_argument("--recheck", action="store_true", help="also redo rows already checked")
+    ap.add_argument("--dry-run", action="store_true", help="print, do not write")
+    ap.add_argument("--prod", action="store_true")
+    ap.add_argument("--report", default=".tmp/org_values_backfill.json")
+    args = ap.parse_args()
+
+    ids = [int(x) for x in args.ids.split(",")] if args.ids else None
+    rows = fetch_rows(ids, args.limit, args.recheck)
+    print(f"{len(rows)} organizations to check ({'dry run' if args.dry_run else 'writing'})")
+    report, counts = [], {"extracted": 0, "absent": 0, "error": 0}
+    for i, row in enumerate(rows, 1):
+        t0 = time.perf_counter()
+        ex = extract_published_values(row["name"], row["website"])
+        counts[ex.status] += 1
+        update = update_for(ex)
+        print(f"[{i}/{len(rows)}] {row['id']} {row['name']!r}: {ex.status}"
+              f" {ex.items or ex.reason} ({time.perf_counter() - t0:.1f}s)", flush=True)
+        if update and not args.dry_run:
+            supabase.table("organizations").update(update).eq("id", row["id"]).execute()
+        report.append({"id": row["id"], "name": row["name"], "website": row["website"],
+                       "status": ex.status, "reason": ex.reason, "items": ex.items,
+                       "dropped": ex.dropped, "source_url": ex.source_url,
+                       "knowdell": (update or {}).get("values_list")})
+    Path(args.report).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=2))
+    print(f"done: {counts} → {args.report}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

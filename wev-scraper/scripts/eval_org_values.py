@@ -1,0 +1,174 @@
+#!/usr/bin/env python
+"""Score the published-values step against the Opus-reviewed gold set.
+
+No database. For each gold org: run utils.org_values with its website (Tavily on
+the employer domain → model → verbatim check), then compare with
+tests/fixtures/org_values_gold.json.
+
+Metrics
+  org precision  = of orgs we marked extracted, share the gold also marks extracted
+  org recall     = of gold-extracted orgs, share we extracted
+  item recall    = of gold labels (complete lists), share we returned verbatim
+  false extract  = gold-absent orgs we filled (the failure that matters most)
+
+    python scripts/eval_org_values.py                  # flash-lite (default)
+    python scripts/eval_org_values.py --pages-file .tmp/org_values_pages_live.json   # no Tavily
+
+A live run saves every Tavily result (with its query) and every direct HTTP
+fetch to --capture. --pages-file replays both: Tavily queries not in the file
+return nothing, and URLs not yet fetched directly are fetched live and added
+to the file.
+    ORG_VALUES_MODEL=gemini-3.6-flash python scripts/eval_org_values.py
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from settings import ensure_env_loaded  # noqa: E402
+
+ensure_env_loaded()
+
+from utils.org_values import (  # noqa: E402
+    ValuesPage,
+    candidate_pages,
+    employer_hosts,
+    extract_published_values,
+    http_page_fetcher,
+    normalize_for_match,
+    tavily_page_fetcher,
+    values_search_query,
+)
+
+FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
+GOLD_PATH = FIXTURES / "org_values_gold.json"
+PAGES_PATH = FIXTURES / "org_values_pages.json"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ids", help="comma-separated subset of gold ids")
+    ap.add_argument("--out", default=".tmp/org_values_eval.json")
+    ap.add_argument("--fixture-pages", action="store_true",
+                    help="skip Tavily; run the model on the captured page excerpts only")
+    ap.add_argument("--pages-file",
+                    help="skip Tavily; replay pages from a capture file (fixture format)")
+    ap.add_argument("--capture", default=".tmp/org_values_pages_live.json",
+                    help="where to save the Tavily pages of a live run (fixture format)")
+    args = ap.parse_args()
+    gold = [o for o in json.loads(GOLD_PATH.read_text())["orgs"] if o["expected"] != "skip"]
+    replay = PAGES_PATH if args.fixture_pages else (Path(args.pages_file) if args.pages_file else None)
+    replay_data: dict = {"pages": [], "direct": {}}
+    if replay:
+        replay_data = json.loads(replay.read_text())
+        replay_data.setdefault("direct", {})
+        ids = {p["id"] for p in replay_data["pages"]}
+        gold = [o for o in gold if o["id"] in ids]
+    if args.ids:
+        keep = {int(x) for x in args.ids.split(",")}
+        gold = [o for o in gold if o["id"] in keep]
+
+    captured: list[dict] = []
+    direct_cache: dict[str, dict | None] = dict(replay_data["direct"])
+    current: dict = {}
+
+    def recording_fetcher(query: str, hosts: list[str]) -> list[ValuesPage]:
+        pages = tavily_page_fetcher(query, hosts)
+        captured.extend({"id": current["id"], "query": query, "url": p.url, "text": p.text} for p in pages)
+        return pages
+
+    def replay_fetcher(query: str, hosts: list[str]) -> list[ValuesPage]:
+        first = values_search_query(current["name"])
+        rows = [p for p in replay_data["pages"] if p["id"] == current["id"]
+                and p.get("query", first) == query]
+        captured.extend({**p, "query": query} for p in rows)
+        return [ValuesPage(p["url"], p["text"]) for p in rows]
+
+    def caching_direct(url: str) -> ValuesPage | None:
+        if url not in direct_cache:
+            page = http_page_fetcher(url)
+            direct_cache[url] = None if page is None else {
+                "url": page.url, "text": page.text, "links": list(page.links)}
+        hit = direct_cache[url]
+        current["direct"].append(url)
+        return None if hit is None else ValuesPage(hit["url"], hit["text"], tuple(hit["links"]))
+
+    def offline_direct(url: str) -> ValuesPage | None:
+        return None
+
+    rows = []
+    tp = fp = fn = tn = err = 0
+    item_hit = item_total = 0
+    for o in gold:
+        current.update(id=o["id"], name=o["name"], direct=[])
+        if args.fixture_pages:
+            fixture = [ValuesPage(p["url"], p["text"]) for p in replay_data["pages"] if p["id"] == o["id"]]
+            ex = extract_published_values(o["name"], o["website"], pages=fixture, fetch_direct=offline_direct)
+            seen_pages = fixture
+        else:
+            ex = extract_published_values(o["name"], o["website"],
+                                          fetch_pages=replay_fetcher if replay else recording_fetcher,
+                                          fetch_direct=caching_direct)
+            seen_pages = [ValuesPage(p["url"], p["text"]) for p in captured if p["id"] == o["id"]]
+            seen_pages += [ValuesPage(d["url"], d["text"]) for u in current["direct"]
+                           if (d := direct_cache.get(u))]
+        cands = candidate_pages(seen_pages, employer_hosts(o["website"]))
+        got = ex.status == "extracted"
+        want = o["expected"] == "extracted"
+        if ex.status == "error":
+            err += 1
+        if got and want:
+            tp += 1
+        elif got and not want:
+            fp += 1
+        elif want:
+            fn += 1
+        else:
+            tn += 1
+        hits = None
+        if want:
+            got_norm = {normalize_for_match(x) for x in ex.items}
+            alts = zip(o["values_raw"], o.get("values_raw_en") or [None] * len(o["values_raw"]), strict=False)
+            hits = sum(any(x and normalize_for_match(x) in got_norm for x in pair) for pair in alts)
+            if o.get("values_raw_alt"):
+                alt_hits = sum(normalize_for_match(x) in got_norm for x in o["values_raw_alt"])
+                if alt_hits / len(o["values_raw_alt"]) > hits / len(o["values_raw"]):
+                    hits = round(alt_hits * len(o["values_raw"]) / len(o["values_raw_alt"]))
+            item_hit += hits
+            item_total += len(o["values_raw"])
+        mark = "OK " if got == want else ("FP " if got else "MISS")
+        score = "" if hits is None else f"[{hits}/{len(o['values_raw'])}]"
+        print(f"{mark} {o['id']:>5} {o['name'][:40]:40} {ex.status:9} {ex.reason or ''} "
+              f"{ex.items if got else ''} {score}", flush=True)
+        rows.append({"id": o["id"], "name": o["name"], "expected": o["expected"], "status": ex.status,
+                     "reason": ex.reason, "items": ex.items, "dropped": ex.dropped,
+                     "source_url": ex.source_url, "gold_source_url": o.get("source_url"),
+                     "gold_items": o.get("values_raw"), "item_hits": hits,
+                     "pages_seen": [p.url for p in seen_pages],
+                     "direct_fetched": list(current["direct"]),
+                     "candidates": [p.url for p in cands]})
+
+    prec = tp / (tp + fp) if tp + fp else 1.0
+    rec = tp / (tp + fn) if tp + fn else 1.0
+    summary = {"orgs": len(gold), "tp": tp, "fp": fp, "fn": fn, "tn": tn, "errors": err,
+               "org_precision": round(prec, 3), "org_recall": round(rec, 3),
+               "item_recall": round(item_hit / item_total, 3) if item_total else None}
+    print(json.dumps(summary))
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=2))
+    if not args.fixture_pages:
+        target = replay or Path(args.capture)
+        pages_out = replay_data["pages"] if replay else captured
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps({"pages": pages_out, "direct": direct_cache}, ensure_ascii=False, indent=2))
+        print(f"pages saved to {target} (replay with --pages-file)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

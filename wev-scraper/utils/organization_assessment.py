@@ -3,7 +3,7 @@
 Replaces OrganizationIdentifier + OrganizationSSEClassifier with one call that:
 - Identifies the org (canonical name, slug, website, description, governance)
 - Extracts mission statement
-- Maps values to the Knowdell taxonomy
+- Attaches organization-published values (utils.org_values; optional Knowdell glue)
 - Produces SSE rating
 
 Requirements: 4.1, 4.2, 4.4, 4.5, 5.1, 5.2, 5.3
@@ -179,8 +179,6 @@ _JSON_FIELDS = """{
   "governance_reasoning": "1–2 sentences (<300 chars) on the governance/ownership structure.",
   "operational_tags": ["Optional delivery-mode tags (platform_coop, ...); NOT governance. [] if none."],
   "sector_id": "Slug ID from the ALLOWED SECTORS list below (e.g. housing-collective-real-estate — not SSE_SEC_* codes, labels, or facet IDs), or null if none fit well",
-  "values_raw": "Organization values and principles copied from their own site (strictly under 800 chars / ~100 words). Use only when via=extracted. If you only inferred Knowdell labels, this MUST be null. Record provenance in flags as 'values via=extracted|inferred|absent'.",
-  "values": ["3 to 5 Knowdell work values from the taxonomy below. Extract from a published values/principles list when Tavily/web evidence has one; otherwise INFER from that same research (about text, programs, sector, description written from search). Empty array only if there is no usable research evidence at all."],
   "sse_rating": "strong_yes or weak_yes or no",
   "sse_confidence": "0.0 to 1.0",
   "sse_reasoning_en": "2–3 concise English sentences citing the key evidence for the rating (strictly under 320 chars / ~35 words — paraphrase to fit completely). Do NOT restate must_haves_met or nice_to_haves_met — those belong only in their arrays",
@@ -208,17 +206,16 @@ _ORG_CRITERION_LABEL_RULES = """ORG MUST-HAVES / NICE-TO-HAVES LABELS (strict �
 - If evidence is only about a job ad (pay, duties, location), do not invent org must-haves from that alone."""
 
 _FLAGS_RULES = """FLAGS RULES (mandatory — same shape as language provenance):
-For EACH of description, mission, and values include exactly one flag:
+For EACH of description and mission include exactly one flag:
   description via=extracted|inferred|absent
   mission via=extracted|absent  (NEVER inferred — only use extracted or absent)
-  values via=extracted|inferred|absent
 
 Use:
-- via=extracted — ONLY when you found the text on the organization's OWN official website or materials (not third-party descriptions, not news articles, not directories). If the supporting web evidence does NOT include the organization's own domain, you MUST use via=inferred (for description/values) or via=absent (for mission), NOT via=extracted.
-- via=inferred — you composed or guessed it from secondary sources, third-party descriptions, or mapped it from other text (including mapping Knowdell values from other text). ONLY valid for description and values fields. NEVER use for mission.
+- via=extracted — ONLY when you found the text on the organization's OWN official website or materials (not third-party descriptions, not news articles, not directories). If the supporting web evidence does NOT include the organization's own domain, you MUST use via=inferred (for description) or via=absent (for mission), NOT via=extracted.
+- via=inferred — you composed or guessed it from secondary sources or third-party descriptions. ONLY valid for description. NEVER use for mission.
 - via=absent — you returned null/empty for that field
 
-CRITICAL: If the organization's own website was unavailable or not found in the search results, ALL fields MUST be via=inferred (description/values) or via=absent (mission/missing fields), NEVER via=extracted.
+CRITICAL: If the organization's own website was unavailable or not found in the search results, ALL fields MUST be via=inferred (description) or via=absent (mission/missing fields), NEVER via=extracted.
 
 CRITICAL: Mission statements MUST ONLY be extracted from the organization's own explicit statement of mission/purpose. Do NOT compose, infer, or synthesize mission statements. If no explicit mission statement is found, use null and flag as 'mission via=absent'.
 
@@ -229,17 +226,14 @@ Also add when relevant:
 - website_unavailable — when the org's own website was unreachable or not found in search results
 - any other short concern labels
 
-Most organizations do NOT explicitly publish a mission statement or values list —
-use mission via=absent when not found on their site. For Knowdell "values", prefer
-extracted copy when Tavily/web evidence quotes their own values/principles; otherwise
-INFER 3–5 taxonomy labels from the rest of that research (values via=inferred). Do
-not leave "values" empty just because they never titled a page "Our values"."""
+Most organizations do NOT explicitly publish a mission statement.
+Use mission via=absent when their own site does not state one.
+(Published values are extracted in a separate step — do not output them.)"""
 
 _BILINGUAL_COPY_RULES = """BILINGUAL PUBLIC COPY (required):
 - Always provide BOTH English and French for description_*, mission_statement_*, and sse_reasoning_* when you have enough evidence to write the field at all.
 - If you can write the English version, also write the French version (and vice versa) — do not leave one locale null when the other is present.
 - Write natural French (not word-for-word calque) and natural English.
-- Knowdell "values" labels stay in English (taxonomy keys). values_raw may stay in the source language of the website.
 - must_haves_met / nice_to_haves_met / flags stay in English short labels.
 - must_haves_met / nice_to_haves_met must follow ORG CRITERION LABEL RULES (org criteria only — never compensation)."""
 
@@ -336,8 +330,8 @@ _SOURCE_DESCRIPTION_RULES = """SOURCE DESCRIPTION vs INTERPRETIVE FIELDS (mandat
   language, governance_subtype_code, or values)."""
 
 _combined_prompt = """You are evaluating an ORGANIZATION (employer), not a job posting.
-Identify the organization, extract its values and mission from research about the
-org itself, and assess its Solidarity Economy (SSE) alignment.
+Identify the organization, extract its mission from research about the org itself,
+and assess its Solidarity Economy (SSE) alignment.
 
 {SSE_PRINCIPLES}
 
@@ -355,30 +349,6 @@ ALLOWED SECTORS for the "sector_id" field:
 {sector_priority_rules}
 
 {governance_taxonomy}
-
-ALLOWED VALUES for the "values" field (use ONLY labels from this list):
-{taxonomy_formatted}
-
-RULES for the "values" field:
-- Values must exactly match labels from the ALLOWED VALUES list above (case-sensitive).
-- Choose 3 to 5 values. Two sources, in order:
-  1) Extracted — Tavily/web evidence quotes the org's own values, principles, or
-     "about" commitments on an employer-owned page. Copy that into values_raw
-     (via=extracted) and map it onto Knowdell labels.
-  2) Inferred — no literal values list. Still return 3–5 Knowdell labels from the
-     SAME research: about/program copy in search snippets, description_* you wrote
-     from that evidence, sector, governance, and who they serve. Flag
-     values via=inferred. Leave values_raw null.
-- NEVER use SOURCE DESCRIPTION or listing notes for values (wrong brand / stale listing).
-- Do NOT include labels not in the ALLOWED VALUES list.
-- Do NOT include duplicates.
-- "Help Society" and "Community" are distinct — use both if evidence supports both.
-- Empty array is allowed ONLY when there is no usable web/search evidence AND you
-  could not write description_* from research (values via=absent). If you wrote a
-  description from search, you MUST infer values too.
-- Municipal / government / utility employers still need 3–5 Knowdell labels
-  (e.g. Community, Public Contact, Help Society, Stability). Do NOT return []
-  for them when description_* is filled.
 
 {website_rules}
 
@@ -419,8 +389,11 @@ class AssessedOrgResult(TypedDict):
     mission_statement_en: str | None
     mission_statement_fr: str | None
     sector_id: str | None
-    values_raw: str | None
-    values: List[str]
+    # Published values come from utils.org_values, not the main prompt.
+    # values_raw: None = not checked yet; [] = checked, none published.
+    values_raw: List[str] | None
+    values: List[str]  # optional evidence-backed Knowdell labels
+    values_source_url: str | None
     sse_rating: str
     sse_confidence: float
     sse_reasoning_en: str | None
@@ -516,7 +489,6 @@ def _build_assessment_prompt(
         json_fields=_JSON_FIELDS,
         sector_taxonomy_formatted=get_formatted_sector_taxonomy(),
         governance_taxonomy=format_governance_taxonomy_prompt(),
-        taxonomy_formatted=_format_taxonomy(),
         website_rules=_WEBSITE_RULES,
         bilingual_copy_rules=_BILINGUAL_COPY_RULES,
         public_language_rules=_PUBLIC_LANGUAGE_RULES,
@@ -736,15 +708,18 @@ def _ensure_content_provenance_flags(result: AssessedOrgResult) -> AssessedOrgRe
     for field in _CONTENT_PROVENANCE_FIELDS:
         status = _content_via_from_flags(original, field)
         if status is None:
-            # Mission should never be inferred - default to absent
-            if field == "mission":
+            # Mission and values are never inferred. A missing flag on a
+            # populated values list is treated as absent and cleared below.
+            if field in ("mission", "values"):
                 status = "absent"
             else:
                 status = "inferred" if present[field] else "absent"
-        # Validate mission can only be extracted or absent
         if field == "mission" and status == "inferred":
             status = "absent"
             flags.append("mission_inferred_downgraded_to_absent")
+        if field == "values" and status == "inferred":
+            status = "absent"
+            flags.append("values_inferred_downgraded_to_absent")
         flags.append(f"{field} via={status}")
 
     if flags == original:
@@ -757,10 +732,8 @@ def _enforce_provenance_nulls(result: AssessedOrgResult) -> AssessedOrgResult:
 
     - mission_statement must ONLY come from the org's own explicit statement.
       If provenance is anything other than 'extracted', null it out.
-    - values_raw (the org's own stated values text) must also be extracted,
-      not composed by the LLM.  If not extracted, null it out.
-    - values_list (mapped Knowdell work values) is intentionally kept — it is
-      always inferred from description, mission, website content, etc.
+    - values and values_raw are kept only when the organization published
+      them. An inferred Knowdell mapping is cleared, not stored.
     """
     flags = result.get("flags") or []
     updates: dict = {}
@@ -779,14 +752,50 @@ def _enforce_provenance_nulls(result: AssessedOrgResult) -> AssessedOrgResult:
     if values_via != "extracted":
         if result.get("values_raw"):
             updates["values_raw"] = None
+        if result.get("values"):
+            updates["values"] = []
+        if result.get("values_raw") or result.get("values"):
             logger.debug(
-                "Nulled values_raw (provenance=%s) for %s",
+                "Cleared values (provenance=%s) for %s",
                 values_via, result.get("canonical_name"),
             )
 
     if updates:
         return AssessedOrgResult(**{**result, **updates})
     return result
+
+
+def apply_values_extraction(result: AssessedOrgResult, extraction: Any) -> AssessedOrgResult:
+    """Copy a utils.org_values.ValuesExtraction onto *result*.
+
+    extracted → values_raw = verbatim items, values = Knowdell matches (may be []).
+    absent    → values_raw = [] (checked, nothing published), values = [].
+    error     → values_raw = None (unchecked; retried later), values = [].
+    """
+    flags = [
+        f for f in (result.get("flags") or [])
+        if not (isinstance(f, str) and f.strip().lower().startswith(("values via=", "values_")))
+    ]
+    flags.append(extraction.flag)
+    if extraction.status == "extracted":
+        flags.append(f"values_source={extraction.source_url}")
+        from utils.org_values_knowdell import knowdell_labels
+
+        labels = [v for v in knowdell_labels(extraction.items) if v in get_work_values_set()]
+        updates = {
+            "values_raw": list(extraction.items),
+            "values": labels,
+            "values_source_url": extraction.source_url,
+        }
+    else:
+        if extraction.reason:
+            flags.append(f"values_absent_reason={extraction.reason}")
+        updates = {
+            "values_raw": [] if extraction.checked else None,
+            "values": [],
+            "values_source_url": None,
+        }
+    return AssessedOrgResult(**{**result, **updates, "flags": flags})
 
 
 _LOCALE_FIELD_PAIRS = (
@@ -1236,7 +1245,6 @@ _LENGTH_LIMITED_FIELDS: tuple[tuple[str, int], ...] = (
     ("description_fr", _ORG_DESCRIPTION_MAX_CHARS),
     ("mission_statement_en", _ORG_MISSION_MAX_CHARS),
     ("mission_statement_fr", _ORG_MISSION_MAX_CHARS),
-    ("values_raw", _ORG_VALUES_RAW_MAX_CHARS),
     ("sse_reasoning_en", _SSE_REASONING_MAX_CHARS),
     ("sse_reasoning_fr", _SSE_REASONING_MAX_CHARS),
 )
@@ -1534,8 +1542,9 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
         mission_statement_en=mission_en,
         mission_statement_fr=mission_fr,
         sector_id=canonicalize_sector_id(data.get("sector_id")),
-        values_raw=_parse_text_field(data, "values_raw"),
-        values=_normalize_values(data.get("values", []), get_work_values_set()),
+        values_raw=None,
+        values=[],
+        values_source_url=None,
         sse_rating=_validate_sse_rating(data.get("sse_rating")),
         sse_confidence=_clamp_confidence(data.get("sse_confidence")),
         sse_reasoning_en=reasoning_en,
@@ -1566,32 +1575,6 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
     # company gate so arts-derived Yes still faces Inc./commercial demotion.
     gated = _apply_community_arts_place_name_guard(gated, raw_name)
     return _apply_private_company_sse_guard(gated, raw_name)
-
-
-def _description_present_without_values(result: AssessedOrgResult) -> bool:
-    """True when the model wrote a description but left Knowdell values empty."""
-    has_desc = bool(
-        (result.get("description_en") or "").strip()
-        or (result.get("description_fr") or "").strip()
-    )
-    return has_desc and not bool(result.get("values"))
-
-
-def _should_retry_empty_values(result: AssessedOrgResult) -> bool:
-    """Retry empty values only when description itself came from research.
-
-    SOURCE DESCRIPTION (description via=extracted from a stored listing blurb) is
-    explicitly distrusted for values; nudging inference from that path contradicts
-    the prompt. Research-inferred descriptions are the municipal backlog case.
-    """
-    if not _description_present_without_values(result):
-        return False
-    for raw in result.get("flags") or []:
-        if not isinstance(raw, str):
-            continue
-        if raw.strip().lower() == "description via=inferred":
-            return True
-    return False
 
 
 def _append_language_provenance_flags(
@@ -1790,7 +1773,6 @@ def _result_to_db_fields(result: AssessedOrgResult) -> dict:
         "governance_reasoning": governance_reasoning,
         "operational_tags": result.get("operational_tags") or [],
         "sector_id": result["sector_id"],
-        "values": result["values_raw"],
         "values_list": result["values"],
         "values_rated": [{"value": v, "rank": i + 1} for i, v in enumerate(result["values"])] if result["values"] else None,
         "sse_rating": result["sse_rating"],
@@ -1816,6 +1798,14 @@ def _result_to_db_fields(result: AssessedOrgResult) -> dict:
     # Known website and Tavily evidence were available.
     if website and evidence_domain(website):
         fields["website"] = website
+    # Published values (utils.org_values). None = the values step did not run or
+    # failed: leave the stored check alone so a later run retries it.
+    if result.get("values_raw") is not None:
+        raw = list(result["values_raw"])
+        fields["values_raw"] = raw
+        fields["values_source_url"] = result.get("values_source_url")
+        # Legacy text column: readable copy of the published list.
+        fields["values"] = "; ".join(raw) if raw else None
     return fields
 
 
@@ -1880,14 +1870,14 @@ def _merge_sse_details_preserving_reasoning(
 
 _ASSESSOR_SYSTEM = (
     "You are an expert at identifying organizations, finding their "
-    "official employer-owned website, mapping work values, and "
+    "official employer-owned website, and "
     "evaluating Solidarity Economy alignment of the ORGANIZATION "
     "(not job-posting completeness). "
     "The organization name, Known website, and SOURCE DESCRIPTION define the target entity. "
     "Do NOT replace the target organization with a different entity from search (e.g., matching a "
     "doctors' union when the target is a women's enterprise CED). "
     "Interpretive fields (is_sse, sector, language, governance_subtype_code, mission, "
-    "values, website) "
+    "website) "
     "must come from official-website / supporting web research of the actual target entity. "
     "SOURCE DESCRIPTION is for description_* when present. "
     "Org must_haves_met / nice_to_haves_met use only organization SSE criteria — "
@@ -2023,7 +2013,6 @@ class OrganizationAssessor(BaseGroundedClassifier):
         # suppress research — interpretive fields need web evidence; description_*
         # fill-from-search is gated in the prompt only.
         use_grounding = not prefetched
-
         try:
             response_text = self._call_provider_with_retry(
                 provider=self.provider,
@@ -2079,67 +2068,6 @@ class OrganizationAssessor(BaseGroundedClassifier):
             return AssessmentOutcome(None, SKIP_REASON_PARSE_FAILED)
 
         result = _enforce_locale_correctness(result)
-
-        # Flash-lite often returned research-inferred description_* with values:[].
-        # One nudged retry when description via=inferred. If retry still lacks values,
-        # keep the first parse so catch-up can write other missing fields (e.g. language)
-        # and park as partial_fill rather than discarding a usable result as parse_failed.
-        if _should_retry_empty_values(result):
-            logger.warning(
-                "OrganizationAssessor: research description without values for %r — retrying once",
-                raw_name,
-            )
-            nudge = (
-                "\n\nCRITICAL RETRY: Your prior JSON had a research-inferred description_* "
-                'but an empty "values" array. Infer 3–5 Knowdell labels from that research '
-                "(Community, Public Contact, Help Society, Stability are typical for "
-                "municipalities). Only leave values empty if there is truly no usable "
-                "web/search evidence (values via=absent)."
-            )
-            try:
-                retry_text = self._call_provider_with_retry(
-                    provider=self.provider,
-                    prompt=prompt + nudge,
-                    system=_ASSESSOR_SYSTEM,
-                    task="sse",
-                    search_query=search_query if use_grounding else None,
-                    retries=1,
-                    prefer_hosts=prefer_hosts if use_grounding else None,
-                    require_terms=require_terms if use_grounding else None,
-                    use_grounding=use_grounding,
-                )
-                retried = _parse_response(retry_text, raw_name)
-                if retried is not None:
-                    retried = _enforce_locale_correctness(retried)
-                    # Adopt the retry only when it keeps a description and fills
-                    # values — a values-only retry that clears description_* would
-                    # regress the record.
-                    retry_has_desc = bool(
-                        (retried.get("description_en") or "").strip()
-                        or (retried.get("description_fr") or "").strip()
-                    )
-                    if retried.get("values") and retry_has_desc:
-                        result = retried
-                    else:
-                        logger.warning(
-                            "OrganizationAssessor: values-retry incomplete for %r "
-                            "(values=%s, description=%s) — keeping first parse",
-                            raw_name,
-                            bool(retried.get("values")),
-                            retry_has_desc,
-                        )
-                else:
-                    logger.warning(
-                        "OrganizationAssessor: values-retry unparseable for %r — "
-                        "keeping first parse",
-                        raw_name,
-                    )
-            except (SSEClassificationError, LLMProviderError) as exc:
-                logger.warning(
-                    "OrganizationAssessor values-retry LLM call failed for %r: %s — "
-                    "keeping first parse",
-                    raw_name, exc,
-                )
 
         # Location validation: when we used grounding, validate that the discovered content
         # matches the expected location and name (regardless of whether we have a known_website)
@@ -2601,7 +2529,43 @@ class OrganizationAssessor(BaseGroundedClassifier):
                 flags.append(f"model:{model_used}")
                 result = AssessedOrgResult(**{**result, "flags": flags})
 
+        result = self._attach_published_values(
+            result,
+            raw_name,
+            known_website,
+            prefetched_evidence=prefetched,
+        )
+
         return AssessmentOutcome(self._ensure_length_limits(result, raw_name), None)
+
+    def _attach_published_values(
+        self,
+        result: AssessedOrgResult,
+        raw_name: str,
+        known_website: str | None,
+        *,
+        prefetched_evidence: str = "",
+    ) -> AssessedOrgResult:
+        """Fill values_raw / values from the org's own published values section.
+
+        Separate from the main prompt: a small model copies items from
+        employer-owned page text and code keeps only verbatim matches.
+        Failures leave values_raw None (unchecked) so a later run retries.
+        """
+        from utils.org_values import ValuesPage
+
+        websites = [w for w in (known_website, result.get("website")) if w and evidence_domain(w)]
+        pages = None
+        if prefetched_evidence and websites:
+            pages = [ValuesPage(url=websites[0], text=prefetched_evidence)]
+        extraction = self._values_extractor(raw_name, *websites, pages=pages)
+        return apply_values_extraction(result, extraction)
+
+    @staticmethod
+    def _values_extractor(name, *websites, pages=None):
+        from utils.org_values import extract_published_values
+
+        return extract_published_values(name, *websites, pages=pages)
 
     def _ensure_length_limits(
         self,

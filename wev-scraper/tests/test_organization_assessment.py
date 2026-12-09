@@ -11,6 +11,7 @@ from utils.organization_assessment import (
     _build_search_query,
     _parse_response,
     _parse_website,
+    _result_to_db_fields,
 )
 from utils.organization_language import LanguageClassification
 
@@ -297,15 +298,20 @@ def test_parse_website_accepts_shared_hosts_for_org_identity():
 
 
 def test_parse_response_defaults_missing_content_provenance_to_inferred():
-    """Model omitted provenance flags — populated fields default to via=inferred, except mission which becomes absent."""
+    """Model omitted provenance flags — description defaults to inferred.
+
+    Mission and values are never inferred. A values list with no provenance
+    is dropped.
+    """
     result = _parse_response(
         _assessment_json(flags=[]),
         "Nature Visuals",
     )
     assert result is not None
     assert "description via=inferred" in result["flags"]
-    assert "mission via=absent" in result["flags"]  # Mission cannot be inferred
-    assert "values via=inferred" in result["flags"]
+    assert "mission via=absent" in result["flags"]
+    assert "values via=absent" in result["flags"]
+    assert result["values"] == []
 
 
 def test_parse_response_keeps_explicit_extracted_provenance():
@@ -336,7 +342,9 @@ def test_parse_response_normalizes_legacy_inferred_flags():
     assert result is not None
     assert "description via=inferred" in result["flags"]
     assert "mission via=extracted" in result["flags"]
-    assert "values via=inferred" in result["flags"]
+    assert "values via=absent" in result["flags"]
+    assert "values_inferred_downgraded_to_absent" in result["flags"]
+    assert result["values"] == []
     assert "description_inferred" not in result["flags"]
 
 
@@ -1766,215 +1774,126 @@ def test_assess_wrapper_preserves_result_or_none_contract():
     ) is None
 
 
-def test_values_rules_require_infer_from_tavily_when_no_literal_list():
-    """Empty values was the easy out; parked backlog is almost all 'missing values'."""
+def test_main_prompt_no_longer_asks_for_values():
+    """Published values come from utils.org_values, not the assessment prompt."""
     prompt = _build_assessment_prompt(
         raw_name="AECOM",
         municipality="Toronto",
         province="ON",
         job_title="Engineer",
     )
-    assert "return an empty array" not in prompt
-    assert "Still return 3–5 Knowdell labels" in prompt
-    assert "Tavily/web evidence" in prompt
-    assert "NEVER use SOURCE DESCRIPTION or listing notes for values" in prompt
-    assert "you MUST infer values too" in prompt
-    assert "Municipal / government" in prompt
+    assert "ALLOWED VALUES" not in prompt
+    assert '"values_raw"' not in prompt
+    assert "values via=" not in prompt
+    assert "Knowdell" not in prompt
 
 
-def test_description_present_without_values():
-    from utils.organization_assessment import (
-        _description_present_without_values,
-        _should_retry_empty_values,
+def test_main_prompt_keeps_mission_explicit_only():
+    prompt = _build_assessment_prompt(
+        raw_name="AECOM", municipality="Toronto", province="ON", job_title="Engineer",
     )
+    assert "ONLY extract if the organization explicitly states their mission" in prompt
+    assert "Do NOT infer or compose a mission statement" in prompt
 
-    assert _description_present_without_values(
-        {
-            "description_en": "A municipal government in Ontario.",
-            "description_fr": "",
-            "values": [],
-        }
+
+def test_parse_response_ignores_model_values():
+    """Values the main model emits (inferred or not) are never kept."""
+    result = _parse_response(
+        _assessment_json(values=["Help Society"], values_raw="Integrity; Care"),
+        "Nature Visuals",
     )
-    assert not _description_present_without_values(
-        {
-            "description_en": "A municipal government in Ontario.",
-            "description_fr": "",
-            "values": ["Community"],
-        }
-    )
-    assert not _description_present_without_values(
-        {"description_en": "", "description_fr": "", "values": []}
-    )
-
-    inferred_empty = {
-        "description_en": "A municipal government in Ontario.",
-        "description_fr": "",
-        "values": [],
-        "flags": ["description via=inferred", "values via=absent"],
-    }
-    extracted_empty = {
-        "description_en": "Stale listing blurb only.",
-        "description_fr": "",
-        "values": [],
-        "flags": ["description via=extracted", "values via=absent"],
-    }
-    assert _should_retry_empty_values(inferred_empty)
-    assert not _should_retry_empty_values(extracted_empty)
+    assert result is not None
+    assert result["values"] == []
+    assert result["values_raw"] is None
+    assert result["values_source_url"] is None
 
 
-def test_assess_with_outcome_keeps_first_parse_when_values_retry_still_empty():
-    """Empty values after retry must not discard a usable first parse as parse_failed."""
-    from unittest.mock import MagicMock
+def _extraction(status, items=(), url=None, reason=""):
+    from utils.org_values import ValuesExtraction
 
-    empty_values = json.dumps(
-        _valid_assessment_payload(
-            values=[],
-            values_raw=None,
-            flags=[
-                "description via=inferred",
-                "mission via=absent",
-                "values via=absent",
-            ],
-        )
-    )
+    return ValuesExtraction(status, items=list(items), source_url=url, reason=reason)
+
+
+def test_assess_makes_one_llm_call_and_attaches_extracted_values():
+    """No empty-values retry; the values step fills values_raw from the page."""
+    from unittest.mock import MagicMock, patch
+
+    payload = json.dumps(_valid_assessment_payload(flags=["description via=inferred", "mission via=absent"]))
     mock_provider = MagicMock()
-    mock_provider.complete.side_effect = [empty_values, empty_values]
+    mock_provider.complete.return_value = payload
     assessor = _assessor_with_provider(mock_provider)
-
-    outcome = assessor.assess_with_outcome(
-        raw_name="Riverside Housing Co-op",
-        municipality="Halifax",
-        province="NS",
+    extraction = _extraction(
+        "extracted", ["Integrity", "Respect"], url="https://riverside.coop/about",
     )
-
-    assert outcome.skip_reason is None
-    assert outcome.result is not None
-    assert outcome.result["description_en"]
-    assert outcome.result["values"] == []
-    assert mock_provider.complete.call_count >= 2
-
-
-def test_assess_with_outcome_skips_values_retry_for_source_description_only():
-    """SOURCE DESCRIPTION + empty values must not trigger the research values nudge."""
-    from unittest.mock import MagicMock
-
-    source_only = json.dumps(
-        _valid_assessment_payload(
-            values=[],
-            values_raw=None,
-            flags=[
-                "description via=extracted",
-                "mission via=absent",
-                "values via=absent",
-            ],
+    with patch.object(type(assessor), "_values_extractor", staticmethod(lambda *a, **k: extraction)), \
+            patch("utils.org_values_knowdell.knowdell_labels", return_value=["Community", "Not A Label"]):
+        outcome = assessor.assess_with_outcome(
+            raw_name="Riverside Housing Co-op", municipality="Halifax", province="NS",
         )
-    )
-    mock_provider = MagicMock()
-    mock_provider.complete.return_value = source_only
-    assessor = _assessor_with_provider(mock_provider)
 
-    outcome = assessor.assess_with_outcome(
-        raw_name="Riverside Housing Co-op",
-        municipality="Halifax",
-        province="NS",
-        existing_description="Stale listing blurb only.",
-    )
-
-    assert outcome.skip_reason is None
-    assert outcome.result is not None
-    assert outcome.result["values"] == []
     assert mock_provider.complete.call_count == 1
+    result = outcome.result
+    assert result is not None
+    assert result["values_raw"] == ["Integrity", "Respect"]
+    assert result["values_source_url"] == "https://riverside.coop/about"
+    assert result["values"] == ["Community"]  # unknown labels dropped
+    assert "values via=extracted" in result["flags"]
+    assert "values via=absent" not in result["flags"]
+    fields = _result_to_db_fields(result)
+    assert fields["values_raw"] == ["Integrity", "Respect"]
+    assert fields["values_list"] == ["Community"]
+    assert fields["values"] == "Integrity; Respect"
 
 
-def test_assess_with_outcome_uses_values_retry_when_it_fills_values():
-    from unittest.mock import MagicMock
+def test_absent_values_store_empty_list_and_clear_knowdell():
+    from utils.organization_assessment import apply_values_extraction
 
-    empty_values = json.dumps(
-        _valid_assessment_payload(
-            values=[],
-            values_raw=None,
-            flags=[
-                "description via=inferred",
-                "mission via=absent",
-                "values via=absent",
-            ],
-        )
-    )
-    with_values = json.dumps(
-        _valid_assessment_payload(
-            values=["Community", "Help Society", "Stability"],
-            values_raw=None,
-            flags=[
-                "description via=inferred",
-                "mission via=absent",
-                "values via=inferred",
-            ],
-        )
-    )
+    base = _parse_response(_assessment_json(), "Nature Visuals")
+    result = apply_values_extraction(base, _extraction("absent", reason="no_values_heading_in_pages"))
+    assert result["values_raw"] == []
+    assert result["values"] == []
+    assert "values via=absent" in result["flags"]
+    fields = _result_to_db_fields(result)
+    assert fields["values_raw"] == []
+    assert fields["values_list"] == []
+    assert fields["values_rated"] is None
+    assert fields["values"] is None
+
+
+def test_values_step_error_leaves_values_unchecked():
+    """An LLM/search failure must not mark the org as 'checked, none published'."""
+    from utils.organization_assessment import apply_values_extraction
+
+    base = _parse_response(_assessment_json(), "Nature Visuals")
+    result = apply_values_extraction(base, _extraction("error", reason="llm_error"))
+    assert result["values_raw"] is None
+    fields = _result_to_db_fields(result)
+    assert "values_raw" not in fields
+    assert "values" not in fields
+
+
+def test_values_step_uses_prefetched_site_text():
+    from unittest.mock import MagicMock, patch
+
+    payload = json.dumps(_valid_assessment_payload())
     mock_provider = MagicMock()
-    mock_provider.complete.side_effect = [empty_values, with_values]
+    mock_provider.complete.return_value = payload
     assessor = _assessor_with_provider(mock_provider)
+    seen = {}
 
-    outcome = assessor.assess_with_outcome(
-        raw_name="Riverside Housing Co-op",
-        municipality="Halifax",
-        province="NS",
-    )
+    def fake(name, *websites, pages=None):
+        seen["websites"] = websites
+        seen["pages"] = pages
+        return _extraction("absent")
 
-    assert outcome.skip_reason is None
-    assert outcome.result is not None
-    assert outcome.result["values"] == ["Community", "Help Society", "Stability"]
-
-
-def test_assess_with_outcome_keeps_first_parse_when_retry_omits_descriptions():
-    """A values-retry that clears description_* must not replace, even with values."""
-    from unittest.mock import MagicMock
-
-    first = json.dumps(
-        _valid_assessment_payload(
-            values=[],
-            values_raw=None,
-            flags=[
-                "description via=inferred",
-                "mission via=absent",
-                "values via=absent",
-            ],
+    with patch.object(type(assessor), "_values_extractor", staticmethod(fake)):
+        assessor.assess_with_outcome(
+            raw_name="Riverside Housing Co-op",
+            known_website="https://riverside.coop",
+            web_evidence="Our Values | Integrity | Respect",
         )
-    )
-    # Retry fills values but drops both description fields.
-    stripped = json.dumps(
-        _valid_assessment_payload(
-            description_en=None,
-            description_fr=None,
-            values=["Community", "Help Society"],
-            values_raw=None,
-            flags=[
-                "description via=absent",
-                "mission via=absent",
-                "values via=inferred",
-            ],
-        )
-    )
-    mock_provider = MagicMock()
-    mock_provider.complete.side_effect = [first, stripped]
-    assessor = _assessor_with_provider(mock_provider)
-
-    outcome = assessor.assess_with_outcome(
-        raw_name="Riverside Housing Co-op",
-        municipality="Halifax",
-        province="NS",
-    )
-
-    assert outcome.skip_reason is None
-    assert outcome.result is not None
-    assert outcome.result["description_en"]
-    assert outcome.result["values"] == []
-    assert mock_provider.complete.call_count >= 2
-
-
-# ---------------------------------------------------------------------------
-# Governance taxonomy
-# ---------------------------------------------------------------------------
+    assert seen["pages"][0].url == "https://riverside.coop"
+    assert "Integrity" in seen["pages"][0].text
 
 
 def test_parse_response_reads_governance_fields():

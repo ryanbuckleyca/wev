@@ -63,7 +63,6 @@ def test_complete_org_has_no_missing_fields():
         ({"description_fr": "   "}, "description_fr"),
         ({"language": "es"}, "language"),
         ({"language": None}, "language"),
-        ({"values_list": []}, "values_list"),
     ],
 )
 def test_missing_field_is_reported(overrides, expected):
@@ -224,7 +223,38 @@ def test_filter_assessment_update_fields_uses_field_aware_missing_predicate():
     ):
         filtered = filter_assessment_update_fields(org, outcome)
 
-    assert filtered == {"language": "en", "values_list": ["Community"]}
+    # values_list is only written with a published-values check (values_raw).
+    assert filtered == {"language": "en"}
+
+
+def test_values_group_written_when_checked_and_row_unchecked():
+    org = _complete_org(values_list=["Help Society"], values_raw=None)
+    outcome = AssessmentOutcome({"canonical_name": "X"}, None)
+    db_fields = {
+        "values_raw": ["Integrity", "Respect"],
+        "values_source_url": "https://x.org/about",
+        "values": "Integrity; Respect",
+        "values_list": [],
+        "values_rated": None,
+    }
+    with patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields):
+        filtered = filter_assessment_update_fields(org, outcome)
+    assert filtered["values_raw"] == ["Integrity", "Respect"]
+    assert filtered["values_list"] == []  # inferred label cleared
+    assert filtered["values_rated"] is None
+
+
+def test_values_group_not_rewritten_when_row_already_checked():
+    org = _complete_org(values_list=["Community"], values_raw=["Community Building"])
+    outcome = AssessmentOutcome({"canonical_name": "X"}, None)
+    db_fields = {"values_raw": [], "values_list": [], "values_rated": None, "values": None}
+    with patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields):
+        filtered = filter_assessment_update_fields(org, outcome)
+    assert not set(filtered) & {"values_raw", "values_list", "values_rated", "values"}
+
+
+def test_empty_values_list_is_not_a_missing_field():
+    assert "values_list" not in find_missing_org_fields(_complete_org(values_list=[]))
 
 
 def test_filter_co_writes_is_sse_when_filling_sse_rating_despite_default_false():
@@ -1269,7 +1299,6 @@ def test_parked_intro_partial_fill_points_at_checklist_and_allows_multi_site():
     assert "- governance subtype" in lines
     assert "- English description" in lines
     assert "- French description" in lines
-    assert "- values" in lines
     assert "Already present: sector, language" in lines
 
 
