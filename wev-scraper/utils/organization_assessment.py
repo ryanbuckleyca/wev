@@ -1773,8 +1773,6 @@ def _result_to_db_fields(result: AssessedOrgResult) -> dict:
         "governance_reasoning": governance_reasoning,
         "operational_tags": result.get("operational_tags") or [],
         "sector_id": result["sector_id"],
-        "values_list": result["values"],
-        "values_rated": [{"value": v, "rank": i + 1} for i, v in enumerate(result["values"])] if result["values"] else None,
         "sse_rating": result["sse_rating"],
         "is_sse": is_sse,
         "sse_details": {
@@ -1806,6 +1804,10 @@ def _result_to_db_fields(result: AssessedOrgResult) -> dict:
         fields["values_source_url"] = result.get("values_source_url")
         # Legacy text column: readable copy of the published list.
         fields["values"] = "; ".join(raw) if raw else None
+        # Knowdell labels derived from that list; written with it or not at all.
+        labels = result.get("values") or []
+        fields["values_list"] = labels
+        fields["values_rated"] = [{"value": v, "rank": i + 1} for i, v in enumerate(labels)] if labels else None
     return fields
 
 

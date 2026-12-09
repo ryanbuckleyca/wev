@@ -901,31 +901,70 @@ _DIRECT_HEADERS = {
 }
 
 
-def http_page_fetcher(url: str) -> ValuesPage | None:
-    """GET *url* (following redirects) and return its text; None on failure.
+MAX_DIRECT_BYTES = 3_000_000  # page builders (Wix, Squarespace) inline a lot of markup
+MAX_DIRECT_REDIRECTS = 5
 
-    The returned page's url is the final URL after redirects.
+
+def _safe_public_url(url: str) -> bool:
+    """Public http(s) URL only: no private, loopback, link-local or metadata hosts."""
+    from utils.organization_language import _is_safe_public_url
+
+    return _is_safe_public_url(url)
+
+
+def http_page_fetcher(url: str) -> ValuesPage | None:
+    """GET an org-controlled *url* and return its text; None on failure.
+
+    Every hop is checked with ``_safe_public_url`` (redirects are followed by
+    hand), the body is capped at ``MAX_DIRECT_BYTES`` and the whole fetch at
+    ``2 * DIRECT_TIMEOUT_SEC``. One retry on 429, honoring Retry-After
+    (capped). The returned page's url is the final URL after redirects.
     """
-    if os.environ.get("PYTEST_CURRENT_TEST"):
+    if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("ORG_VALUES_ALLOW_FETCH_IN_TESTS"):
         return None
     import httpx
 
-    resp = None
-    for attempt in range(2):
-        try:
-            resp = httpx.get(url, follow_redirects=True, timeout=DIRECT_TIMEOUT_SEC, headers=_DIRECT_HEADERS)
-        except Exception as exc:
-            logger.info("org_values: direct fetch failed for %s: %s", url, exc)
-            return None
-        if resp.status_code != 429 or attempt:
-            break
-        # Rate-limited: wait what the site asks (capped), then try once more.
-        retry_after = resp.headers.get("retry-after", "")
-        time.sleep(min(DIRECT_429_MAX_WAIT_SEC, float(retry_after) if retry_after.isdigit() else 5.0))
-    ctype = resp.headers.get("content-type", "")
-    if resp.status_code >= 400 or ("html" not in ctype and "text" not in ctype):
+    current, redirects, waited = url, 0, False
+    deadline = time.monotonic() + 2 * DIRECT_TIMEOUT_SEC
+    try:
+        with httpx.Client(timeout=DIRECT_TIMEOUT_SEC, headers=_DIRECT_HEADERS, follow_redirects=False) as client:
+            while True:
+                if not _safe_public_url(current):
+                    logger.info("org_values: blocked unsafe URL %s", current)
+                    return None
+                wait = 0.0
+                with client.stream("GET", current) as resp:
+                    if resp.is_redirect:
+                        location = resp.headers.get("location")
+                        if not location or redirects >= MAX_DIRECT_REDIRECTS:
+                            return None
+                        redirects += 1
+                        current = urljoin(current, location)
+                        continue
+                    if resp.status_code == 429 and not waited:
+                        retry_after = resp.headers.get("retry-after", "")
+                        wait = min(DIRECT_429_MAX_WAIT_SEC, float(retry_after) if retry_after.isdigit() else 5.0)
+                    else:
+                        ctype = resp.headers.get("content-type", "")
+                        if resp.status_code >= 400 or ("html" not in ctype and "text" not in ctype):
+                            return None
+                        length = resp.headers.get("content-length", "")
+                        if length.isdigit() and int(length) > MAX_DIRECT_BYTES:
+                            return None
+                        body = bytearray()
+                        for chunk in resp.iter_bytes():
+                            body += chunk
+                            if len(body) > MAX_DIRECT_BYTES or time.monotonic() > deadline:
+                                logger.info("org_values: %s too large or too slow; skipped", current)
+                                return None
+                        text = body.decode(resp.encoding or "utf-8", errors="replace")
+                        return html_to_page(current.split("#", 1)[0], text)
+                # Rate-limited: wait what the site asks (capped), then try once more.
+                waited = True
+                time.sleep(wait)
+    except Exception as exc:
+        logger.info("org_values: direct fetch failed for %s: %s", url, exc)
         return None
-    return html_to_page(str(resp.url).split("#", 1)[0], resp.text)
 
 
 _NAV_LINK_RE = re.compile(
@@ -1182,6 +1221,11 @@ def _extract_values(
         if page is not None and host_allowed(page.url, hosts) and _url_key(page.url) not in have:
             have.add(_url_key(page.url))
             extra.append(page)
+
+    if not pages and not extra:
+        # Nothing could be read (search outage, site down): not the same as
+        # "publishes no values", so leave the org unchecked for a later run.
+        return ValuesExtraction("error", reason=ABSENT_NO_PAGES)
 
     shown = prompt_pages(candidate_pages(pages + extra, hosts))
     if shown and [(p.url, p.text) for p in shown] != asked:

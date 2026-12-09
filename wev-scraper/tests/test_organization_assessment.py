@@ -1979,3 +1979,13 @@ def test_result_to_db_fields_leaves_subtype_null_when_sse_but_unclassified():
     assert fields["is_sse"] is True
     assert fields["governance_subtype"] is None
     assert fields["governance_category"] is None
+
+
+def test_failed_values_step_writes_no_values_fields():
+    from utils.organization_assessment import apply_values_extraction
+
+    base = _parse_response(_assessment_json(), "Nature Visuals")
+    result = apply_values_extraction(base, _extraction("error", reason="llm_error"))
+    fields = _result_to_db_fields(result)
+    for key in ("values_raw", "values_source_url", "values", "values_list", "values_rated"):
+        assert key not in fields

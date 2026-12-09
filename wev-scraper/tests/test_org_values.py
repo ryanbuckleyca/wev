@@ -650,3 +650,55 @@ def test_values_heading_without_kept_list_is_flagged():
     out = finalize_extraction({"has_values": False, "values": []}, [page])
     assert out.status == "absent" and out.flags == [FLAG_HEADING_NO_LIST]
     assert "VALUES" in out.evidence
+
+
+# ── review fixes: unsafe fetches, nothing fetched ─────────────────────────
+
+
+def _mock_client(monkeypatch, routes):
+    import httpx
+
+    def handler(request):
+        status, headers, body = routes[str(request.url)]
+        return httpx.Response(status, headers=headers, content=body)
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setenv("ORG_VALUES_ALLOW_FETCH_IN_TESTS", "1")
+
+
+def test_direct_fetch_blocks_private_and_metadata_targets(monkeypatch):
+    import utils.org_values as ov
+
+    _mock_client(monkeypatch, {})
+    for url in ("http://127.0.0.1/about", "http://169.254.169.254/latest/meta-data", "file:///etc/passwd"):
+        assert ov.http_page_fetcher(url) is None
+
+
+def test_direct_fetch_rechecks_every_redirect(monkeypatch):
+    import utils.org_values as ov
+
+    monkeypatch.setattr(ov, "_safe_public_url", lambda u: "169.254" not in u)
+    _mock_client(monkeypatch, {
+        "https://org.example/": (302, {"location": "http://169.254.169.254/"}, b""),
+        "https://ok.example/": (301, {"location": "/about"}, b""),
+        "https://ok.example/about": (200, {"content-type": "text/html"}, b"<h2>Our values</h2><p>Respect</p>"),
+    })
+    assert ov.http_page_fetcher("https://org.example/") is None
+    page = ov.http_page_fetcher("https://ok.example/")
+    assert page.url == "https://ok.example/about" and "Respect" in page.text
+
+
+def test_direct_fetch_caps_body_size(monkeypatch):
+    import utils.org_values as ov
+
+    monkeypatch.setattr(ov, "_safe_public_url", lambda u: True)
+    monkeypatch.setattr(ov, "MAX_DIRECT_BYTES", 100)
+    _mock_client(monkeypatch, {"https://big.example/": (200, {"content-type": "text/html"}, b"x" * 500)})
+    assert ov.http_page_fetcher("https://big.example/") is None
+
+
+def test_nothing_fetched_is_an_error_not_absent():
+    out = extract_published_values("Org", "https://org.example", pages=[], fetch_direct=lambda u: None,
+                                   complete=lambda prompt: "{}")
+    assert out.status == "error" and out.reason == "no_employer_pages"
