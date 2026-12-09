@@ -75,6 +75,35 @@ def test_build_update_data():
     assert "language" not in data
 
 
+def test_build_update_data_keeps_only_quoted_benefits_and_qualifications():
+    description = (
+        "We offer extended health and dental coverage. "
+        "A bachelor's degree in social work is required, plus two years of case management."
+    )
+    job_result = {
+        "benefits": [
+            {"label": "extended health", "quote": "extended health and dental coverage"},
+            {"label": "pension", "quote": "a defined-benefit pension"},
+        ],
+        "qualifications": [
+            {"kind": "education", "label": "bachelor's degree", "quote": "A bachelor's degree in social work"},
+            {"kind": "experience", "label": "five years", "quote": "five years of management experience"},
+            {"kind": "license", "label": "driver's license", "quote": "A bachelor's degree in social work"},
+        ],
+    }
+    data = _build_update_data("all", job_result, {"description": description, "language": "en", "organizations": {"is_sse": True}})
+    assert data["benefits"] == [
+        {"label": "extended health", "quote": "extended health and dental coverage"}
+    ]
+    assert data["qualifications"] == [
+        {
+            "kind": "education",
+            "label": "bachelor's degree",
+            "quote": "A bachelor's degree in social work",
+        }
+    ]
+
+
 def test_build_update_data_gates_job_sse_on_org():
     job_result = {
         "is_sse": True,

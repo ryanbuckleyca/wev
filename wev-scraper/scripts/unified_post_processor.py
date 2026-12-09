@@ -75,7 +75,7 @@ from utils.log import scraper_log  # noqa: E402
 
 VALID_LANGUAGES = frozenset({"en", "fr", "bilingual"})
 
-TaskType = Literal["all", "summary", "values", "sse", "language", "skills"]
+TaskType = Literal["all", "summary", "values", "sse", "language", "skills", "terms"]
 
 
 @dataclass
@@ -152,6 +152,15 @@ def _needs_processing(job: Dict[str, Any], opts: ProcessingOptions) -> bool:
         return not job.get("summary")
     if opts.task == "language":
         return opts.force_language_reprocess or job.get("language") not in VALID_LANGUAGES
+    if opts.task == "terms":
+        # Benefits and qualifications are new columns. A job that already has
+        # a summary still needs this pass until both have been written
+        # (an empty list counts as written: the posting stated none).
+        if job.get("is_sse") is not True:
+            return False
+        if not (job.get("description") or "").strip():
+            return False
+        return job.get("benefits") is None or job.get("qualifications") is None
     raise ValueError(f"Unknown task: {opts.task!r}")
 
 
@@ -169,7 +178,8 @@ def _fetch_jobs(
     rows in a single page. Uses cursor-based pagination via before_scraped_at.
     """
     query = supabase.table("jobs").select(
-        "id, description, summary, values, is_sse, sse_details, language, skills_raw, scraped_at, "
+        "id, description, summary, values, is_sse, sse_details, language, skills_raw, "
+        "benefits, qualifications, scraped_at, "
         "organization, organization_id, job_title, location, employment_type, wage, "
         "organizations(is_sse)"
     )
@@ -399,6 +409,34 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
     return counts
 
 
+def _grounded_mentions(items, description: str, kinds: set[str] | None = None) -> list | None:
+    """Keep only items whose quote actually appears in the posting.
+
+    A label without a quote that is in the text is dropped. That is what stops
+    a benefit or a degree the model invented from being stored.
+    """
+    if not isinstance(items, list):
+        return None
+    haystack = " ".join(str(description).lower().split())
+    kept = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        label = str(item.get("label") or "").strip()
+        quote = str(item.get("quote") or "").strip()
+        folded = " ".join(quote.lower().split())
+        if len(label) < 2 or len(folded) < 8 or folded not in haystack:
+            continue
+        entry = {"label": label, "quote": quote}
+        if kinds is not None:
+            kind = str(item.get("kind") or "").strip().lower()
+            if kind not in kinds:
+                continue
+            entry["kind"] = kind
+        kept.append(entry)
+    return kept
+
+
 def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None, provider: str | None = None) -> dict:
     """Build the DB update payload from a single job's LLM result.
 
@@ -428,6 +466,23 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
         update_data["values"] = job_result["values"]
         if job_result.get("values_rated"):
             update_data["values_rated"] = job_result["values_rated"]
+
+    if task in ("all", "terms"):
+        description = (job or {}).get("description") or ""
+        benefits = _grounded_mentions(job_result.get("benefits"), description)
+        qualifications = _grounded_mentions(
+            job_result.get("qualifications"), description, kinds={"education", "experience"}
+        )
+        # A terms pass records that we looked, even when the posting names
+        # nothing, so the job is not selected again.
+        if task == "terms":
+            update_data["benefits"] = benefits or []
+            update_data["qualifications"] = qualifications or []
+        else:
+            if benefits is not None:
+                update_data["benefits"] = benefits
+            if qualifications is not None:
+                update_data["qualifications"] = qualifications
 
     if task in ["all", "skills"] and "skills_raw" in job_result:
         # Persist intentional empty lists (thin teasers) so we do not re-extract forever.
@@ -570,8 +625,8 @@ def _enqueue_job_match_recalc(job_id: str, db_client) -> None:
 def main():
     """CLI entry point."""
     parser = argparse.ArgumentParser(description="Unified post-processor for jobs")
-    parser.add_argument("--task", choices=["sse", "values", "summary", "language", "skills", "all"],
-                       default="all", help="What to process")
+    parser.add_argument("--task", choices=["sse", "values", "summary", "language", "skills", "terms", "all"],
+                       default="all", help="What to process. terms = benefits and education/experience requirements only.")
     parser.add_argument("--since-days", type=int, help="Process jobs created since N days ago")
     parser.add_argument("--force-language-reprocess", action="store_true",
                         help="Force re-processing of language tags even if already present and valid.")

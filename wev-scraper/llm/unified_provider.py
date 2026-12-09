@@ -215,7 +215,11 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
         for chunk in job_chunks:
             prompt_parts.append(f"\n{chunk}")
 
-        fields = "index, summary, language, values, skills_raw, is_sse, sse_confidence" if include_sse else "index, summary, language, values, skills_raw"
+        fields = (
+            "index, summary, language, values, skills_raw, benefits, qualifications, is_sse, sse_confidence"
+            if include_sse
+            else "index, summary, language, values, skills_raw, benefits, qualifications"
+        )
         prompt_parts.append(f"\n\nOutput JSON array with objects containing: {fields}")
 
         return "".join(prompt_parts)
