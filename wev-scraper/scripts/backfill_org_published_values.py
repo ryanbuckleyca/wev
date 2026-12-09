@@ -81,6 +81,19 @@ def update_for(extraction) -> dict | None:
     }
 
 
+def write_update(row: dict, update: dict) -> bool:
+    """Write *update*; False when another writer checked the row since it was read.
+
+    A row read as unchecked (values_raw NULL) is only written while it is still
+    unchecked, so a run never overwrites a result catch-up or a reviewer saved
+    in the meantime. --recheck / --ids rows (already checked) are overwritten.
+    """
+    q = supabase.table("organizations").update(update).eq("id", row["id"])
+    if row.get("values_raw") is None:
+        q = q.is_("values_raw", "null")
+    return bool(q.execute().data)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--ids", help="comma-separated organization ids")
@@ -95,7 +108,7 @@ def main() -> int:
     ids = [int(x) for x in args.ids.split(",")] if args.ids else None
     rows = fetch_rows(ids, args.limit, args.recheck, args.after_id)
     print(f"{len(rows)} organizations to check ({'dry run' if args.dry_run else 'writing'})")
-    report, counts = [], {"extracted": 0, "absent": 0, "error": 0}
+    report, counts = [], {"extracted": 0, "absent": 0, "error": 0, "skipped_checked_meanwhile": 0}
     for i, row in enumerate(rows, 1):
         t0 = time.perf_counter()
         ex = extract_published_values(row["name"], row["website"])
@@ -103,8 +116,9 @@ def main() -> int:
         update = update_for(ex)
         print(f"[{i}/{len(rows)}] {row['id']} {row['name']!r}: {ex.status}"
               f" {ex.items or ex.reason} ({time.perf_counter() - t0:.1f}s)", flush=True)
-        if update and not args.dry_run:
-            supabase.table("organizations").update(update).eq("id", row["id"]).execute()
+        if update and not args.dry_run and not write_update(row, update):
+            counts["skipped_checked_meanwhile"] += 1
+            print("  skipped: another run checked this organization meanwhile", flush=True)
         report.append({"id": row["id"], "name": row["name"], "website": row["website"],
                        "status": ex.status, "reason": ex.reason, "items": ex.items,
                        "dropped": ex.dropped, "source_url": ex.source_url,

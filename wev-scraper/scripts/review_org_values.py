@@ -210,6 +210,12 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
         print("  ?")
 
 
+def rows_to_review(ids: list[int] | None, limit: int | None, recheck: bool, decided: set[int]) -> list[dict]:
+    """Candidate rows minus already-decided ones, then --limit (so decided rows never use it up)."""
+    rows = [r for r in fetch_rows(ids, None, recheck) if r["id"] not in decided]
+    return rows[:limit] if limit else rows
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ids", help="comma-separated organization ids")
@@ -226,9 +232,8 @@ def main() -> int:
     args.decisions = args.decisions or default_decisions(args.target)
 
     ids = [int(x) for x in args.ids.split(",")] if args.ids else None
-    rows = fetch_rows(ids, args.limit, args.recheck or bool(ids))
     decided = set() if args.redo else load_decided(args.decisions)
-    rows = [r for r in rows if r["id"] not in decided]
+    rows = rows_to_review(ids, args.limit, args.recheck or bool(ids), decided)
     print(f"{len(rows)} organizations to check ({'dry run' if args.dry_run else 'writing'}); "
           f"decisions → {args.decisions}")
 

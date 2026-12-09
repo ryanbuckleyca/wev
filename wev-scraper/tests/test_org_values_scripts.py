@@ -78,3 +78,41 @@ def test_dry_run_decisions_are_not_recorded(monkeypatch, tmp_path):
 
 def test_decisions_are_kept_per_database():
     assert review.default_decisions("local") != review.default_decisions("prod")
+
+
+class _UpdateQuery:
+    def __init__(self, store, update):
+        self.store, self.update, self.filters = store, update, []
+
+    def eq(self, col, value):
+        self.filters.append(lambda r: r[col] == value)
+        return self
+
+    def is_(self, col, _null):
+        self.filters.append(lambda r: r[col] is None)
+        return self
+
+    def execute(self):
+        hit = [r for r in self.store if all(f(r) for f in self.filters)]
+        for r in hit:
+            r.update(self.update)
+        return type("R", (), {"data": hit})()
+
+
+def test_backfill_never_overwrites_a_row_checked_meanwhile(monkeypatch):
+    store = [{"id": 1, "values_raw": ["Respect"]}, {"id": 2, "values_raw": None}]
+    table = type("T", (), {"update": lambda self, u: _UpdateQuery(store, u)})()
+    monkeypatch.setattr(backfill, "supabase", type("S", (), {"table": lambda self, _: table})())
+    # Both rows were read as unchecked; row 1 was approved by a reviewer since.
+    assert backfill.write_update({"id": 1, "values_raw": None}, {"values_raw": []}) is False
+    assert store[0]["values_raw"] == ["Respect"]
+    assert backfill.write_update({"id": 2, "values_raw": None}, {"values_raw": []}) is True
+    # A --recheck row (read as checked) is overwritten on purpose.
+    assert backfill.write_update({"id": 1, "values_raw": ["Respect"]}, {"values_raw": ["Equity"]}) is True
+
+
+def test_review_limit_applies_after_decided_orgs_are_excluded(monkeypatch):
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org"} for i in range(1, 11)]
+    monkeypatch.setattr(review, "fetch_rows", lambda ids, limit, recheck: rows[:limit] if limit else rows)
+    got = review.rows_to_review(None, 3, True, decided={1, 2, 3, 4})
+    assert [r["id"] for r in got] == [5, 6, 7]

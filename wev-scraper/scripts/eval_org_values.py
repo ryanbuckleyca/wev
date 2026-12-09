@@ -67,7 +67,12 @@ def main() -> int:
     if replay:
         replay_data = json.loads(replay.read_text())
         replay_data.setdefault("direct", {})
-        ids = {p["id"] for p in replay_data["pages"]}
+        # A capture records every org it ran ("ids"), including orgs whose
+        # search returned nothing; fixture excerpts (and older captures) only
+        # cover the orgs they have pages for.
+        ids = set(replay_data.get("ids") or {p["id"] for p in replay_data["pages"]})
+        if args.fixture_pages:
+            ids = {p["id"] for p in replay_data["pages"]}
         gold = [o for o in gold if o["id"] in ids]
     if args.ids:
         keep = {int(x) for x in args.ids.split(",")}
@@ -170,7 +175,9 @@ def main() -> int:
         target = replay or Path(args.capture)
         pages_out = replay_data["pages"] if replay else captured
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps({"pages": pages_out, "direct": direct_cache}, ensure_ascii=False, indent=2))
+        ran = sorted(set(replay_data.get("ids") or []) | {o["id"] for o in gold})
+        target.write_text(json.dumps({"ids": ran, "pages": pages_out, "direct": direct_cache},
+                                     ensure_ascii=False, indent=2))
         print(f"pages saved to {target} (replay with --pages-file)")
     return 0
 
