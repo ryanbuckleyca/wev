@@ -14,6 +14,7 @@ Usage:
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -70,6 +71,7 @@ _bootstrap_prod_mode(sys.argv)
 # noqa: E402 — imports intentionally follow executable env setup; silences ruff/flake8.
 from llm.cooldown import DailyQuotaExhaustedError  # noqa: E402
 from llm.factory import get_unified_processor  # noqa: E402
+from llm.unified_provider import TERMS_MAX_DESC_CHARS, UNIFIED_MAX_DESC_CHARS  # noqa: E402
 from utils.db import supabase  # noqa: E402
 from utils.log import scraper_log  # noqa: E402
 
@@ -158,7 +160,11 @@ def _needs_processing(job: Dict[str, Any], opts: ProcessingOptions) -> bool:
         # (an empty list counts as written: the posting stated none).
         if job.get("is_sse") is not True:
             return False
-        if not (job.get("description") or "").strip():
+        description = (job.get("description") or "").strip()
+        if not description:
+            return False
+        if len(description) > TERMS_MAX_DESC_CHARS:
+            # Cannot be read whole: leave NULL (unknown) rather than record "none".
             return False
         return job.get("benefits") is None or job.get("qualifications") is None
     raise ValueError(f"Unknown task: {opts.task!r}")
@@ -261,6 +267,8 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
 
     try:
         processor = get_unified_processor()
+        # The terms pass reads whole postings; other tasks keep the usual cut.
+        processor.max_desc_chars = TERMS_MAX_DESC_CHARS if opts.task == "terms" else UNIFIED_MAX_DESC_CHARS
         print("✓ Unified processor initialized")
     except Exception as e:
         scraper_log(f"✗ Failed to initialize unified processor: {e}")
@@ -425,7 +433,11 @@ def _grounded_mentions(items, description: str, kinds: set[str] | None = None) -
         label = str(item.get("label") or "").strip()
         quote = str(item.get("quote") or "").strip()
         folded = " ".join(quote.lower().split())
-        if len(label) < 2 or len(folded) < 8 or folded not in haystack:
+        # Short quotes ("RRSP", "MBA", "Dental") count, but only as whole
+        # words, so "PTO" cannot match inside an unrelated word.
+        if not label or not folded:
+            continue
+        if not re.search(rf"(?<!\w){re.escape(folded)}(?!\w)", haystack):
             continue
         entry = {"label": label, "quote": quote}
         if kinds is not None:
@@ -467,8 +479,11 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
         if job_result.get("values_rated"):
             update_data["values_rated"] = job_result["values_rated"]
 
-    if task in ("all", "terms"):
-        description = (job or {}).get("description") or ""
+    description = (job or {}).get("description") or ""
+    seen_whole = len(description) <= (TERMS_MAX_DESC_CHARS if task == "terms" else UNIFIED_MAX_DESC_CHARS)
+    # "all" shows the model only the start of a long posting, where benefits are
+    # rarely listed: leave both columns for the terms pass, which reads it whole.
+    if task in ("all", "terms") and seen_whole:
         benefits = _grounded_mentions(job_result.get("benefits"), description)
         qualifications = _grounded_mentions(
             job_result.get("qualifications"), description, kinds={"education", "experience"}

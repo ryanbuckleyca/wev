@@ -5,6 +5,10 @@
 
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS benefits jsonb;
 
+-- jobs has column-level SELECT grants since jobs.extra was hidden
+-- (20261105173000_jobs_extra_not_public.sql): a new public column needs its own.
+GRANT SELECT (benefits) ON TABLE public.jobs TO anon, authenticated;
+
 COMMENT ON COLUMN jobs.benefits IS
   'Benefits the posting explicitly offers. Each item is {label, quote}; the quote is verbatim from the posting. Empty array when none are stated.';
 

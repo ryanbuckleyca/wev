@@ -521,3 +521,40 @@ def test_all_does_not_erase_stored_benefits_with_an_empty_result():
     result = {"benefits": [{"label": "pension", "quote": "a defined-benefit pension"}], "qualifications": []}
     data = _build_update_data("all", result, job)
     assert "benefits" not in data and "qualifications" not in data
+
+
+def test_short_quotes_count_only_as_whole_words():
+    from scripts.unified_post_processor import _grounded_mentions
+
+    description = "Group RRSP matching. MBA preferred. Dental from day one. Apply via our portal."
+    items = [
+        {"label": "RRSP", "quote": "RRSP"},
+        {"label": "Dental", "quote": "Dental"},
+        {"label": "PTO", "quote": "rta"},  # inside "portal": not a word on its own
+    ]
+    assert [i["label"] for i in _grounded_mentions(items, description)] == ["RRSP", "Dental"]
+    quals = [{"kind": "education", "label": "MBA", "quote": "MBA"}]
+    assert _grounded_mentions(quals, description, kinds={"education", "experience"})[0]["label"] == "MBA"
+
+
+def test_all_leaves_terms_to_the_terms_pass_when_posting_was_cut():
+    from llm.unified_provider import UNIFIED_MAX_DESC_CHARS
+
+    description = "x " * UNIFIED_MAX_DESC_CHARS + "Benefits: dental coverage."
+    job = {"description": description, "language": "en", "benefits": None, "qualifications": None,
+           "organizations": {"is_sse": True}}
+    data = _build_update_data("all", {"benefits": [], "qualifications": []}, job)
+    assert "benefits" not in data and "qualifications" not in data
+    data = _build_update_data("terms", {"benefits": [{"label": "dental", "quote": "dental coverage"}],
+                                        "qualifications": []}, job)
+    assert data["benefits"] == [{"label": "dental", "quote": "dental coverage"}]
+
+
+def test_terms_skips_postings_too_long_to_read_whole():
+    from llm.unified_provider import TERMS_MAX_DESC_CHARS
+    from scripts.unified_post_processor import ProcessingOptions, _needs_processing
+
+    opts = ProcessingOptions(task="terms")
+    job = {"is_sse": True, "benefits": None, "qualifications": None}
+    assert _needs_processing({**job, "description": "Dental."}, opts) is True
+    assert _needs_processing({**job, "description": "x" * (TERMS_MAX_DESC_CHARS + 1)}, opts) is False

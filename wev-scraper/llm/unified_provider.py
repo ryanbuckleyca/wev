@@ -57,6 +57,13 @@ _GEMINI_TRANSIENT_RETRIES = 4
 _GEMINI_TRANSIENT_BACKOFF_S = 15.0
 
 
+# Characters of each job description the model sees. The benefits/qualifications
+# pass (unified_post_processor --task terms) raises this to TERMS_MAX_DESC_CHARS
+# so a whole posting is read; token-aware batching keeps each call in budget.
+UNIFIED_MAX_DESC_CHARS = 8000
+TERMS_MAX_DESC_CHARS = 60000
+
+
 def _is_gemini_provider_name(name: str) -> bool:
     return "gemini" in (name or "").lower()
 
@@ -129,6 +136,7 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                 logger.warning("Skipping LLM provider %s (not usable): %s", name, e)
 
         self.last_successful_provider = None
+        self.max_desc_chars = UNIFIED_MAX_DESC_CHARS
 
     @staticmethod
     def _perm_key(provider_info: dict) -> str:
@@ -211,7 +219,7 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
             f"\n\nWORK VALUES TAXONOMY:\n{_get_formatted_taxonomy()}\n",
         ]
 
-        job_chunks = format_job_chunks(jobs, max_desc_chars=8000)
+        job_chunks = format_job_chunks(jobs, max_desc_chars=self.max_desc_chars)
         for chunk in job_chunks:
             prompt_parts.append(f"\n{chunk}")
 
