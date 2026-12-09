@@ -1,0 +1,80 @@
+"""Backfill paging and review-script safeguards for org published values (no network, no DB)."""
+
+from __future__ import annotations
+
+import builtins
+
+import scripts.backfill_org_published_values as backfill
+import scripts.review_org_values as review
+from utils.org_values import ValuesExtraction
+
+
+class _Query:
+    def __init__(self, rows):
+        self.rows, self.after, self.size = rows, 0, None
+
+    def select(self, *_):
+        return self
+
+    def __getattr__(self, name):  # not_, is_, in_, order: no-ops for this fake
+        return lambda *a, **k: self
+
+    @property
+    def not_(self):
+        return self
+
+    def gt(self, _col, value):
+        self.after = value
+        return self
+
+    def limit(self, size):
+        self.size = size
+        return self
+
+    def execute(self):
+        data = [r for r in self.rows if r["id"] > self.after][: self.size]
+        return type("R", (), {"data": data})()
+
+
+def test_backfill_pages_past_the_first_response(monkeypatch):
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org", "values_raw": None} for i in range(1, 1201)]
+    monkeypatch.setattr(backfill, "PAGE_SIZE", 500)
+    monkeypatch.setattr(backfill, "supabase", type("S", (), {"table": lambda self, _: _Query(rows)})())
+    assert len(backfill.fetch_rows(None, None, False)) == 1200
+    got = backfill.fetch_rows(None, 700, True, after_id=400)
+    assert len(got) == 700 and got[0]["id"] == 401 and got[-1]["id"] == 1100
+
+
+def _answers(monkeypatch, *answers):
+    it = iter(answers)
+    monkeypatch.setattr(builtins, "input", lambda *_: next(it))
+
+
+class _Args:
+    dry_run = True
+    target = "local"
+
+
+def test_accepting_a_list_without_source_asks_for_an_employer_page(monkeypatch, tmp_path):
+    row = {"id": 7, "name": "Org", "website": "https://org.example"}
+    ex = ValuesExtraction("absent", dropped=["Respect", "Equity"], flags=["model_list_rejected"])
+    writes = []
+    monkeypatch.setattr(review, "write", lambda r, e, items, dry, src=None: writes.append((items, src)) or True)
+    # a → off-site URL rejected → employer URL accepted → confirm
+    _answers(monkeypatch, "a", "https://elsewhere.example/values", "https://org.example/about", "y")
+    assert review.review_one(row, ex, _Args(), tmp_path / "d.jsonl") is True
+    assert writes == [(["Respect", "Equity"], "https://org.example/about")]
+
+
+def test_dry_run_decisions_are_not_recorded(monkeypatch, tmp_path):
+    monkeypatch.setattr(review, "update_for", lambda ex: {"values_raw": ex.items})
+    row = {"id": 7, "name": "Org", "website": "https://org.example"}
+    ex = ValuesExtraction("extracted", items=["Respect"], source_url="https://org.example/about")
+    path = tmp_path / "d.jsonl"
+    _answers(monkeypatch, "a", "y")
+    assert review.review_one(row, ex, _Args(), path) is True
+    assert not path.exists()
+
+
+def test_decisions_are_kept_per_database():
+    assert review.default_decisions("local") != review.default_decisions("prod")

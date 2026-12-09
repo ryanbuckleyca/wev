@@ -120,6 +120,8 @@ def main() -> int:
         cands = candidate_pages(seen_pages, employer_hosts(o["website"]))
         got = ex.status == "extracted"
         want = o["expected"] == "extracted"
+        # An error (fetch or model failure) is not evidence either way: it is
+        # never a true negative, and on a gold-positive org it is still a miss.
         if ex.status == "error":
             err += 1
         if got and want:
@@ -128,7 +130,7 @@ def main() -> int:
             fp += 1
         elif want:
             fn += 1
-        else:
+        elif ex.status != "error":
             tn += 1
         hits = None
         if want:
@@ -141,7 +143,10 @@ def main() -> int:
                     hits = round(alt_hits * len(o["values_raw"]) / len(o["values_raw_alt"]))
             item_hit += hits
             item_total += len(o["values_raw"])
-        mark = "OK " if got == want else ("FP " if got else "MISS")
+        if ex.status == "error":
+            mark = "ERROR"
+        else:
+            mark = "OK " if got == want else ("FP " if got else "MISS")
         score = "" if hits is None else f"[{hits}/{len(o['values_raw'])}]"
         print(f"{mark} {o['id']:>5} {o['name'][:40]:40} {ex.status:9} {ex.reason or ''} "
               f"{ex.items if got else ''} {score}", flush=True)

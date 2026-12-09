@@ -91,7 +91,7 @@ print("=" * 70)
 # missing description_en OR missing description_fr OR missing language
 # First check columns exist
 try:
-    org_resp = supabase.table("organizations").select("id, name, sector_id, governance_subtype, description, description_en, description_fr, mission_statement, values_list, values_rated, language, municipality, province, slug, website, location, is_sse, sse_rating, created_at, updated_at").execute()
+    org_resp = supabase.table("organizations").select("id, name, sector_id, governance_subtype, description, description_en, description_fr, mission_statement, values_list, values_rated, values_raw, language, municipality, province, slug, website, location, is_sse, sse_rating, created_at, updated_at").execute()
 except Exception as e:
     print(f"Warning: Some columns may not exist, trying reduced select: {e}")
     org_resp = supabase.table("organizations").select("*").execute()
@@ -120,6 +120,9 @@ for o in all_orgs:
         reasons.append("no_sse")
     if not o.get("website"):
         reasons.append("no_website")
+    elif "values_raw" in o and o["values_raw"] is None:
+        # Never checked for published values (an empty list = checked, none published).
+        reasons.append("values_not_checked")
     if reasons:
         unprocessed_orgs.append((o, reasons))
 

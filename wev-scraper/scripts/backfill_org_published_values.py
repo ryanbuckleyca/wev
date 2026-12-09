@@ -40,21 +40,31 @@ from utils.org_values_knowdell import knowdell_labels  # noqa: E402
 COLUMNS = "id,name,website,values_raw"
 
 
-def fetch_rows(ids: list[int] | None, limit: int | None, recheck: bool) -> list[dict]:
-    q = supabase.table("organizations").select(COLUMNS).not_.is_("website", "null").order("id")
-    if ids:
-        q = q.in_("id", ids)
-    elif not recheck:
-        q = q.is_("values_raw", "null")
-    if limit:
-        q = q.limit(limit)
-    try:
-        return q.execute().data or []
-    except Exception as exc:
-        if "values_raw" in str(exc):
-            sys.exit("organizations.values_raw is missing — apply "
-                     "supabase/migrations/20261209130000_org_published_values.sql first.")
-        raise
+PAGE_SIZE = 500  # below PostgREST's per-response cap
+
+
+def fetch_rows(ids: list[int] | None, limit: int | None, recheck: bool, after_id: int = 0) -> list[dict]:
+    """Rows to check, ordered by id, paged by id so every row is reachable."""
+    rows: list[dict] = []
+    while limit is None or len(rows) < limit:
+        q = (supabase.table("organizations").select(COLUMNS).not_.is_("website", "null")
+             .gt("id", rows[-1]["id"] if rows else after_id).order("id"))
+        if ids:
+            q = q.in_("id", ids)
+        elif not recheck:
+            q = q.is_("values_raw", "null")
+        size = PAGE_SIZE if limit is None else min(PAGE_SIZE, limit - len(rows))
+        try:
+            page = q.limit(size).execute().data or []
+        except Exception as exc:
+            if "values_raw" in str(exc):
+                sys.exit("organizations.values_raw is missing — apply "
+                         "supabase/migrations/20261209130000_org_published_values.sql first.")
+            raise
+        rows += page
+        if len(page) < size:
+            break
+    return rows
 
 
 def update_for(extraction) -> dict | None:
@@ -76,13 +86,14 @@ def main() -> int:
     ap.add_argument("--ids", help="comma-separated organization ids")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--recheck", action="store_true", help="also redo rows already checked")
+    ap.add_argument("--after-id", type=int, default=0, help="start after this organization id (resume a run)")
     ap.add_argument("--dry-run", action="store_true", help="print, do not write")
     ap.add_argument("--prod", action="store_true")
     ap.add_argument("--report", default=".tmp/org_values_backfill.json")
     args = ap.parse_args()
 
     ids = [int(x) for x in args.ids.split(",")] if args.ids else None
-    rows = fetch_rows(ids, args.limit, args.recheck)
+    rows = fetch_rows(ids, args.limit, args.recheck, args.after_id)
     print(f"{len(rows)} organizations to check ({'dry run' if args.dry_run else 'writing'})")
     report, counts = [], {"extracted": 0, "absent": 0, "error": 0}
     for i, row in enumerate(rows, 1):

@@ -7,8 +7,9 @@ list, principles, report pages, repaired names, lists the checks threw out.
 Clear cases are skipped (or written with --write-clear). Nothing is written
 without a y/N.
 
-Every decision is appended to a decisions file, so a re-run skips what you
-already decided and the decisions can be copied into
+Every write is appended to a decisions file (one per database:
+data/org_values_review_decisions.local.jsonl or .prod.jsonl; dry runs are not
+recorded), so a re-run skips what you already decided and the decisions can be copied into
 tests/fixtures/org_values_gold.json to improve the extractor.
 
 Local DB by default. Production needs --prod (same guard as other scripts).
@@ -48,11 +49,18 @@ from scripts.backfill_org_published_values import fetch_rows, update_for  # noqa
 from utils.db import supabase  # noqa: E402
 from utils.org_values import (  # noqa: E402
     ValuesExtraction,
+    employer_hosts,
     extract_published_values,
+    host_allowed,
     values_model_name,
 )
 
-DEFAULT_DECISIONS = Path(__file__).resolve().parents[1] / "data" / "org_values_review_decisions.jsonl"
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+
+
+def default_decisions(target: str) -> Path:
+    """One decisions file per database, so a local decision never hides a prod row."""
+    return DATA_DIR / f"org_values_review_decisions.{target}.jsonl"
 
 FLAG_TEXT = {
     "values_from_sentence": "values are named in a sentence, not listed under a heading",
@@ -78,13 +86,14 @@ def load_decided(path: Path) -> set[int]:
     return decided
 
 
-def record(path: Path, row: dict, ex: ValuesExtraction, decision: str, items: list[str], note: str) -> None:
+def record(path: Path, row: dict, ex: ValuesExtraction, decision: str, items: list[str], note: str,
+           source_url: str | None, target: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     entry = {
-        "id": row["id"], "name": row["name"], "website": row["website"],
+        "id": row["id"], "name": row["name"], "website": row["website"], "database": target,
         "decision": decision,  # accepted | edited | no_values
         "items": items,
-        "source_url": ex.source_url,
+        "source_url": source_url,
         "heading": ex.heading,
         "kind": ex.kind,
         "model_items": ex.items or ex.dropped,
@@ -126,13 +135,27 @@ def confirm(prompt: str) -> bool:
     return input(f"{prompt} [y/N] ").strip().lower() == "y"
 
 
-def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool) -> bool:
+def source_for(row: dict, ex: ValuesExtraction) -> str | None:
+    """The employer page the values come from; asks when the run kept none."""
+    if ex.source_url:
+        return ex.source_url
+    hosts = employer_hosts(row["website"])
+    while True:
+        url = input("  page URL the values are on (empty to cancel): ").strip()
+        if not url:
+            return None
+        if host_allowed(url, hosts):
+            return url
+        print(f"  that is not on the organization's own site ({', '.join(sorted(hosts))}).")
+
+
+def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool, source_url: str | None = None) -> bool:
     final = ValuesExtraction("extracted" if items else "absent", items=items,
-                             source_url=ex.source_url if items else None)
+                             source_url=(source_url or ex.source_url) if items else None)
     update = update_for(final)
     if dry_run:
         print(f"  (dry run) would write: {json.dumps(update, ensure_ascii=False)[:200]}")
-        return True
+        return False  # nothing written, so nothing to remember
     supabase.table("organizations").update(update).eq("id", row["id"]).execute()
     print("  written.")
     return True
@@ -161,8 +184,10 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
             if not items:
                 print("  nothing to accept; use e to type the values or x for none.")
                 continue
-            if confirm(f"  Write {len(items)} values?") and write(row, ex, items, args.dry_run):
-                record(decisions, row, ex, "accepted", items, note)
+            source = source_for(row, ex)
+            if source and confirm(f"  Write {len(items)} values?"):
+                if write(row, ex, items, args.dry_run, source):
+                    record(decisions, row, ex, "accepted", items, note, source, args.target)
                 return True
             continue
         if key == "e":
@@ -170,13 +195,16 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
             print(f"  current: {current}")
             raw = input("  values (separate with \" | \"; empty to cancel): ").strip()
             items = [x.strip() for x in raw.split("|") if x.strip()]
-            if items and confirm(f"  Write {len(items)} values?") and write(row, ex, items, args.dry_run):
-                record(decisions, row, ex, "edited", items, note)
+            source = source_for(row, ex) if items else None
+            if source and confirm(f"  Write {len(items)} values?"):
+                if write(row, ex, items, args.dry_run, source):
+                    record(decisions, row, ex, "edited", items, note, source, args.target)
                 return True
             continue
         if key == "x":
-            if confirm("  Mark as checked, no published values?") and write(row, ex, [], args.dry_run):
-                record(decisions, row, ex, "no_values", [], note)
+            if confirm("  Mark as checked, no published values?"):
+                if write(row, ex, [], args.dry_run):
+                    record(decisions, row, ex, "no_values", [], note, None, args.target)
                 return True
             continue
         print("  ?")
@@ -190,10 +218,12 @@ def main() -> int:
     ap.add_argument("--all", action="store_true", help="review clear cases too, not only flagged ones")
     ap.add_argument("--write-clear", action="store_true", help="write clear (unflagged) results without asking")
     ap.add_argument("--redo", action="store_true", help="include orgs already in the decisions file")
-    ap.add_argument("--decisions", type=Path, default=DEFAULT_DECISIONS)
+    ap.add_argument("--decisions", type=Path, help="decisions file (default: one per database)")
     ap.add_argument("--dry-run", action="store_true", help="show what would be written; write nothing to the DB")
     ap.add_argument("--prod", action="store_true")
     args = ap.parse_args()
+    args.target = "prod" if args.prod else "local"
+    args.decisions = args.decisions or default_decisions(args.target)
 
     ids = [int(x) for x in args.ids.split(",")] if args.ids else None
     rows = fetch_rows(ids, args.limit, args.recheck or bool(ids))
