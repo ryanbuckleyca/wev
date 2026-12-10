@@ -21,17 +21,21 @@ import sys
 import time
 from pathlib import Path
 
-if "--prod" in sys.argv[1:]:
-    if os.environ.get("CONFIRM_PROD_RUN") != "YES":
-        print("Refusing to write production. Set CONFIRM_PROD_RUN=YES with --prod.")
-        sys.exit(1)
-    os.environ["USE_PROD_DB"] = "1"
+# The database is decided here, from --prod alone, before any DB client loads.
+# Also used by scripts/review_org_values.py (it imports this module).
+DB_TARGET = "prod" if "--prod" in sys.argv[1:] else "local"
+if DB_TARGET == "prod" and os.environ.get("CONFIRM_PROD_RUN") != "YES":
+    print("Refusing to write production. Set CONFIRM_PROD_RUN=YES with --prod.")
+    sys.exit(1)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from settings import ensure_env_loaded  # noqa: E402
 
 ensure_env_loaded()
+# After the .env files load: an inherited or .env USE_PROD_DB=1 must never
+# point a run without --prod at production.
+os.environ["USE_PROD_DB"] = "1" if DB_TARGET == "prod" else "0"
 
 from utils.db import supabase  # noqa: E402
 from utils.org_values import extract_published_values  # noqa: E402
@@ -129,24 +133,32 @@ def main() -> int:
     ids = [int(x) for x in args.ids.split(",")] if args.ids else None
     rows = fetch_rows(ids, args.limit, args.recheck, args.after_id)
     print(f"{len(rows)} organizations to check ({'dry run' if args.dry_run else 'writing'})")
-    report, counts = [], {"extracted": 0, "absent": 0, "error": 0, "skipped_checked_meanwhile": 0}
+    report = []
+    counts = {"extracted": 0, "absent": 0, "error": 0, "mapping_failed": 0, "skipped_checked_meanwhile": 0}
     for i, row in enumerate(rows, 1):
         t0 = time.perf_counter()
         ex = extract_published_values(row["name"], row["website"])
-        counts[ex.status] += 1
         update = update_for(ex)
-        print(f"[{i}/{len(rows)}] {row['id']} {row['name']!r}: {ex.status}"
+        # A checked result with no update means the Knowdell mapping could not
+        # run: nothing was written, and the org still needs this backfill.
+        status = "mapping_failed" if ex.checked and update is None else ex.status
+        counts[status] += 1
+        print(f"[{i}/{len(rows)}] {row['id']} {row['name']!r}: {status}"
               f" {ex.items or ex.reason} ({time.perf_counter() - t0:.1f}s)", flush=True)
         if update and not args.dry_run and not write_update(row, update):
             counts["skipped_checked_meanwhile"] += 1
             print("  skipped: this organization's values changed meanwhile", flush=True)
         report.append({"id": row["id"], "name": row["name"], "website": row["website"],
-                       "status": ex.status, "reason": ex.reason, "items": ex.items,
+                       "status": status, "reason": ex.reason, "items": ex.items,
                        "dropped": ex.dropped, "source_url": ex.source_url,
                        "knowdell": (update or {}).get("values_list")})
     Path(args.report).parent.mkdir(parents=True, exist_ok=True)
     Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=2))
     print(f"done: {counts} → {args.report}")
+    if counts["mapping_failed"] and not args.dry_run:
+        print(f"{counts['mapping_failed']} organizations were not written because the Knowdell "
+              "mapping was unavailable; run again when Jina is reachable.")
+        return 1
     return 0
 
 

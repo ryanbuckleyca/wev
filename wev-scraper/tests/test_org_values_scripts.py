@@ -216,3 +216,32 @@ def test_write_clear_is_recorded_as_a_decision(monkeypatch, tmp_path):
     entry = json.loads(path.read_text())
     assert entry["decision"] == "auto_clear" and entry["items"] == ["Respect"]
     assert entry["source_url"] == "https://org.example/about"
+
+
+def test_inherited_prod_flag_never_selects_production(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    code = ("import os, sys; sys.argv = ['backfill']; "
+            "import scripts.backfill_org_published_values as b; "
+            "print(b.DB_TARGET, os.environ['USE_PROD_DB'])")
+    env = {**os.environ, "USE_PROD_DB": "1", "SUPABASE_URL": "http://127.0.0.1:1", "SUPABASE_SECRET_KEY": "x"}
+    env.pop("PYTEST_CURRENT_TEST", None)
+    out = subprocess.run([sys.executable, "-c", code], cwd=root, env=env, capture_output=True, text=True)
+    assert out.stdout.split()[-2:] == ["local", "0"], out.stderr[-500:]
+
+
+def test_backfill_reports_mapping_outage_and_fails(monkeypatch, tmp_path, capsys):
+    rows = [{"id": 1, "name": "Org", "website": "https://org.example", "values_raw": None, "values_source_url": None}]
+    monkeypatch.setattr(backfill, "fetch_rows", lambda *a, **k: rows)
+    monkeypatch.setattr(backfill, "extract_published_values",
+                        lambda *a, **k: ValuesExtraction("extracted", items=["Respect", "Equity"],
+                                                         source_url="https://org.example/about"))
+    monkeypatch.setattr(backfill, "update_for", lambda ex: None)
+    monkeypatch.setattr("sys.argv", ["backfill", "--report", str(tmp_path / "r.json")])
+    assert backfill.main() == 1
+    out = capsys.readouterr().out
+    assert "mapping_failed" in out and "'mapping_failed': 1" in out and "'extracted': 0" in out

@@ -67,6 +67,8 @@ def main() -> int:
                     help="skip Tavily; replay pages from a capture file (fixture format)")
     ap.add_argument("--capture", default=".tmp/org_values_pages_live.json",
                     help="where to save the Tavily pages of a live run (fixture format)")
+    ap.add_argument("--refetch-failed", action="store_true",
+                    help="with --pages-file: retry direct fetches that failed when the capture was made")
     args = ap.parse_args()
     gold = [o for o in json.loads(GOLD_PATH.read_text(encoding="utf-8"))["orgs"] if o["expected"] != "skip"]
     replay = PAGES_PATH if args.fixture_pages else (Path(args.pages_file) if args.pages_file else None)
@@ -105,8 +107,14 @@ def main() -> int:
         captured.extend({**p, "query": query} for p in rows)
         return [ValuesPage(p["url"], p["text"]) for p in rows]
 
+    retried: set[str] = set()
+
     def caching_direct(url: str) -> ValuesPage | None:
-        if url not in direct_cache:
+        # A cached None is a fetch that failed when the capture was made; it is
+        # replayed as-is (deterministic) unless --refetch-failed asks to retry.
+        if url not in direct_cache or (direct_cache[url] is None and args.refetch_failed
+                                       and url not in retried):
+            retried.add(url)
             page = http_page_fetcher(url)
             direct_cache[url] = None if page is None else {
                 "url": page.url, "text": page.text, "links": list(page.links)}

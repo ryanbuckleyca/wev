@@ -46,7 +46,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Importing the backfill script applies the same --prod guard and DB setup.
-from scripts.backfill_org_published_values import fetch_rows, update_for, write_update  # noqa: E402
+from scripts.backfill_org_published_values import (  # noqa: E402
+    DB_TARGET,
+    fetch_rows,
+    update_for,
+    write_update,
+)
 from utils.org_values import (  # noqa: E402
     ValuesExtraction,
     employer_hosts,
@@ -273,7 +278,7 @@ def main() -> int:
     args = ap.parse_args()
     if args.limit is not None and args.limit < 0:
         ap.error("--limit must be 0 or more")
-    args.target = "prod" if args.prod else "local"
+    args.target = DB_TARGET  # the database actually selected (decided in the backfill module)
     args.decisions = args.decisions or default_decisions(args.target)
 
     ids = [int(x) for x in args.ids.split(",")] if args.ids else None
