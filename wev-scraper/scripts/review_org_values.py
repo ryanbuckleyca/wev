@@ -270,6 +270,7 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
 
 
 REVIEW_PAGE_SIZE = 200
+MAX_CONSECUTIVE_ERRORS = 5  # in a row: likely a search/model outage, so stop
 
 
 def candidate_rows(ids: list[int] | None, recheck: bool, decided: set[int], after_id: int = 0):
@@ -320,9 +321,9 @@ def main() -> int:
     # only skipped don't count, so repeated limited runs move past them; every
     # auto-write attempt does, so a dry run or a mapping outage can't sweep the
     # whole cohort.
-    shown = auto = written = 0
+    shown = auto = written = errors_in_row = 0
     current = last_done = None
-    quit_early = False
+    quit_early = aborted = False
     candidates = iter(()) if args.limit == 0 else candidate_rows(ids, recheck, decided, args.after_id)
     for row in candidates:
         if args.limit is not None and shown + auto >= args.limit:
@@ -332,7 +333,15 @@ def main() -> int:
         ex = extract_published_values(row["name"], row["website"])
         if ex.status == "error":
             print(f"  error ({ex.reason}); left unchecked for a later run.")
+            errors_in_row += 1
+            if errors_in_row >= MAX_CONSECUTIVE_ERRORS:
+                # Errors leave nothing to show or record, so without this stop an
+                # outage would try the whole remaining queue and look successful.
+                print(f"\nstopping: {errors_in_row} extraction errors in a row (search or model outage?).")
+                aborted = True
+                break
             continue
+        errors_in_row = 0
         clear = not ex.flags
         if clear and not args.all:
             if args.write_clear:
@@ -355,11 +364,14 @@ def main() -> int:
             break
     # After a quit the org on screen was not decided: resume before it, not after.
     resume = (last_done or args.after_id) if quit_early else current
-    if current is not None:
+    if aborted:
+        # No resume cursor: the orgs that failed must be tried again.
+        print("rerun the same command once search and the model are reachable.")
+    elif current is not None:
         print("\n" + (f"resume with --after-id {resume}" if resume else "resume by running again without --after-id")
               + ("" if quit_early else " to skip the orgs checked above"))
     print(f"\ndone: reviewed {shown}, wrote {written} clear cases automatically. Decisions: {args.decisions}")
-    return 0
+    return 1 if aborted else 0
 
 
 if __name__ == "__main__":

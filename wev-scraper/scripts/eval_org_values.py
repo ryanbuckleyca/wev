@@ -75,7 +75,8 @@ def list_score(gold_org: dict, items: list[str]) -> tuple[float, int]:
 
     Each accepted gold list is scored on its own: the main list (values_raw,
     with its English gloss values_raw_en as an equivalent for each label) and,
-    when present, the alternate list (values_raw_alt). Hits and extras come
+    when present, the alternate list (values_raw_alt). Labels match one-to-one,
+    so a label returned with its gloss counts once and the gloss is an extra. Hits and extras come
     from the same list, and the best-matching one counts, so returning both
     lists is never an exact match. Alternate hits are scaled to len(values_raw).
     """
@@ -88,9 +89,16 @@ def list_score(gold_org: dict, items: list[str]) -> tuple[float, int]:
         lists.append([{normalize_for_match(x)} for x in gold_org["values_raw_alt"]])
     best: tuple[float, float, int] | None = None
     for labels in lists:
-        matched = sum(bool(forms & got_norm) for forms in labels)
-        known = set().union(*labels)
-        extra = sum(1 for x in got_norm if x not in known)
+        # One-to-one: each gold label takes at most one returned label, so
+        # returning a label and its gloss counts the second one as an extra.
+        unused = set(got_norm)
+        matched = 0
+        for forms in labels:
+            hit = next((x for x in sorted(forms) if x in unused), None)
+            if hit is not None:
+                unused.discard(hit)
+                matched += 1
+        extra = len(unused)
         score = (matched / len(labels), -extra, matched * len(gold) / len(labels))
         if best is None or score[:2] > best[:2]:
             best = score

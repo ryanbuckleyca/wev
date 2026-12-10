@@ -366,3 +366,27 @@ def test_quitting_resumes_at_the_undecided_org(monkeypatch, tmp_path, capsys):
     review.main()
     out = capsys.readouterr().out
     assert "--after-id 5" in out and "--after-id 6" not in out
+
+
+def test_review_stops_and_fails_after_repeated_extraction_errors(monkeypatch, tmp_path, capsys):
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org", "values_raw": None} for i in range(1, 31)]
+    monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
+    checked = []
+    monkeypatch.setattr(review, "extract_published_values",
+                        lambda name, website: checked.append(name) or ValuesExtraction("error", reason="llm_error"))
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--limit", "20", "--decisions", str(tmp_path / "d.jsonl")])
+    assert review.main() == 1
+    assert len(checked) == review.MAX_CONSECUTIVE_ERRORS
+    out = capsys.readouterr().out
+    assert "stopping" in out and "--after-id" not in out
+
+
+def test_review_error_streak_resets_after_a_success(monkeypatch, tmp_path):
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org", "values_raw": None} for i in range(1, 11)]
+    monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
+    monkeypatch.setattr(review, "MAX_CONSECUTIVE_ERRORS", 3)
+    # Errors on every org except 3, 6 and 9: never three in a row.
+    monkeypatch.setattr(review, "extract_published_values", lambda name, website: ValuesExtraction(
+        "absent") if int(name[1:]) in (3, 6, 9) else ValuesExtraction("error", reason="llm_error"))
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--decisions", str(tmp_path / "d.jsonl")])
+    assert review.main() == 0

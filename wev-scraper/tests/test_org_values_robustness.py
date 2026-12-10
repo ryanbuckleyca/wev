@@ -359,6 +359,8 @@ def test_eval_list_score_counts_matches_and_extras():
     hits, extra = list_score(alt, ["X", "Y", "A"])
     assert hits == 4 and extra == 1
     assert list_score(gold, []) == (0, 0)
+    # A label and its gloss match one gold label: the second form is an extra.
+    assert list_score(gold, ["Respect", "Équité", "Equity"]) == (2, 1)
 
 
 def test_eval_exact_list_needs_complete_gold_and_no_extras():
@@ -369,6 +371,8 @@ def test_eval_exact_list_needs_complete_gold_and_no_extras():
     assert list_exact(gold, ["Respect", "Equity", "Fun"], on_site=True) is False
     assert list_exact(gold, ["Respect", "Equity"], on_site=False) is False
     assert list_exact(gold, [], on_site=True) is False
+    glossed = {"values_raw": ["Respect", "Équité"], "values_raw_en": [None, "Equity"]}
+    assert list_exact(glossed, ["Respect", "Équité", "Equity"], on_site=True) is False
     # A partial gold list can't confirm an exact match, extras or not.
     partial = {**gold, "complete": False}
     assert list_exact(partial, ["Respect", "Equity"], on_site=True) is None
