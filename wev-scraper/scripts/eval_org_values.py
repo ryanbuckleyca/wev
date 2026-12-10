@@ -14,9 +14,12 @@ List-correctness metrics (is the list we returned the right one?)
   item recall    = of gold labels, share we returned verbatim
   item precision = of labels we returned for gold-extracted orgs with complete
                    gold lists, share that match a gold label
-  lists correct  = gold-extracted orgs whose list has every gold label, no extra
-                   label (complete gold lists only) and a source on the
-                   employer's own site; list accuracy = lists correct / gold-extracted
+  lists correct  = gold-extracted orgs with a complete gold list whose returned
+                   list has every gold label, no extra label and a source on
+                   the employer's own site; list accuracy = lists correct /
+                   gold-extracted orgs with complete gold lists (partial gold
+                   lists can't confirm an exact list, so they count only in
+                   item recall)
   off-site source = extracted orgs whose source page is not on the employer's site
 
     python scripts/eval_org_values.py                  # flash-lite (default)
@@ -92,6 +95,19 @@ def list_score(gold_org: dict, items: list[str]) -> tuple[float, int]:
         if best is None or score[:2] > best[:2]:
             best = score
     return best[2], -int(best[1])
+
+
+def list_exact(gold_org: dict, items: list[str], on_site: bool) -> bool | None:
+    """Whether *items* is exactly the gold list; None when the gold list is partial.
+
+    Exact means every gold label, no extra label and a source on the employer's
+    site. A partial gold list ("complete": false) can't confirm that, so it is
+    left out of exact-list accuracy rather than counted as correct.
+    """
+    if not gold_org.get("complete", True):
+        return None
+    hits, extra = list_score(gold_org, items)
+    return bool(items) and on_site and hits >= len(gold_org["values_raw"]) and extra == 0
 
 
 def main() -> int:
@@ -175,7 +191,7 @@ def main() -> int:
     rows = []
     tp = fp = fn = tn = err = 0
     item_hit = item_total = 0
-    returned = returned_extra = lists_correct = off_site = 0
+    returned = returned_extra = lists_correct = complete_gold = off_site = 0
     for o in gold:
         current.update(id=o["id"], name=o["name"], direct=[])
         if args.fixture_pages:
@@ -217,8 +233,10 @@ def main() -> int:
             if got and complete:
                 returned += len({normalize_for_match(x) for x in ex.items})
                 returned_extra += extra
-            if got and on_site and hits >= len(o["values_raw"]) and (extra == 0 or not complete):
-                lists_correct += 1
+            exact = list_exact(o, ex.items if got else [], bool(on_site))
+            if exact is not None:
+                complete_gold += 1
+                lists_correct += exact
         if ex.status == "error":
             mark = "ERROR"
         else:
@@ -238,7 +256,6 @@ def main() -> int:
                      "candidates": [p.url for p in cands]})
 
     prec, rec = org_metrics(tp, fp, fn)
-    gold_extracted = sum(o["expected"] == "extracted" for o in gold)
     summary = {"orgs": len(gold),
                # detection: does the org publish values at all?
                "tp": tp, "fp": fp, "fn": fn, "tn": tn, "errors": err,
@@ -247,7 +264,8 @@ def main() -> int:
                "item_recall": round(item_hit / item_total, 3) if item_total else None,
                "item_precision": round((returned - returned_extra) / returned, 3) if returned else None,
                "lists_correct": lists_correct,
-               "list_accuracy": round(lists_correct / gold_extracted, 3) if gold_extracted else None,
+               "list_accuracy": round(lists_correct / complete_gold, 3) if complete_gold else None,
+               "complete_gold_lists": complete_gold,
                "off_site_sources": off_site}
     print(json.dumps(summary))
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

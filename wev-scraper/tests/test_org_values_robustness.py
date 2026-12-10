@@ -359,3 +359,17 @@ def test_eval_list_score_counts_matches_and_extras():
     hits, extra = list_score(alt, ["X", "Y", "A"])
     assert hits == 4 and extra == 1
     assert list_score(gold, []) == (0, 0)
+
+
+def test_eval_exact_list_needs_complete_gold_and_no_extras():
+    from scripts.eval_org_values import list_exact
+
+    gold = {"values_raw": ["Respect", "Equity"], "complete": True}
+    assert list_exact(gold, ["Respect", "Equity"], on_site=True) is True
+    assert list_exact(gold, ["Respect", "Equity", "Fun"], on_site=True) is False
+    assert list_exact(gold, ["Respect", "Equity"], on_site=False) is False
+    assert list_exact(gold, [], on_site=True) is False
+    # A partial gold list can't confirm an exact match, extras or not.
+    partial = {**gold, "complete": False}
+    assert list_exact(partial, ["Respect", "Equity"], on_site=True) is None
+    assert list_exact(partial, ["Respect", "Equity", "Fun"], on_site=True) is None

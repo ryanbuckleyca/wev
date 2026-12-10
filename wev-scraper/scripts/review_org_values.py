@@ -315,14 +315,19 @@ def main() -> int:
     # The limit counts orgs that were shown or written. Clear orgs that are only
     # skipped are neither written nor recorded, so counting them would make every
     # limited run stop at the same clear orgs and never reach flagged ones.
-    shown = written = 0
-    last_id = None
+    # The limit counts orgs shown, plus clear orgs handled by --write-clear
+    # (written, previewed in a dry run, or failed to write). Clear orgs that are
+    # only skipped don't count, so repeated limited runs move past them; every
+    # auto-write attempt does, so a dry run or a mapping outage can't sweep the
+    # whole cohort.
+    shown = auto = written = 0
+    current = last_done = None
     quit_early = False
     candidates = iter(()) if args.limit == 0 else candidate_rows(ids, recheck, decided, args.after_id)
     for row in candidates:
-        if args.limit is not None and shown + written >= args.limit:
+        if args.limit is not None and shown + auto >= args.limit:
             break
-        last_id = row["id"]
+        last_done, current = current, row["id"]
         print(f"\n… checking {row['id']} {row['name']!r}", flush=True)
         ex = extract_published_values(row["name"], row["website"])
         if ex.status == "error":
@@ -331,6 +336,7 @@ def main() -> int:
         clear = not ex.flags
         if clear and not args.all:
             if args.write_clear:
+                auto += 1
                 if write(row, ex, ex.items, args.dry_run):
                     # An empty clear result is a "publishes nothing" verdict: record it
                     # as no_values so it maps to an absent gold label, not extracted.
@@ -347,9 +353,11 @@ def main() -> int:
         if not review_one(row, ex, args, args.decisions):
             quit_early = True
             break
-    if last_id is not None:
-        print(f"\nlast organization checked: {last_id} (resume with --after-id {last_id}"
-              f"{'' if quit_early else ' to skip the clear ones above'})")
+    # After a quit the org on screen was not decided: resume before it, not after.
+    resume = (last_done or args.after_id) if quit_early else current
+    if current is not None:
+        print("\n" + (f"resume with --after-id {resume}" if resume else "resume by running again without --after-id")
+              + ("" if quit_early else " to skip the orgs checked above"))
     print(f"\ndone: reviewed {shown}, wrote {written} clear cases automatically. Decisions: {args.decisions}")
     return 0
 

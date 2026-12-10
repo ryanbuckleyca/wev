@@ -332,3 +332,37 @@ def test_write_clear_records_empty_result_as_no_values(monkeypatch, tmp_path):
     review.main()
     entry = json.loads(path.read_text())
     assert entry["decision"] == "no_values" and entry["items"] == [] and entry["source_url"] is None
+
+
+def _review_cohort(monkeypatch, flagged_from):
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org", "values_raw": None} for i in range(1, 31)]
+    monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
+    checked = []
+
+    def extract(name, website):
+        checked.append(int(name[1:]))
+        return ValuesExtraction("extracted", items=["Respect"],
+                                flags=[] if int(name[1:]) < flagged_from else ["sentence"])
+
+    monkeypatch.setattr(review, "extract_published_values", extract)
+    return checked
+
+
+def test_dry_run_write_clear_previews_count_toward_the_limit(monkeypatch, tmp_path):
+    checked = _review_cohort(monkeypatch, flagged_from=99)  # all clear
+    monkeypatch.setattr(review, "update_for", lambda ex: {"values_raw": ex.items})
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--write-clear", "--dry-run", "--limit", "3",
+                                     "--decisions", str(tmp_path / "d.jsonl")])
+    review.main()
+    assert checked == [1, 2, 3]
+    assert not (tmp_path / "d.jsonl").exists()  # dry runs record nothing
+
+
+def test_quitting_resumes_at_the_undecided_org(monkeypatch, tmp_path, capsys):
+    _review_cohort(monkeypatch, flagged_from=5)
+    answers = iter([True, False])  # decide org 5, quit on org 6
+    monkeypatch.setattr(review, "review_one", lambda *a: next(answers))
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--decisions", str(tmp_path / "d.jsonl")])
+    review.main()
+    out = capsys.readouterr().out
+    assert "--after-id 5" in out and "--after-id 6" not in out
