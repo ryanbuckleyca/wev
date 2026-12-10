@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import textwrap
 import webbrowser
@@ -45,8 +46,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Importing the backfill script applies the same --prod guard and DB setup.
-from scripts.backfill_org_published_values import fetch_rows, update_for  # noqa: E402
-from utils.db import supabase  # noqa: E402
+from scripts.backfill_org_published_values import fetch_rows, update_for, write_update  # noqa: E402
 from utils.org_values import (  # noqa: E402
     ValuesExtraction,
     employer_hosts,
@@ -107,28 +107,36 @@ def record(path: Path, row: dict, ex: ValuesExtraction, decision: str, items: li
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def safe(text: object) -> str:
+    """Text from websites, with terminal control codes removed (display only)."""
+    return _CONTROL_RE.sub(" ", str(text))
+
+
 def show(i: int, total: int, row: dict, ex: ValuesExtraction) -> None:
     print("\n" + "─" * 78)
-    print(f"[{i}/{total}] {row['id']}  {row['name']}   {row['website']}")
+    print(f"[{i}/{total}] {row['id']}  {safe(row['name'])}   {safe(row['website'])}")
     if ex.status == "extracted":
-        print(f"  Found {ex.kind} ({len(ex.items)}) on {ex.source_url}")
+        print(f"  Found {ex.kind} ({len(ex.items)}) on {safe(ex.source_url)}")
         if ex.heading:
-            print(f"  Heading: {ex.heading}")
+            print(f"  Heading: {safe(ex.heading)}")
         for n, (item, definition) in enumerate(zip(ex.items, ex.definitions or [None] * len(ex.items), strict=False), 1):
-            print(f"   {n:>2}. {item}" + (f"  — {definition[:90]}" if definition else ""))
+            print(f"   {n:>2}. {safe(item)}" + (f"  — {safe(definition[:90])}" if definition else ""))
     else:
         print(f"  No list kept ({ex.reason}).")
         if ex.dropped:
             print("  The model proposed:")
             for n, item in enumerate(ex.dropped, 1):
-                print(f"   {n:>2}. {item}")
+                print(f"   {n:>2}. {safe(item)}")
     if ex.flags:
         print("  Why review:")
         for f in ex.flags:
             print(f"   • {FLAG_TEXT.get(f, f)}")
     if ex.evidence:
         print("  On the page:")
-        print(textwrap.indent(textwrap.fill(f"“{ex.evidence}”", 74), "    "))
+        print(textwrap.indent(textwrap.fill(f"“{safe(ex.evidence)}”", 74), "    "))
 
 
 def confirm(prompt: str) -> bool:
@@ -156,7 +164,9 @@ def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool, sour
     if dry_run:
         print(f"  (dry run) would write: {json.dumps(update, ensure_ascii=False)[:200]}")
         return False  # nothing written, so nothing to remember
-    supabase.table("organizations").update(update).eq("id", row["id"]).execute()
+    if not write_update(row, update):
+        print("  skipped: another run checked this organization meanwhile (nothing written).")
+        return False
     print("  written.")
     return True
 
@@ -192,7 +202,7 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
             continue
         if key == "e":
             current = " | ".join(ex.items or ex.dropped)
-            print(f"  current: {current}")
+            print(f"  current: {safe(current)}")
             raw = input("  values (separate with \" | \"; empty to cancel): ").strip()
             items = [x.strip() for x in raw.split("|") if x.strip()]
             source = source_for(row, ex) if items else None
@@ -217,7 +227,9 @@ def rows_to_review(ids: list[int] | None, limit: int | None, recheck: bool, deci
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # allow_abbrev=False: see backfill_org_published_values (exact --prod guard).
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 allow_abbrev=False)
     ap.add_argument("--ids", help="comma-separated organization ids")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--recheck", action="store_true", help="include rows already checked")
@@ -247,8 +259,8 @@ def main() -> int:
         clear = not ex.flags
         if clear and not args.all:
             if args.write_clear:
-                write(row, ex, ex.items, args.dry_run)
-                written += 1
+                if write(row, ex, ex.items, args.dry_run):
+                    written += 1
             else:
                 print(f"  clear: {ex.status} {ex.items or ''} — not shown (use --all or --write-clear)")
             continue

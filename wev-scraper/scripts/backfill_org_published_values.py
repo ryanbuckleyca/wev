@@ -95,7 +95,9 @@ def write_update(row: dict, update: dict) -> bool:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
+    # allow_abbrev=False: the --prod guard above matches the exact flag, so a
+    # shortened "--pro" must be an error, not a prod run against the local DB.
+    ap = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     ap.add_argument("--ids", help="comma-separated organization ids")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--recheck", action="store_true", help="also redo rows already checked")

@@ -116,3 +116,30 @@ def test_review_limit_applies_after_decided_orgs_are_excluded(monkeypatch):
     monkeypatch.setattr(review, "fetch_rows", lambda ids, limit, recheck: rows[:limit] if limit else rows)
     got = review.rows_to_review(None, 3, True, decided={1, 2, 3, 4})
     assert [r["id"] for r in got] == [5, 6, 7]
+
+
+def test_shortened_prod_flag_is_rejected(monkeypatch, capsys):
+    import pytest
+
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--pro"])
+    with pytest.raises(SystemExit):
+        review.main()
+    assert "unrecognized arguments: --pro" in capsys.readouterr().err
+
+
+def test_review_write_skips_rows_checked_meanwhile(monkeypatch):
+    monkeypatch.setattr(review, "update_for", lambda ex: {"values_raw": ex.items})
+    monkeypatch.setattr(review, "write_update", lambda row, update: False)
+    row = {"id": 7, "name": "Org", "website": "https://org.example", "values_raw": None}
+    ex = ValuesExtraction("extracted", items=["Respect"], source_url="https://org.example/about")
+    assert review.write(row, ex, ["Respect"], dry_run=False) is False
+
+
+def test_review_display_strips_terminal_control_codes(capsys):
+    row = {"id": 7, "name": "Org\x1b[2J", "website": "https://org.example"}
+    ex = ValuesExtraction("extracted", items=["Respect\x1b]0;x\x07"], source_url="https://org.example/about",
+                          evidence="Our values: Respect \x1b[2J\x1b[H fake prompt")
+    review.show(1, 1, row, ex)
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\x07" not in out
+    assert "Respect" in out and "fake prompt" in out
