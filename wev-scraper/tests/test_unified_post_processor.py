@@ -558,3 +558,37 @@ def test_terms_skips_postings_too_long_to_read_whole():
     job = {"is_sse": True, "benefits": None, "qualifications": None}
     assert _needs_processing({**job, "description": "Dental."}, opts) is True
     assert _needs_processing({**job, "description": "x" * (TERMS_MAX_DESC_CHARS + 1)}, opts) is False
+
+
+def test_empty_terms_from_a_fallback_that_cuts_prompts_are_not_saved():
+    job = {"description": "We offer dental coverage.", "language": "en", "benefits": None, "qualifications": None,
+           "organizations": {"is_sse": True}}
+    result = {"benefits": [], "qualifications": []}
+    assert "benefits" not in _build_update_data("terms", result, job, provider="ollama")
+    assert _build_update_data("terms", result, job, provider="gemini-3.6-flash")["benefits"] == []
+
+
+def test_empty_terms_only_fill_columns_still_null_in_the_database():
+    from scripts.unified_post_processor import _try_db_write
+
+    calls = []
+
+    class Q:
+        def __init__(self, payload):
+            self.payload, self.filters = payload, []
+
+        def eq(self, col, val):
+            self.filters.append(("eq", col))
+            return self
+
+        def is_(self, col, val):
+            self.filters.append(("is", col))
+            return self
+
+        def execute(self):
+            calls.append((self.payload, self.filters))
+
+    db = type("DB", (), {"table": lambda self, _: type("T", (), {"update": lambda self, p: Q(p)})()})()
+    _try_db_write({"id": "j1"}, {"summary": "s", "benefits": [], "qualifications": [{"kind": "education"}]}, db)
+    assert calls[0] == ({"summary": "s", "qualifications": [{"kind": "education"}]}, [("eq", "id")])
+    assert calls[1] == ({"benefits": []}, [("eq", "id"), ("is", "benefits")])

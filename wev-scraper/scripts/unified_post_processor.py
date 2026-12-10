@@ -480,7 +480,12 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
             update_data["values_rated"] = job_result["values_rated"]
 
     description = (job or {}).get("description") or ""
-    seen_whole = len(description) <= (TERMS_MAX_DESC_CHARS if task == "terms" else UNIFIED_MAX_DESC_CHARS)
+    # Gemini receives the whole prompt; the Ollama and Groq fallbacks cut long
+    # prompts to fit their context, so their answers may come from part of it.
+    full_prompt = provider is None or "gemini" in provider.lower()
+    seen_whole = full_prompt and len(description) <= (
+        TERMS_MAX_DESC_CHARS if task == "terms" else UNIFIED_MAX_DESC_CHARS
+    )
     # "all" shows the model only the start of a long posting, where benefits are
     # rarely listed: leave both columns for the terms pass, which reads it whole.
     if task in ("all", "terms") and seen_whole:
@@ -611,8 +616,16 @@ def _try_db_write(job: dict, update_data: dict, db_client) -> None:
 
     Raises an exception if it permanently fails after retries.
     """
+    # An empty benefits/qualifications list means "the posting names none". It
+    # only fills a column that is still NULL in the database, so it can never
+    # replace items another run wrote after this job was fetched.
+    empty_terms = [c for c in ("benefits", "qualifications") if update_data.get(c) == []]
+    rest = {k: v for k, v in update_data.items() if k not in empty_terms}
     try:
-        db_client.table("jobs").update(update_data).eq("id", job["id"]).execute()
+        if rest:
+            db_client.table("jobs").update(rest).eq("id", job["id"]).execute()
+        for column in empty_terms:
+            db_client.table("jobs").update({column: []}).eq("id", job["id"]).is_(column, "null").execute()
     except Exception as db_err:
         code = getattr(db_err, "code", None)
         pg_code = f" [PG:{code}]" if code else ""
