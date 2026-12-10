@@ -5,11 +5,19 @@ No database. For each gold org: run utils.org_values with its website (Tavily on
 the employer domain → model → verbatim check), then compare with
 tests/fixtures/org_values_gold.json.
 
-Metrics
+Detection metrics (did we find that the org publishes values at all?)
   org precision  = of orgs we marked extracted, share the gold also marks extracted
   org recall     = of gold-extracted orgs, share we extracted
-  item recall    = of gold labels (complete lists), share we returned verbatim
   false extract  = gold-absent orgs we filled (the failure that matters most)
+
+List-correctness metrics (is the list we returned the right one?)
+  item recall    = of gold labels, share we returned verbatim
+  item precision = of labels we returned for gold-extracted orgs with complete
+                   gold lists, share that match a gold label
+  lists correct  = gold-extracted orgs whose list has every gold label, no extra
+                   label (complete gold lists only) and a source on the
+                   employer's own site; list accuracy = lists correct / gold-extracted
+  off-site source = extracted orgs whose source page is not on the employer's site
 
     python scripts/eval_org_values.py                  # flash-lite (default)
     python scripts/eval_org_values.py --pages-file .tmp/org_values_pages_live.json   # no Tavily
@@ -40,6 +48,7 @@ from utils.org_values import (  # noqa: E402
     candidate_pages,
     employer_hosts,
     extract_published_values,
+    host_allowed,
     http_page_fetcher,
     normalize_for_match,
     tavily_page_fetcher,
@@ -56,6 +65,27 @@ def org_metrics(tp: int, fp: int, fn: int) -> tuple[float | None, float | None]:
     prec = round(tp / (tp + fp), 3) if tp + fp else None
     rec = round(tp / (tp + fn), 3) if tp + fn else None
     return prec, rec
+
+
+def list_score(gold_org: dict, items: list[str]) -> tuple[float, int]:
+    """(gold labels matched, returned labels matching no gold label) for one org.
+
+    A gold label matches when it, or its English gloss, is among *items*. When
+    the gold has an alternate list (values_raw_alt), the better-matching list
+    counts, scaled to len(values_raw). Extras are checked against every gold form.
+    """
+    got_norm = {normalize_for_match(x) for x in items}
+    gold = gold_org["values_raw"]
+    alts = zip(gold, gold_org.get("values_raw_en") or [None] * len(gold), strict=False)
+    hits: float = sum(any(x and normalize_for_match(x) in got_norm for x in pair) for pair in alts)
+    alt = gold_org.get("values_raw_alt") or []
+    if alt:
+        alt_hits = sum(normalize_for_match(x) in got_norm for x in alt)
+        if alt_hits / len(alt) > hits / len(gold):
+            hits = alt_hits * len(gold) / len(alt)
+    known = {normalize_for_match(x) for x in [*gold, *(gold_org.get("values_raw_en") or []), *alt] if x}
+    extra = sum(1 for x in got_norm if x not in known)
+    return hits, extra
 
 
 def main() -> int:
@@ -139,6 +169,7 @@ def main() -> int:
     rows = []
     tp = fp = fn = tn = err = 0
     item_hit = item_total = 0
+    returned = returned_extra = lists_correct = off_site = 0
     for o in gold:
         current.update(id=o["id"], name=o["name"], direct=[])
         if args.fixture_pages:
@@ -167,36 +198,51 @@ def main() -> int:
             fn += 1
         elif ex.status != "error":
             tn += 1
-        hits = None
+        hits = extra = None
+        on_site = None
+        if got:
+            on_site = bool(ex.source_url) and host_allowed(ex.source_url, employer_hosts(o["website"]))
+            off_site += not on_site
         if want:
-            got_norm = {normalize_for_match(x) for x in ex.items}
-            alts = zip(o["values_raw"], o.get("values_raw_en") or [None] * len(o["values_raw"]), strict=False)
-            hits = sum(any(x and normalize_for_match(x) in got_norm for x in pair) for pair in alts)
-            if o.get("values_raw_alt"):
-                alt_hits = sum(normalize_for_match(x) in got_norm for x in o["values_raw_alt"])
-                if alt_hits / len(o["values_raw_alt"]) > hits / len(o["values_raw"]):
-                    hits = alt_hits * len(o["values_raw"]) / len(o["values_raw_alt"])  # rounded in output only
+            hits, extra = list_score(o, ex.items if got else [])
             item_hit += hits
             item_total += len(o["values_raw"])
+            complete = o.get("complete", True)
+            if got and complete:
+                returned += len({normalize_for_match(x) for x in ex.items})
+                returned_extra += extra
+            if got and on_site and hits >= len(o["values_raw"]) and (extra == 0 or not complete):
+                lists_correct += 1
         if ex.status == "error":
             mark = "ERROR"
         else:
             mark = "OK " if got == want else ("FP " if got else "MISS")
-        score = "" if hits is None else f"[{round(hits, 2):g}/{len(o['values_raw'])}]"
+        score = "" if hits is None else f"[{round(hits, 2):g}/{len(o['values_raw'])}" + (f" +{extra}]" if extra else "]")
+        if on_site is False:
+            score += " OFF-SITE"
         print(f"{mark} {o['id']:>5} {o['name'][:40]:40} {ex.status:9} {ex.reason or ''} "
               f"{ex.items if got else ''} {score}", flush=True)
         rows.append({"id": o["id"], "name": o["name"], "expected": o["expected"], "status": ex.status,
                      "reason": ex.reason, "items": ex.items, "dropped": ex.dropped,
                      "source_url": ex.source_url, "gold_source_url": o.get("source_url"),
-                     "gold_items": o.get("values_raw"), "item_hits": hits,
+                     "gold_items": o.get("values_raw"), "item_hits": hits, "extra_items": extra,
+                     "source_on_site": on_site,
                      "pages_seen": [p.url for p in seen_pages],
                      "direct_fetched": list(current["direct"]),
                      "candidates": [p.url for p in cands]})
 
     prec, rec = org_metrics(tp, fp, fn)
-    summary = {"orgs": len(gold), "tp": tp, "fp": fp, "fn": fn, "tn": tn, "errors": err,
+    gold_extracted = sum(o["expected"] == "extracted" for o in gold)
+    summary = {"orgs": len(gold),
+               # detection: does the org publish values at all?
+               "tp": tp, "fp": fp, "fn": fn, "tn": tn, "errors": err,
                "org_precision": prec, "org_recall": rec,
-               "item_recall": round(item_hit / item_total, 3) if item_total else None}
+               # list correctness: is the returned list the right one?
+               "item_recall": round(item_hit / item_total, 3) if item_total else None,
+               "item_precision": round((returned - returned_extra) / returned, 3) if returned else None,
+               "lists_correct": lists_correct,
+               "list_accuracy": round(lists_correct / gold_extracted, 3) if gold_extracted else None,
+               "off_site_sources": off_site}
     print(json.dumps(summary))
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=2), encoding="utf-8")

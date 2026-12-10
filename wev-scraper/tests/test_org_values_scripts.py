@@ -245,3 +245,59 @@ def test_backfill_reports_mapping_outage_and_fails(monkeypatch, tmp_path, capsys
     assert backfill.main() == 1
     out = capsys.readouterr().out
     assert "mapping_failed" in out and "'mapping_failed': 1" in out and "'extracted': 0" in out
+
+
+def _run_backfill(monkeypatch, tmp_path, ex, *flags):
+    rows = [{"id": 1, "name": "Org", "website": "https://org.example", "values_raw": None, "values_source_url": None}]
+    monkeypatch.setattr(backfill, "fetch_rows", lambda *a, **k: rows)
+    monkeypatch.setattr(backfill, "extract_published_values", lambda *a, **k: ex)
+    monkeypatch.setattr(backfill, "write_update", lambda row, update: True)
+    monkeypatch.setattr("sys.argv", ["backfill", "--report", str(tmp_path / "r.json"), *flags])
+    return backfill.main()
+
+
+def test_backfill_write_run_fails_on_extraction_errors(monkeypatch, tmp_path, capsys):
+    ex = ValuesExtraction("error", reason="page_fetch_error")
+    assert _run_backfill(monkeypatch, tmp_path, ex) == 1
+    assert "extraction errors" in capsys.readouterr().out
+    # The report is still written, and a dry run stays a preview (exit 0).
+    assert (tmp_path / "r.json").exists()
+    assert _run_backfill(monkeypatch, tmp_path, ex, "--dry-run") == 0
+
+
+def test_backfill_clean_write_run_succeeds(monkeypatch, tmp_path):
+    ex = ValuesExtraction("absent", reason="no_values_published")
+    monkeypatch.setattr(backfill, "update_for", lambda ex: {"values_raw": []})
+    assert _run_backfill(monkeypatch, tmp_path, ex) == 0
+
+
+def test_review_open_only_hands_public_web_urls_to_the_browser(monkeypatch):
+    monkeypatch.setattr(review, "_safe_public_url", lambda url: url.startswith(("http://", "https://"))
+                        and "localhost" not in url)
+    assert review.openable_url("https://org.example/about") == "https://org.example/about"
+    assert review.openable_url("org.example") == "https://org.example"
+    for bad in ("file:///etc/passwd", "javascript:alert(1)", "vscode://x", "http://localhost:8000", "", None):
+        assert review.openable_url(bad) is None, bad
+
+    opened = []
+    monkeypatch.setattr(review.webbrowser, "open", opened.append)
+    keys = iter(["o", "s"])
+    monkeypatch.setattr(builtins, "input", lambda *_: next(keys))
+    row = {"id": 1, "name": "Org", "website": "file:///etc/passwd"}
+    assert review.review_one(row, ValuesExtraction("absent"), None, None) is True
+    assert opened == []
+
+
+def test_write_clear_records_empty_result_as_no_values(monkeypatch, tmp_path):
+    import json
+
+    rows = [{"id": 4, "name": "Org", "website": "https://org.example", "values_raw": None}]
+    ex = ValuesExtraction("absent", reason="no_values_published")
+    monkeypatch.setattr(review, "fetch_rows", lambda ids, limit, recheck, after_id=0: [r for r in rows if r["id"] > after_id])
+    monkeypatch.setattr(review, "extract_published_values", lambda *a, **k: ex)
+    monkeypatch.setattr(review, "write", lambda *a, **k: True)
+    path = tmp_path / "d.jsonl"
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--write-clear", "--decisions", str(path)])
+    review.main()
+    entry = json.loads(path.read_text())
+    assert entry["decision"] == "no_values" and entry["items"] == [] and entry["source_url"] is None

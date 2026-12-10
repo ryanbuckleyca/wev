@@ -333,3 +333,17 @@ def test_tavily_does_not_sleep_after_the_last_attempt(monkeypatch):
     monkeypatch.setattr(tg, "is_tavily_available", lambda: False)
     with pytest.raises(tg.TavilySearchError):  # not configured is not "no results"
         tg.fetch_tavily_pages("org values", include_domains=["org.example"])
+
+
+def test_eval_list_score_counts_matches_and_extras():
+    from scripts.eval_org_values import list_score
+
+    gold = {"values_raw": ["Respect", "Équité"], "values_raw_en": [None, "Equity"]}
+    assert list_score(gold, ["Respect", "Equity"]) == (2, 0)
+    # A detected list with the wrong labels scores zero, not a hit.
+    assert list_score(gold, ["Innovation", "Growth"]) == (0, 2)
+    assert list_score(gold, ["respect", "Équité", "Fun"]) == (2, 1)
+    # The better-matching alternate list counts, scaled to the main list's size.
+    alt = {"values_raw": ["A", "B", "C", "D"], "values_raw_alt": ["X", "Y"]}
+    assert list_score(alt, ["X", "Y"]) == (4, 0)
+    assert list_score(gold, []) == (0, 0)

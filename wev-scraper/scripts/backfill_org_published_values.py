@@ -161,11 +161,20 @@ def main() -> int:
     Path(args.report).parent.mkdir(parents=True, exist_ok=True)
     Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=2))
     print(f"done: {counts} → {args.report}")
-    if counts["mapping_failed"] and not args.dry_run:
+    if args.dry_run:
+        return 0
+    failed = False
+    if counts["mapping_failed"]:
         print(f"{counts['mapping_failed']} organizations were not written because the Knowdell "
               "mapping was unavailable; run again when Jina is reachable.")
-        return 1
-    return 0
+        failed = True
+    if counts["error"]:
+        # Errors leave values_raw NULL, so these orgs stay in the queue; a nonzero
+        # exit lets automation notice an outage instead of reading it as success.
+        print(f"{counts['error']} organizations hit extraction errors (search, fetch or "
+              "model); they stay unchecked — see the report and run again.")
+        failed = True
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

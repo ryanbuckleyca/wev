@@ -16,6 +16,7 @@ to a gold entry ("orgs" list) as:
     decision accepted / edited / auto_clear  ->  "expected": "extracted",
         "values_raw": items, "source_url": source_url, "heading": heading
     decision no_values                       ->  "expected": "absent"
+    (--write-clear records an empty clear result as no_values, not auto_clear)
     id, name, website                        ->  copied as-is
 
 Local DB by default. Production needs --prod (same guard as other scripts).
@@ -48,6 +49,7 @@ import textwrap
 import webbrowser
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -60,6 +62,7 @@ from scripts.backfill_org_published_values import (  # noqa: E402
 )
 from utils.org_values import (  # noqa: E402
     ValuesExtraction,
+    _safe_public_url,
     employer_hosts,
     extract_published_values,
     host_allowed,
@@ -195,6 +198,21 @@ def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool, sour
     return True
 
 
+def openable_url(url: str | None) -> str | None:
+    """*url* when it is safe to hand to the system opener, else None.
+
+    Stored websites can be bare hosts ("example.org"); those get https://. Anything
+    else must be an absolute public http(s) URL — never file:, app links or
+    private hosts, which the OS opener would happily launch.
+    """
+    url = (url or "").strip()
+    if not url:
+        return None
+    if not urlparse(url).scheme:
+        url = "https://" + url
+    return url if _safe_public_url(url) else None
+
+
 def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
     """Returns False when the user quits."""
     note = ""
@@ -205,10 +223,12 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
         if key == "s":
             return True
         if key == "o":
-            if ex.source_url:
-                webbrowser.open(ex.source_url)
+            url = openable_url(ex.source_url or row.get("website"))
+            if url:
+                webbrowser.open(url)
             else:
-                webbrowser.open(row["website"])
+                print(f"  not opening {safe(str(ex.source_url or row.get('website') or ''))!r}: "
+                      "not a public http(s) web address.")
             continue
         if key == "n":
             note = input("  note: ").strip()
@@ -307,7 +327,12 @@ def main() -> int:
         if clear and not args.all:
             if args.write_clear:
                 if write(row, ex, ex.items, args.dry_run):
-                    record(args.decisions, row, ex, "auto_clear", list(ex.items), "", ex.source_url, args.target)
+                    # An empty clear result is a "publishes nothing" verdict: record it
+                    # as no_values so it maps to an absent gold label, not extracted.
+                    if ex.items:
+                        record(args.decisions, row, ex, "auto_clear", list(ex.items), "", ex.source_url, args.target)
+                    else:
+                        record(args.decisions, row, ex, "no_values", [], "auto (--write-clear)", None, args.target)
                     written += 1
             else:
                 print(f"  clear: {ex.status} {ex.items or ''} — not shown (use --all or --write-clear)")
