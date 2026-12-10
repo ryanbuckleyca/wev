@@ -283,6 +283,13 @@ def get_unified_system_prompt(include_sse: bool = False) -> str:
         "- language: string - 'en', 'fr', or 'bilingual' (if the job explicitly requires or mentions proficiency in both English and French, especially in qualifications or responsibilities)",
         "- values: array of the top 5 most relevant values from the provided taxonomy — rank by strength of evidence in the job text and return only the 5 best matches",
         f"- skills_raw: {get_skills_raw_extraction_rules()}",
+        "- benefits: array of benefits the posting explicitly offers. Each item is "
+        '{"label": short name, "quote": verbatim words from the posting}. '
+        "Empty array when none are stated. Never infer a benefit that is not written.",
+        "- qualifications: array of education or experience requirements the posting "
+        'explicitly states. Each item is {"kind": "education" or "experience", '
+        '"label": short name, "quote": verbatim words from the posting}. '
+        "Empty array when none are stated. A skill is not a qualification.",
     ]
 
     if include_sse:

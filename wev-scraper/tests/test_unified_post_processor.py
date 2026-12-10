@@ -75,6 +75,35 @@ def test_build_update_data():
     assert "language" not in data
 
 
+def test_build_update_data_keeps_only_quoted_benefits_and_qualifications():
+    description = (
+        "We offer extended health and dental coverage. "
+        "A bachelor's degree in social work is required, plus two years of case management."
+    )
+    job_result = {
+        "benefits": [
+            {"label": "extended health", "quote": "extended health and dental coverage"},
+            {"label": "pension", "quote": "a defined-benefit pension"},
+        ],
+        "qualifications": [
+            {"kind": "education", "label": "bachelor's degree", "quote": "A bachelor's degree in social work"},
+            {"kind": "experience", "label": "five years", "quote": "five years of management experience"},
+            {"kind": "license", "label": "driver's license", "quote": "A bachelor's degree in social work"},
+        ],
+    }
+    data = _build_update_data("all", job_result, {"description": description, "language": "en", "organizations": {"is_sse": True}})
+    assert data["benefits"] == [
+        {"label": "extended health", "quote": "extended health and dental coverage"}
+    ]
+    assert data["qualifications"] == [
+        {
+            "kind": "education",
+            "label": "bachelor's degree",
+            "quote": "A bachelor's degree in social work",
+        }
+    ]
+
+
 def test_build_update_data_gates_job_sse_on_org():
     job_result = {
         "is_sse": True,
@@ -476,3 +505,90 @@ def test_main_cli_accepts_prod_flag(mock_process):
         main()
 
     mock_process.assert_called_once()
+
+
+def test_terms_leaves_columns_null_when_model_omits_them():
+    job = {"description": "We offer extended health and dental coverage.", "benefits": None, "qualifications": None}
+    data = _build_update_data("terms", {"benefits": []}, job)
+    assert data["benefits"] == []  # the model looked and found none
+    assert "qualifications" not in data  # the model did not answer: retry later
+
+
+def test_all_does_not_erase_stored_benefits_with_an_empty_result():
+    stored = [{"label": "extended health", "quote": "extended health and dental coverage"}]
+    job = {"description": "We offer extended health and dental coverage.", "language": "en",
+           "benefits": stored, "qualifications": [], "organizations": {"is_sse": True}}
+    result = {"benefits": [{"label": "pension", "quote": "a defined-benefit pension"}], "qualifications": []}
+    data = _build_update_data("all", result, job)
+    assert "benefits" not in data and "qualifications" not in data
+
+
+def test_short_quotes_count_only_as_whole_words():
+    from scripts.unified_post_processor import _grounded_mentions
+
+    description = "Group RRSP matching. MBA preferred. Dental from day one. Apply via our portal."
+    items = [
+        {"label": "RRSP", "quote": "RRSP"},
+        {"label": "Dental", "quote": "Dental"},
+        {"label": "PTO", "quote": "rta"},  # inside "portal": not a word on its own
+    ]
+    assert [i["label"] for i in _grounded_mentions(items, description)] == ["RRSP", "Dental"]
+    quals = [{"kind": "education", "label": "MBA", "quote": "MBA"}]
+    assert _grounded_mentions(quals, description, kinds={"education", "experience"})[0]["label"] == "MBA"
+
+
+def test_all_leaves_terms_to_the_terms_pass_when_posting_was_cut():
+    from llm.unified_provider import UNIFIED_MAX_DESC_CHARS
+
+    description = "x " * UNIFIED_MAX_DESC_CHARS + "Benefits: dental coverage."
+    job = {"description": description, "language": "en", "benefits": None, "qualifications": None,
+           "organizations": {"is_sse": True}}
+    data = _build_update_data("all", {"benefits": [], "qualifications": []}, job)
+    assert "benefits" not in data and "qualifications" not in data
+    data = _build_update_data("terms", {"benefits": [{"label": "dental", "quote": "dental coverage"}],
+                                        "qualifications": []}, job)
+    assert data["benefits"] == [{"label": "dental", "quote": "dental coverage"}]
+
+
+def test_terms_skips_postings_too_long_to_read_whole():
+    from llm.unified_provider import TERMS_MAX_DESC_CHARS
+    from scripts.unified_post_processor import ProcessingOptions, _needs_processing
+
+    opts = ProcessingOptions(task="terms")
+    job = {"is_sse": True, "benefits": None, "qualifications": None}
+    assert _needs_processing({**job, "description": "Dental."}, opts) is True
+    assert _needs_processing({**job, "description": "x" * (TERMS_MAX_DESC_CHARS + 1)}, opts) is False
+
+
+def test_empty_terms_from_a_fallback_that_cuts_prompts_are_not_saved():
+    job = {"description": "We offer dental coverage.", "language": "en", "benefits": None, "qualifications": None,
+           "organizations": {"is_sse": True}}
+    result = {"benefits": [], "qualifications": []}
+    assert "benefits" not in _build_update_data("terms", result, job, provider="ollama")
+    assert _build_update_data("terms", result, job, provider="gemini-3.6-flash")["benefits"] == []
+
+
+def test_empty_terms_only_fill_columns_still_null_in_the_database():
+    from scripts.unified_post_processor import _try_db_write
+
+    calls = []
+
+    class Q:
+        def __init__(self, payload):
+            self.payload, self.filters = payload, []
+
+        def eq(self, col, val):
+            self.filters.append(("eq", col))
+            return self
+
+        def is_(self, col, val):
+            self.filters.append(("is", col))
+            return self
+
+        def execute(self):
+            calls.append((self.payload, self.filters))
+
+    db = type("DB", (), {"table": lambda self, _: type("T", (), {"update": lambda self, p: Q(p)})()})()
+    _try_db_write({"id": "j1"}, {"summary": "s", "benefits": [], "qualifications": [{"kind": "education"}]}, db)
+    assert calls[0] == ({"summary": "s", "qualifications": [{"kind": "education"}]}, [("eq", "id")])
+    assert calls[1] == ({"benefits": []}, [("eq", "id"), ("is", "benefits")])
