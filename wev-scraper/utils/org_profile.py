@@ -67,12 +67,17 @@ def find_alternate(page: ValuesPage | None, lang: str, hosts: set[str]) -> str |
 
 
 def published_counterpart(name: str, primary: ValuesExtraction, alt_page: ValuesPage,
-                          complete: Completer) -> ValuesExtraction | None:
+                          complete: Completer, hosts: set[str] | None = None) -> ValuesExtraction | None:
     """Extraction from the other-language page, or None when it does not line up.
 
-    The two lists are paired by position, so they must have the same length.
+    *hosts* are the employer's own hosts: a link that redirected elsewhere is
+    not the employer's translation. The two lists are paired by position, so
+    they must have the same length.
     """
-    cands = candidate_pages([alt_page], employer_hosts(alt_page.url))
+    hosts = hosts or employer_hosts(alt_page.url)
+    if not host_allowed(alt_page.url, hosts):
+        return None
+    cands = candidate_pages([alt_page], hosts)
     if not cands:
         return None
     alt = _ask_model(name, cands[:1], complete)
@@ -106,9 +111,16 @@ def machine_translate(payload: dict, src: str, dst: str, complete: Completer) ->
     except Exception as exc:
         logger.warning("org_profile: translation failed: %s", exc)
         return None
-    if not data or any(len(data.get(k) or []) != len(payload[k]) for k in payload):
+    if not isinstance(data, dict):
         return None
-    return data
+    out: dict = {}
+    for key, source in payload.items():
+        got = data.get(key, [] if not source else None)
+        if not isinstance(got, list) or len(got) != len(source):
+            return None
+        # One entry per input; anything but a string becomes null.
+        out[key] = [g.strip() if isinstance(g, str) and g.strip() else None for g in got]
+    return out
 
 
 # ── Document ───────────────────────────────────────────────────────────────
@@ -141,7 +153,7 @@ def build_published_profile(
     hosts = employer_hosts(*websites, src_url)
     alt_url = find_alternate(src_page, other, hosts)
     alt_page = direct(alt_url) if alt_url else None
-    alt = published_counterpart(name, ex, alt_page, complete) if (alt_page and complete) else None
+    alt = published_counterpart(name, ex, alt_page, complete, hosts) if (alt_page and complete) else None
 
     # Values / principles.
     if ex.status == "extracted":

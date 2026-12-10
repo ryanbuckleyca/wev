@@ -85,7 +85,10 @@ class _UpdateQuery:
         self.store, self.update, self.filters = store, update, []
 
     def eq(self, col, value):
-        self.filters.append(lambda r: r[col] == value)
+        if col == "values_raw":  # filter value arrives as a Postgres array literal
+            self.filters.append(lambda r: r[col] is not None and backfill.pg_text_array(r[col]) == value)
+        else:
+            self.filters.append(lambda r: r[col] == value)
         return self
 
     def is_(self, col, _null):
@@ -107,7 +110,9 @@ def test_backfill_never_overwrites_a_row_checked_meanwhile(monkeypatch):
     assert backfill.write_update({"id": 1, "values_raw": None}, {"values_raw": []}) is False
     assert store[0]["values_raw"] == ["Respect"]
     assert backfill.write_update({"id": 2, "values_raw": None}, {"values_raw": []}) is True
-    # A --recheck row (read as checked) is overwritten on purpose.
+    # A --recheck row is rewritten only while it still holds the list that was read.
+    assert backfill.write_update({"id": 1, "values_raw": ["Old"]}, {"values_raw": []}) is False
+    assert store[0]["values_raw"] == ["Respect"]
     assert backfill.write_update({"id": 1, "values_raw": ["Respect"]}, {"values_raw": ["Equity"]}) is True
 
 
@@ -143,3 +148,24 @@ def test_review_display_strips_terminal_control_codes(capsys):
     out = capsys.readouterr().out
     assert "\x1b" not in out and "\x07" not in out
     assert "Respect" in out and "fake prompt" in out
+
+
+def test_pg_text_array_quotes_commas_and_quotes():
+    assert backfill.pg_text_array([]) == "{}"
+    assert backfill.pg_text_array(['Respect, dignity', 'say "yes"', "a\\b"]) == \
+        '{"Respect, dignity","say \\"yes\\"","a\\\\b"}'
+
+
+def test_write_clear_is_recorded_as_a_decision(monkeypatch, tmp_path):
+    rows = [{"id": 3, "name": "Org", "website": "https://org.example", "values_raw": None}]
+    ex = ValuesExtraction("extracted", items=["Respect"], source_url="https://org.example/about")
+    monkeypatch.setattr(review, "fetch_rows", lambda ids, limit, recheck: rows)
+    monkeypatch.setattr(review, "extract_published_values", lambda *a, **k: ex)
+    monkeypatch.setattr(review, "write", lambda *a, **k: True)
+    path = tmp_path / "d.jsonl"
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--write-clear", "--decisions", str(path)])
+    review.main()
+    import json
+    entry = json.loads(path.read_text())
+    assert entry["decision"] == "auto_clear" and entry["items"] == ["Respect"]
+    assert entry["source_url"] == "https://org.example/about"

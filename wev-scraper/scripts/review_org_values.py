@@ -91,7 +91,7 @@ def record(path: Path, row: dict, ex: ValuesExtraction, decision: str, items: li
     path.parent.mkdir(parents=True, exist_ok=True)
     entry = {
         "id": row["id"], "name": row["name"], "website": row["website"], "database": target,
-        "decision": decision,  # accepted | edited | no_values
+        "decision": decision,  # accepted | edited | no_values | auto_clear (--write-clear)
         "items": items,
         "source_url": source_url,
         "heading": ex.heading,
@@ -165,7 +165,7 @@ def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool, sour
         print(f"  (dry run) would write: {json.dumps(update, ensure_ascii=False)[:200]}")
         return False  # nothing written, so nothing to remember
     if not write_update(row, update):
-        print("  skipped: another run checked this organization meanwhile (nothing written).")
+        print("  skipped: this organization's values changed meanwhile (nothing written).")
         return False
     print("  written.")
     return True
@@ -223,7 +223,7 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
 def rows_to_review(ids: list[int] | None, limit: int | None, recheck: bool, decided: set[int]) -> list[dict]:
     """Candidate rows minus already-decided ones, then --limit (so decided rows never use it up)."""
     rows = [r for r in fetch_rows(ids, None, recheck) if r["id"] not in decided]
-    return rows[:limit] if limit else rows
+    return rows if limit is None else rows[:limit]
 
 
 def main() -> int:
@@ -240,12 +240,15 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="show what would be written; write nothing to the DB")
     ap.add_argument("--prod", action="store_true")
     args = ap.parse_args()
+    if args.limit is not None and args.limit < 0:
+        ap.error("--limit must be 0 or more")
     args.target = "prod" if args.prod else "local"
     args.decisions = args.decisions or default_decisions(args.target)
 
     ids = [int(x) for x in args.ids.split(",")] if args.ids else None
     decided = set() if args.redo else load_decided(args.decisions)
-    rows = rows_to_review(ids, args.limit, args.recheck or bool(ids), decided)
+    # --redo revisits decided orgs, which are already checked: include checked rows.
+    rows = rows_to_review(ids, args.limit, args.recheck or args.redo or bool(ids), decided)
     print(f"{len(rows)} organizations to check ({'dry run' if args.dry_run else 'writing'}); "
           f"decisions → {args.decisions}")
 
@@ -260,6 +263,7 @@ def main() -> int:
         if clear and not args.all:
             if args.write_clear:
                 if write(row, ex, ex.items, args.dry_run):
+                    record(args.decisions, row, ex, "auto_clear", list(ex.items), "", ex.source_url, args.target)
                     written += 1
             else:
                 print(f"  clear: {ex.status} {ex.items or ''} — not shown (use --all or --write-clear)")

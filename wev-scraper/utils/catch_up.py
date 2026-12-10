@@ -291,7 +291,8 @@ def filter_assessment_update_fields(
     # inferred by older assessments.
     if "values_raw" in db_fields and org.get("values_raw") is None:
         for key in _ORG_VALUES_GROUP:
-            filtered[key] = db_fields.get(key)
+            if key in db_fields:
+                filtered[key] = db_fields[key]
 
     # is_sse defaults to false in the DB, so the missing-predicate treats it as
     # already set. Keep the boolean locked to whatever rating this write leaves
@@ -404,7 +405,10 @@ def persist_org_assessment_outcome(
 
     filtered = filter_assessment_update_fields(current, outcome)
     reason = resolve_org_skip_reason(current, outcome, filtered)
-    payload = {**filtered, "assessment_skip_reason": reason}
+    # The values group goes in a second update that requires values_raw to be
+    # NULL when it commits, so values a reviewer saved after the reload win.
+    values_part = {k: filtered[k] for k in _ORG_VALUES_GROUP if k in filtered}
+    payload = {**{k: v for k, v in filtered.items() if k not in values_part}, "assessment_skip_reason": reason}
 
     query = supabase.table("organizations").update(payload).eq("id", oid)
     query = _require_unchanged_reason(query, current.get("assessment_skip_reason"))
@@ -412,6 +416,12 @@ def persist_org_assessment_outcome(
 
     if not resp.data:
         return OrgAssessmentWriteResult(filtered, reason, False)
+    if values_part:
+        vresp = (supabase.table("organizations").update(values_part).eq("id", oid)
+                 .is_("values_raw", "null").execute())
+        if not vresp.data:
+            for key in values_part:  # someone else checked the values meanwhile
+                filtered.pop(key, None)
 
     # Reflect both the admin's concurrent edits and our own write, so callers log
     # what is actually missing now rather than what was missing at selection time.

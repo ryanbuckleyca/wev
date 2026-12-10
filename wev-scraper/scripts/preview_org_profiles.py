@@ -36,7 +36,7 @@ def main() -> int:
         out.append({"id": row["id"], "name": row["name"], "website": row["website"], "profile": doc})
         print(f"{row['id']} {row['name']!r}: {doc.get('status')} ({time.perf_counter() - t0:.1f}s)", flush=True)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.out).write_text(json.dumps(out, ensure_ascii=False, indent=2))
+    Path(args.out).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"saved {args.out}")
     return 0
 

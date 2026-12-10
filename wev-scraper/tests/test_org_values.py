@@ -12,6 +12,7 @@ from utils.org_values import (
     ABSENT_NO_HOST,
     ABSENT_TOO_FEW,
     ABSENT_UNVERIFIED,
+    SHORT_PAGE_CHARS,
     ValuesPage,
     build_values_prompt,
     candidate_pages,
@@ -26,8 +27,8 @@ from utils.org_values import (
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
-GOLD = {o["id"]: o for o in json.loads((FIXTURES / "org_values_gold.json").read_text())["orgs"]}
-PAGES = {p["id"]: p for p in json.loads((FIXTURES / "org_values_pages.json").read_text())["pages"]}
+GOLD = {o["id"]: o for o in json.loads((FIXTURES / "org_values_gold.json").read_text(encoding="utf-8"))["orgs"]}
+PAGES = {p["id"]: p for p in json.loads((FIXTURES / "org_values_pages.json").read_text(encoding="utf-8"))["pages"]}
 
 
 # ── verification ───────────────────────────────────────────────────────────
@@ -529,11 +530,16 @@ def test_article_slug_does_not_rank_as_values_page():
 
 def test_second_pass_refetches_search_pages_that_lost_a_list():
     url = "https://cwra.org/about/cwra-national-documents"
-    searched = ValuesPage(url, "CWRA’s Values\nWater is essential for life and we believe in open decisions.")
+    # Long enough to skip the first-pass short-page refetch, but missing the list.
+    searched = ValuesPage(url, "CWRA’s Values\nWater is essential for life and we believe in open decisions. "
+                          + "Our members manage water across Canada. " * 15)
+    assert len(searched.text) >= SHORT_PAGE_CHARS
     full = ValuesPage(url, searched.text + "\nOur Values\nStewardship – We are stewards.\n"
                       "Inclusivity – We honour diverse voices.\nConnection – We build bridges.")
+    prompts = []
 
     def model(prompt, system):
+        prompts.append(prompt)
         if "Stewardship" in prompt:
             return json.dumps({"has_values": True, "source_url": url,
                                "values": ["Stewardship", "Inclusivity", "Connection"]})
@@ -542,6 +548,8 @@ def test_second_pass_refetches_search_pages_that_lost_a_list():
     out = extract_published_values("CWRA", "https://cwra.org", fetch_pages=lambda q, h: [searched],
                                    fetch_direct=lambda u: full if u == url else None, complete=model)
     assert out.items == ["Stewardship", "Inclusivity", "Connection"]
+    assert "Stewardship" not in prompts[0]  # first pass saw only the search text
+    assert any("Stewardship" in p for p in prompts[1:])  # second pass refetched the page
 
 
 def test_values_in_prose_without_heading_are_rejected():
@@ -656,30 +664,36 @@ def test_values_heading_without_kept_list_is_flagged():
 
 
 def _mock_client(monkeypatch, routes):
+    """Route requests to *routes*; returns the list of URLs the handler received."""
     import httpx
 
+    seen: list[str] = []
+
     def handler(request):
+        seen.append(str(request.url))
         status, headers, body = routes[str(request.url)]
         return httpx.Response(status, headers=headers, content=body)
 
     real = httpx.Client
     monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
     monkeypatch.setenv("ORG_VALUES_ALLOW_FETCH_IN_TESTS", "1")
+    return seen
 
 
 def test_direct_fetch_blocks_private_and_metadata_targets(monkeypatch):
     import utils.org_values as ov
 
-    _mock_client(monkeypatch, {})
+    seen = _mock_client(monkeypatch, {})
     for url in ("http://127.0.0.1/about", "http://169.254.169.254/latest/meta-data", "file:///etc/passwd"):
         assert ov.http_page_fetcher(url) is None
+    assert seen == []  # blocked before any request went out
 
 
 def test_direct_fetch_rechecks_every_redirect(monkeypatch):
     import utils.org_values as ov
 
     monkeypatch.setattr(ov, "_safe_public_url", lambda u: "169.254" not in u)
-    _mock_client(monkeypatch, {
+    seen = _mock_client(monkeypatch, {
         "https://org.example/": (302, {"location": "http://169.254.169.254/"}, b""),
         "https://ok.example/": (301, {"location": "/about"}, b""),
         "https://ok.example/about": (200, {"content-type": "text/html"}, b"<h2>Our values</h2><p>Respect</p>"),
@@ -687,6 +701,8 @@ def test_direct_fetch_rechecks_every_redirect(monkeypatch):
     assert ov.http_page_fetcher("https://org.example/") is None
     page = ov.http_page_fetcher("https://ok.example/")
     assert page.url == "https://ok.example/about" and "Respect" in page.text
+    assert not any("169.254" in u for u in seen)  # the unsafe redirect target was never requested
+    assert "https://ok.example/about" in seen  # the safe redirect was followed
 
 
 def test_direct_fetch_caps_body_size(monkeypatch):

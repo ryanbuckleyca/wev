@@ -1,0 +1,188 @@
+"""Review fixes for the published-values step: evidence, retries, concurrency (no network, no DB)."""
+
+from __future__ import annotations
+
+import json
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+import utils.org_values as ov
+import utils.org_values_knowdell as kd
+from utils.org_values import ValuesPage, extract_published_values, finalize_extraction
+
+
+def test_statement_kind_and_heading_come_from_the_page():
+    page = ValuesPage("https://org.example/about", "Our Mission\nFeed every family.\nOur Vision\nA city without hunger.")
+    data = {"has_values": False, "statements": [
+        {"kind": "mission", "heading": "Our Mission", "text": "A city without hunger."},  # mislabelled
+        {"kind": "vision", "heading": "Our Vision", "text": "Lorem ipsum dolor sit."},  # not on the page
+    ]}
+    out = finalize_extraction(data, [page]).statements
+    assert out == [{"kind": "vision", "heading": "Our Vision", "text": "A city without hunger.",
+                    "url": "https://org.example/about"}]
+
+
+def test_labels_outside_the_values_section_are_dropped():
+    page = ValuesPage("https://org.example/about",
+                      "Appointments\nDonations\nOur Values\nIntegrity\nCare\nRespect")
+    data = {"has_values": True, "values": ["Appointments", "Integrity", "Care", "Respect"]}
+    out = finalize_extraction(data, [page])
+    assert out.status == "extracted" and out.items == ["Integrity", "Care", "Respect"]
+    assert "Appointments" in out.dropped
+
+
+def test_blank_pages_are_an_error_not_absent():
+    out = extract_published_values("Org", "https://org.example", pages=[ValuesPage("https://org.example/", "  ")],
+                                   fetch_direct=lambda u: ValuesPage(u, ""), complete=lambda *a: "{}")
+    assert out.status == "error" and out.reason == "no_employer_pages"
+
+
+def test_failed_follow_up_search_keeps_the_org_retryable():
+    calls = []
+
+    def fetch(query, hosts):
+        calls.append(query)
+        if len(calls) > 1:
+            raise RuntimeError("tavily down")
+        return [ValuesPage("https://org.example/", "Welcome to our organization. We help people.")]
+
+    out = extract_published_values("Org", "https://org.example", fetch_pages=fetch,
+                                   fetch_direct=lambda u: None, complete=lambda *a: '{"has_values": false}')
+    assert out.status == "error"
+
+
+def test_tavily_pages_raise_when_every_attempt_fails(monkeypatch):
+    import llm.tavily_grounding as tg
+
+    client = MagicMock()
+    client.search.side_effect = RuntimeError("503")
+    monkeypatch.setattr(tg, "_client", lambda: client)
+    monkeypatch.setattr(tg, "is_tavily_available", lambda: True)
+    monkeypatch.setattr(tg, "_tavily_max_retries", lambda: 0)
+    monkeypatch.setattr(tg.time, "sleep", lambda s: None)
+    with pytest.raises(tg.TavilySearchError):
+        tg.fetch_tavily_pages("org values", include_domains=["org.example"])
+    client.search.side_effect = None
+    client.search.return_value = {"results": []}
+    assert tg.fetch_tavily_pages("org values", include_domains=["org.example"]) == []
+
+
+def test_direct_fetch_stops_at_the_overall_deadline(monkeypatch):
+    monkeypatch.setenv("ORG_VALUES_ALLOW_FETCH_IN_TESTS", "1")
+    monkeypatch.setattr(ov, "_safe_public_url", lambda u: True)
+    monkeypatch.setattr(ov, "DIRECT_TIMEOUT_SEC", 0)
+    assert ov.http_page_fetcher("https://org.example/") is None
+
+
+def test_taxonomy_vectors_belong_to_the_embedder_that_made_them():
+    kd._TAX_CACHE.clear()
+    labels = [e["label"] for e in kd.load_taxonomy()]
+
+    def make(target):
+        def embed(texts):
+            return [[1.0, 0.0] if t.split(":")[0].split(" (")[0] == target else [0.0, 1.0] for t in texts]
+        return embed
+
+    first, second = make("Community"), make("Adventure")
+    assert labels and kd.knowdell_labels(["Community"], embed=first) == ["Community"]
+    # A different embedder must not reuse the first one's taxonomy vectors.
+    assert kd.knowdell_labels(["Adventure"], embed=second) == ["Adventure"]
+
+
+def test_backfill_keeps_stored_labels_when_mapping_fails(monkeypatch):
+    import scripts.backfill_org_published_values as backfill
+
+    monkeypatch.setattr(backfill, "knowdell_labels", lambda items: None)
+    update = backfill.update_for(ov.ValuesExtraction("extracted", items=["Respect", "Equity"],
+                                                     source_url="https://org.example/about"))
+    assert update["values_raw"] == ["Respect", "Equity"]
+    assert "values_list" not in update and "values_rated" not in update
+
+
+def test_catch_up_values_write_requires_values_still_unchecked():
+    from utils.catch_up import persist_org_assessment_outcome
+    from utils.organization_assessment import AssessmentOutcome
+
+    org = {"id": 9, "name": "Org", "values_raw": None, "assessment_skip_reason": None}
+    payloads, filters = [], []
+    table = MagicMock()
+    table.update.side_effect = lambda p: (payloads.append(p), table)[1]
+    table.eq.return_value = table
+    table.is_.side_effect = lambda col, v: (filters.append(col), table)[1]
+    table.execute.side_effect = [MagicMock(data=[{}]), MagicMock(data=[])]  # values update loses the race
+    fields = {"sector_id": "housing", "values_raw": ["Respect", "Equity"], "values_source_url": "u",
+              "values": "Respect; Equity", "values_list": [], "values_rated": None}
+    with patch("utils.catch_up.supabase") as sb, patch("utils.catch_up._reload_org", return_value=dict(org)), \
+            patch("utils.organization_assessment._result_to_db_fields", return_value=fields):
+        sb.table.return_value = table
+        write = persist_org_assessment_outcome(org, AssessmentOutcome({"canonical_name": "Org"}, None))
+    assert "values_raw" not in payloads[0] and payloads[1]["values_raw"] == ["Respect", "Equity"]
+    assert "values_raw" in filters
+    assert "values_raw" not in write.filtered  # a reviewer's values won
+
+
+def test_assessment_extracts_from_the_website_it_settled_on():
+    from tests.test_organization_assessment import _assessment_json, _extraction
+    from utils.organization_assessment import OrganizationAssessor, _parse_response
+
+    seen = {}
+
+    def fake(name, *websites, pages=None):
+        seen["websites"] = websites
+        return _extraction("absent")
+
+    result = {**_parse_response(_assessment_json(), "Org"), "website": "https://right.org"}
+    with patch.object(OrganizationAssessor, "_values_extractor", staticmethod(fake)):
+        OrganizationAssessor.__new__(OrganizationAssessor)._attach_published_values(result, "Org", "https://wrong.org")
+    assert seen["websites"] == ("https://right.org",)
+
+
+def test_alternate_language_page_must_stay_on_employer_hosts():
+    from utils.org_profile import published_counterpart
+
+    primary = ov.ValuesExtraction("extracted", items=["Integrity", "Care"])
+    elsewhere = ValuesPage("https://other.example/fr/valeurs", "Nos valeurs\nIntégrité\nSoin")
+    assert published_counterpart("Org", primary, elsewhere, lambda *a: "{}", {"org.example"}) is None
+
+
+def test_translation_shape_is_validated():
+    from utils.org_profile import machine_translate
+
+    payload = {"labels": [], "definitions": [], "statements": ["Plant trees."]}
+    ok = machine_translate(payload, "en", "fr", lambda *a: json.dumps({"statements": ["Planter des arbres."]}))
+    assert ok == {"labels": [], "definitions": [], "statements": ["Planter des arbres."]}
+    assert machine_translate(payload, "en", "fr", lambda *a: json.dumps({"statements": "Planter"})) is None
+
+
+def test_intro_line_list_reaches_the_model_through_extraction():
+    page = ValuesPage("https://dhyana.example/our-approach",
+                      "With this vision in mind, we approach house cleaning with the following as guide:\n"
+                      "We clean with humility\nWe clean with integrity\nWe clean with mastery")
+    reply = json.dumps({"has_values": True, "source_url": page.url, "values": ["humility", "integrity", "mastery"]})
+    out = extract_published_values("Dhyana", "https://dhyana.example", pages=[page],
+                                   fetch_direct=lambda u: None, complete=lambda *a: reply)
+    assert out.status == "extracted" and out.items == ["humility", "integrity", "mastery"]
+
+
+def test_page_with_a_values_heading_beats_one_with_more_prose_mentions():
+    prose = ValuesPage("https://org.example/news", "We value integrity, care, respect and growth in all we do.")
+    listed = ValuesPage("https://org.example/about", "Our Values\nIntegrity\nCare\nRespect")
+    data = {"has_values": True, "source_url": prose.url, "values": ["integrity", "care", "respect", "growth"]}
+    out = finalize_extraction(data, [prose, listed])
+    assert out.source_url == "https://org.example/about"
+
+
+def test_review_limit_zero_and_redo(monkeypatch):
+    import scripts.review_org_values as review
+
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org"} for i in range(1, 4)]
+    seen = {}
+
+    def fetch(ids, limit, recheck):
+        seen["recheck"] = recheck
+        return rows
+
+    monkeypatch.setattr(review, "fetch_rows", fetch)
+    assert review.rows_to_review(None, 0, False, set()) == []
+    assert len(review.rows_to_review(None, None, False, set())) == 3

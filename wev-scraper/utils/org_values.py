@@ -232,6 +232,11 @@ def values_windows(text: str, *, with_statements: bool = False) -> list[str]:
         for m in _VALUES_HEADING_RE.finditer(text)
     ]
     raw += [(max(0, a - WINDOW_BEFORE), min(len(text), b + WINDOW_BEFORE)) for a, b in _label_runs(text)]
+    pos = 0
+    for line in text.splitlines(keepends=True):  # "…with the following as guide:"
+        if _is_intro_line(line):
+            raw.append((max(0, pos - WINDOW_BEFORE), min(len(text), pos + len(line) + WINDOW_AFTER)))
+        pos += len(line)
     if raw and with_statements:
         raw += [(m.start(), min(len(text), m.end() + 600)) for m in _STATEMENT_HEADING_RE.finditer(text)]
     spans: list[list[int]] = []
@@ -529,9 +534,50 @@ def verify_statements(raw: object, pages: list[ValuesPage]) -> list[dict]:
         page = next((p for p in pages if _in_page(text, p.text)), None)
         if page is None:
             continue
+        # Kind and heading come from the heading line above the text on the
+        # page, not from the model ("A city without hunger." under "Our
+        # Vision" is a vision, whatever the model called it).
+        section = _statement_section(text, page.text)
+        if section is None:
+            continue
+        kind, heading = section
+        if kind in seen:
+            continue
         seen.add(kind)
         out.append({"kind": kind, "heading": heading, "text": text, "url": page.url})
     return out
+
+
+def _statement_kind(heading: str) -> str:
+    h = heading.lower()
+    if "vision" in h:
+        return "vision"
+    if "mandat" in h or "mandate" in h:
+        return "mandate"
+    if "mission" in h:
+        return "mission"
+    return "purpose"  # purpose, raison d'être, why we exist
+
+
+def _statement_section(text: str, page_text: str) -> tuple[str, str] | None:
+    """(kind, heading) of the statement heading line that *text* sits under."""
+    words = normalize_for_match(text).split()
+    head = " ".join(words[:6])
+    current: tuple[str, str, int] | None = None
+    pos = 0
+    for line in (page_text or "").splitlines(keepends=True):
+        stripped = line.strip().strip("*").strip()
+        m = _STATEMENT_HEADING_RE.search(stripped) if 0 < len(stripped) <= 40 else None
+        if m and m.start() <= 10:
+            current = (_statement_kind(m.group(1)), stripped, pos)
+        # The statement may wrap onto following lines, so compare its first
+        # words with the text from this line onward.
+        here = normalize_for_match((page_text or "")[pos:pos + len(text) + 200])
+        if head and current and (head in f" {normalize_for_match(line)} " or here.startswith(head)):
+            if pos - current[2] <= STATEMENT_WINDOW_CHARS:
+                return current[0], current[1]
+        pos += len(line)
+    return None
 
 
 ABSENT_NOT_UNDER_HEADING = "items_not_under_values_heading"
@@ -719,13 +765,17 @@ def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
     by_url = {p.url: p for p in pages}
     named = str(data.get("source_url") or "").split("#", 1)[0]
     ordered = ([by_url[named]] if named in by_url else []) + [p for p in pages if p.url != named]
-    best: tuple[list[str], list[str], ValuesPage] | None = None
+    # A page counts by the items that sit under a values heading there, so a
+    # page that only mentions the words in prose cannot outrank the list.
+    best: tuple[tuple[int, int], list[str], list[str], ValuesPage] | None = None
     for page in ordered:
         kept, dropped = verify_items(raw_items, page.text)
-        if best is None or len(kept) > len(best[0]):
-            best = (kept, dropped, page)
+        declarations_ok = not _is_news_or_report(page.url)
+        score = (sum(_under_heading(i, page.text, declarations=declarations_ok) for i in kept), len(kept))
+        if best is None or score > best[0]:
+            best = (score, kept, dropped, page)
     assert best is not None
-    kept, dropped, page = best
+    _, kept, dropped, page = best
 
     heading = data.get("heading")
     heading = clean_item(heading) if isinstance(heading, str) and heading.strip() else None
@@ -744,10 +794,14 @@ def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
     # telles sont les valeurs que le MUMAQ a portées cette année") describes a
     # moment, not the org's published values: there, only a heading counts.
     declarations_ok = not _is_news_or_report(page.url)
-    if sum(_under_heading(i, page.text, declarations=declarations_ok) for i in kept) * 2 < len(kept):
+    supported = [i for i in kept if _under_heading(i, page.text, declarations=declarations_ok)]
+    if len(supported) < MIN_ITEMS or len(supported) * 2 < len(kept):
         logger.info("org_values: items not under a values heading on %s: %s", page.url, kept)
         return ValuesExtraction("absent", dropped=kept, reason=ABSENT_NOT_UNDER_HEADING,
                                 statements=statements, language=language)
+    # Labels outside the values section (prose before the heading) are dropped.
+    dropped = dropped + [i for i in kept if i not in supported]
+    kept = supported
     repaired = _labels_from_preceding_lines(kept, page.text)
     if repaired:
         logger.info("org_values: %s: model copied explanations; using the label lines above them", page.url)
@@ -878,11 +932,13 @@ def html_to_page(url: str, html: str) -> ValuesPage:
     text = re.sub(r"\*\*[ \t]*\*\*", "", text)  # empty or adjacent bold runs on one line
     text = re.sub(r"\s*\n\s*", "\n", text).strip()
     links: list[str] = []
+    seen_links: set[str] = set()
     for href in parser.links:
         if href.startswith(("mailto:", "tel:", "javascript:", "#")):
             continue
         absolute = urljoin(url, href).split("#", 1)[0]
-        if absolute.startswith("http") and absolute not in links:
+        if absolute.startswith("http") and absolute not in seen_links:
+            seen_links.add(absolute)
             links.append(absolute)
     alternates: list[tuple[str, str]] = []
     for lang, href in parser.alternates:
@@ -929,11 +985,15 @@ def http_page_fetcher(url: str) -> ValuesPage | None:
     try:
         with httpx.Client(timeout=DIRECT_TIMEOUT_SEC, headers=_DIRECT_HEADERS, follow_redirects=False) as client:
             while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    logger.info("org_values: %s took too long; skipped", url)
+                    return None
                 if not _safe_public_url(current):
                     logger.info("org_values: blocked unsafe URL %s", current)
                     return None
                 wait = 0.0
-                with client.stream("GET", current) as resp:
+                with client.stream("GET", current, timeout=min(DIRECT_TIMEOUT_SEC, remaining)) as resp:
                     if resp.is_redirect:
                         location = resp.headers.get("location")
                         if not location or redirects >= MAX_DIRECT_REDIRECTS:
@@ -961,7 +1021,7 @@ def http_page_fetcher(url: str) -> ValuesPage | None:
                         return html_to_page(current.split("#", 1)[0], text)
                 # Rate-limited: wait what the site asks (capped), then try once more.
                 waited = True
-                time.sleep(wait)
+                time.sleep(min(wait, max(0.0, deadline - time.monotonic())))
     except Exception as exc:
         logger.info("org_values: direct fetch failed for %s: %s", url, exc)
         return None
@@ -1127,7 +1187,9 @@ def extract_published_values(
     retry = _ask_model(name, cands[:1], complete)
     if retry.status == "extracted" and (
             sum(map(len, retry.items)) / len(retry.items) < sum(map(len, result.items)) / len(result.items)):
-        retry.statements = retry.statements or result.statements
+        merged = {s["kind"]: s for s in result.statements}
+        merged.update({s["kind"]: s for s in retry.statements})
+        retry.statements = list(merged.values())
         return retry
     return result
 
@@ -1192,10 +1254,12 @@ def _extract_values(
                 hosts = hosts | {final_host}
                 roots.append(f"{urlparse(home.url).scheme}://{urlparse(home.url).netloc}")
     extra: list[ValuesPage] = [home] if home is not None else []
+    search_failed = False
     if searched:
         try:
             extra += fetch(values_followup_query(name), sorted(hosts))
         except Exception as exc:
+            search_failed = True
             logger.warning("org_values: follow-up fetch failed for %r: %s", name, exc)
     # Search text of the pages already shown may have dropped part of the page
     # (a heading, a second list): replace it with the page fetched directly.
@@ -1222,9 +1286,9 @@ def _extract_values(
             have.add(_url_key(page.url))
             extra.append(page)
 
-    if not pages and not extra:
-        # Nothing could be read (search outage, site down): not the same as
-        # "publishes no values", so leave the org unchecked for a later run.
+    if not any(p.text.strip() for p in pages + extra):
+        # Nothing readable (search outage, site down, empty HTML shell): not
+        # the same as "publishes no values", so leave the org unchecked.
         return ValuesExtraction("error", reason=ABSENT_NO_PAGES)
 
     shown = prompt_pages(candidate_pages(pages + extra, hosts))
@@ -1232,6 +1296,10 @@ def _extract_values(
         if complete is None:
             return ValuesExtraction("error", reason=ABSENT_LLM_ERROR)
         result = _ask_model(name, shown, complete)
+    if result.status == "absent" and search_failed:
+        # The values page may be among the results the failed search never
+        # returned: retry later rather than record "publishes none".
+        return ValuesExtraction("error", reason="page_fetch_error")
     if result.status == "absent" and not result.statements and complete is not None:
         _add_statements_only(name, result, statement_pages(pages + extra, hosts), complete)
     return result

@@ -86,10 +86,18 @@ def _passage(entry: dict) -> str:
 
 
 Embedder = Callable[[list[str]], list[list[float]]]
-_TAX_CACHE: dict[int, object] = {}
+# (embedder, taxonomy vectors) pairs. Keyed by the embedder object itself, not
+# its id(), so a collected embedder's id reused by a new one cannot pick up
+# vectors from a different model. Small: one default embedder plus test fakes.
+_TAX_CACHE: list[tuple[Embedder, object]] = []
+_TAX_CACHE_MAX = 4
+_DEFAULT_EMBEDDER: list[Embedder | None] = []
 
 
 def _jina_embedder() -> Embedder | None:
+    """One shared Jina embedder per process (None when Jina is unavailable)."""
+    if _DEFAULT_EMBEDDER:
+        return _DEFAULT_EMBEDDER[0]
     try:
         from llm.jina_embedding import JinaEmbeddingService
 
@@ -97,7 +105,18 @@ def _jina_embedder() -> Embedder | None:
     except Exception as exc:
         logger.info("org_values_knowdell: Jina unavailable (%s) — skipping Knowdell mapping", exc)
         return None
-    return lambda texts: svc.embed(texts, task="text-matching")
+    _DEFAULT_EMBEDDER.append(lambda texts: svc.embed(texts, task="text-matching"))
+    return _DEFAULT_EMBEDDER[0]
+
+
+def _taxonomy_vectors(embed: Embedder, taxonomy: list[dict]):
+    for cached_embed, vectors in _TAX_CACHE:
+        if cached_embed is embed:
+            return vectors
+    vectors = _unit(embed([_passage(e) for e in taxonomy]))
+    _TAX_CACHE.append((embed, vectors))
+    del _TAX_CACHE[:-_TAX_CACHE_MAX]
+    return vectors
 
 
 def _unit(rows):
@@ -115,29 +134,26 @@ def match_phrases(
     margin: float = MARGIN,
 ) -> list[dict]:
     """Score each phrase against the taxonomy. Returns one dict per phrase:
-    ``{phrase, label, score, second, second_score, keep}``."""
+    ``{phrase, label, score, second, second_score, keep}``, or None when the
+    mapping could not run (no embedder, embedding failure)."""
     phrases = [p for p in (str(x).strip() for x in phrases) if p]
     if not phrases:
         return []
     embed = embed or _jina_embedder()
     if embed is None:
-        return []
+        return None
     try:
         taxonomy = load_taxonomy()
         labels = [e["label"] for e in taxonomy]
         label_l = [lab.lower() for lab in labels]
-        key = id(embed)
-        tax = _TAX_CACHE.get(key)
-        if tax is None:
-            tax = _unit(embed([_passage(e) for e in taxonomy]))
-            _TAX_CACHE[key] = tax
+        tax = _taxonomy_vectors(embed, taxonomy)
         raw = _unit(embed(phrases))
         queries = [gloss_query(p) for p in phrases]
         glossed_idx = [i for i, q in enumerate(queries) if q != phrases[i]]
         gloss = _unit(embed([queries[i] for i in glossed_idx])) if glossed_idx else None
     except Exception as exc:
         logger.warning("org_values_knowdell: embedding failed (%s) — skipping", exc)
-        return []
+        return None
 
     out: list[dict] = []
     for i, phrase in enumerate(phrases):
@@ -164,7 +180,14 @@ def match_phrases(
     return out
 
 
-def knowdell_labels(phrases: Sequence[str], *, embed: Embedder | None = None) -> list[str]:
-    """Evidence-backed Knowdell labels for *phrases* (may be empty)."""
-    kept = [m["label"] for m in match_phrases(phrases, embed=embed) if m["keep"]]
+def knowdell_labels(phrases: Sequence[str], *, embed: Embedder | None = None) -> list[str] | None:
+    """Evidence-backed Knowdell labels for *phrases* ([] = none matched).
+
+    None means the mapping could not run: writers keep the stored labels and
+    a later run can map again, instead of saving "no labels".
+    """
+    matches = match_phrases(phrases, embed=embed)
+    if matches is None:
+        return None
+    kept = [m["label"] for m in matches if m["keep"]]
     return list(dict.fromkeys(kept))[:MAX_LABELS]

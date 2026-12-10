@@ -72,25 +72,36 @@ def update_for(extraction) -> dict | None:
         return None
     items = list(extraction.items) if extraction.status == "extracted" else []
     labels = knowdell_labels(items) if items else []
-    return {
+    update = {
         "values_raw": items,
         "values_source_url": extraction.source_url if items else None,
         "values": "; ".join(items) if items else None,
-        "values_list": labels,
-        "values_rated": [{"value": v, "rank": i + 1} for i, v in enumerate(labels)] or None,
     }
+    if labels is not None:  # None = mapping failed: keep the stored labels
+        update["values_list"] = labels
+        update["values_rated"] = [{"value": v, "rank": i + 1} for i, v in enumerate(labels)] or None
+    return update
+
+
+def pg_text_array(items: list[str]) -> str:
+    """Postgres array literal for a text[] filter value (every element quoted)."""
+    quoted = ('"' + str(i).replace("\\", "\\\\").replace('"', '\\"') + '"' for i in items)
+    return "{" + ",".join(quoted) + "}"
 
 
 def write_update(row: dict, update: dict) -> bool:
-    """Write *update*; False when another writer checked the row since it was read.
+    """Write *update* only if the stored values are still what this run read.
 
-    A row read as unchecked (values_raw NULL) is only written while it is still
-    unchecked, so a run never overwrites a result catch-up or a reviewer saved
-    in the meantime. --recheck / --ids rows (already checked) are overwritten.
+    False means another writer (catch-up, a reviewer, another run) changed the
+    org's values after this run loaded it, so nothing was written. An unchecked
+    row must still be NULL; a checked row (--recheck / --ids) must still hold
+    the same list, so a correction saved meanwhile is never replaced.
     """
     q = supabase.table("organizations").update(update).eq("id", row["id"])
     if row.get("values_raw") is None:
         q = q.is_("values_raw", "null")
+    else:
+        q = q.eq("values_raw", pg_text_array(row["values_raw"]))
     return bool(q.execute().data)
 
 
@@ -107,6 +118,8 @@ def main() -> int:
     ap.add_argument("--report", default=".tmp/org_values_backfill.json")
     args = ap.parse_args()
 
+    if args.limit is not None and args.limit < 0:
+        ap.error("--limit must be 0 or more")
     ids = [int(x) for x in args.ids.split(",")] if args.ids else None
     rows = fetch_rows(ids, args.limit, args.recheck, args.after_id)
     print(f"{len(rows)} organizations to check ({'dry run' if args.dry_run else 'writing'})")
@@ -120,7 +133,7 @@ def main() -> int:
               f" {ex.items or ex.reason} ({time.perf_counter() - t0:.1f}s)", flush=True)
         if update and not args.dry_run and not write_update(row, update):
             counts["skipped_checked_meanwhile"] += 1
-            print("  skipped: another run checked this organization meanwhile", flush=True)
+            print("  skipped: this organization's values changed meanwhile", flush=True)
         report.append({"id": row["id"], "name": row["name"], "website": row["website"],
                        "status": ex.status, "reason": ex.reason, "items": ex.items,
                        "dropped": ex.dropped, "source_url": ex.source_url,

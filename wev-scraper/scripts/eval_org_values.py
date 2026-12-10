@@ -61,11 +61,12 @@ def main() -> int:
     ap.add_argument("--capture", default=".tmp/org_values_pages_live.json",
                     help="where to save the Tavily pages of a live run (fixture format)")
     args = ap.parse_args()
-    gold = [o for o in json.loads(GOLD_PATH.read_text())["orgs"] if o["expected"] != "skip"]
+    gold = [o for o in json.loads(GOLD_PATH.read_text(encoding="utf-8"))["orgs"] if o["expected"] != "skip"]
     replay = PAGES_PATH if args.fixture_pages else (Path(args.pages_file) if args.pages_file else None)
     replay_data: dict = {"pages": [], "direct": {}}
+    cohort: set[int] = set()
     if replay:
-        replay_data = json.loads(replay.read_text())
+        replay_data = json.loads(replay.read_text(encoding="utf-8"))
         replay_data.setdefault("direct", {})
         # A capture records every org it ran ("ids"), including orgs whose
         # search returned nothing; fixture excerpts (and older captures) only
@@ -74,6 +75,7 @@ def main() -> int:
         if args.fixture_pages:
             ids = {p["id"] for p in replay_data["pages"]}
         gold = [o for o in gold if o["id"] in ids]
+        cohort = ids  # kept whole in the capture even when --ids runs a subset
     if args.ids:
         keep = {int(x) for x in args.ids.split(",")}
         gold = [o for o in gold if o["id"] in keep]
@@ -145,14 +147,14 @@ def main() -> int:
             if o.get("values_raw_alt"):
                 alt_hits = sum(normalize_for_match(x) in got_norm for x in o["values_raw_alt"])
                 if alt_hits / len(o["values_raw_alt"]) > hits / len(o["values_raw"]):
-                    hits = round(alt_hits * len(o["values_raw"]) / len(o["values_raw_alt"]))
+                    hits = alt_hits * len(o["values_raw"]) / len(o["values_raw_alt"])  # rounded in output only
             item_hit += hits
             item_total += len(o["values_raw"])
         if ex.status == "error":
             mark = "ERROR"
         else:
             mark = "OK " if got == want else ("FP " if got else "MISS")
-        score = "" if hits is None else f"[{hits}/{len(o['values_raw'])}]"
+        score = "" if hits is None else f"[{round(hits, 2):g}/{len(o['values_raw'])}]"
         print(f"{mark} {o['id']:>5} {o['name'][:40]:40} {ex.status:9} {ex.reason or ''} "
               f"{ex.items if got else ''} {score}", flush=True)
         rows.append({"id": o["id"], "name": o["name"], "expected": o["expected"], "status": ex.status,
@@ -170,14 +172,14 @@ def main() -> int:
                "item_recall": round(item_hit / item_total, 3) if item_total else None}
     print(json.dumps(summary))
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.out).write_text(json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=2))
+    Path(args.out).write_text(json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=2), encoding="utf-8")
     if not args.fixture_pages:
         target = replay or Path(args.capture)
         pages_out = replay_data["pages"] if replay else captured
         target.parent.mkdir(parents=True, exist_ok=True)
-        ran = sorted(set(replay_data.get("ids") or []) | {o["id"] for o in gold})
+        ran = sorted(cohort | {o["id"] for o in gold})
         target.write_text(json.dumps({"ids": ran, "pages": pages_out, "direct": direct_cache},
-                                     ensure_ascii=False, indent=2))
+                                     ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"pages saved to {target} (replay with --pages-file)")
     return 0
 

@@ -37,14 +37,16 @@ def test_floor_and_margin_gate_labels(monkeypatch):
     assert kd.knowdell_labels(["Community Building", "Partnership"], embed=embed) == ["Community"]
 
 
-def test_embedding_failure_returns_empty():
+def test_embedding_failure_is_not_an_empty_match():
     def broken(texts):
         raise RuntimeError("no network")
 
     kd._TAX_CACHE.clear()
-    assert kd.knowdell_labels(["Integrity"], embed=broken) == []
+    # None (could not map) lets writers keep stored labels; [] would mean "no match".
+    assert kd.knowdell_labels(["Integrity"], embed=broken) is None
 
 
-def test_no_embedder_returns_empty(monkeypatch):
+def test_no_embedder_is_not_an_empty_match(monkeypatch):
     monkeypatch.setattr(kd, "_jina_embedder", lambda: None)
-    assert kd.knowdell_labels(["Integrity"]) == []
+    assert kd.knowdell_labels(["Integrity"]) is None
+    assert kd.knowdell_labels([]) == []  # nothing to map is a real empty result
