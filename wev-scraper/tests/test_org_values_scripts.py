@@ -103,17 +103,23 @@ class _UpdateQuery:
 
 
 def test_backfill_never_overwrites_a_row_checked_meanwhile(monkeypatch):
-    store = [{"id": 1, "values_raw": ["Respect"]}, {"id": 2, "values_raw": None}]
+    store = [{"id": 1, "values_raw": ["Respect"], "values_source_url": "https://x.org/about"},
+             {"id": 2, "values_raw": None, "values_source_url": None}]
     table = type("T", (), {"update": lambda self, u: _UpdateQuery(store, u)})()
     monkeypatch.setattr(backfill, "supabase", type("S", (), {"table": lambda self, _: table})())
     # Both rows were read as unchecked; row 1 was approved by a reviewer since.
-    assert backfill.write_update({"id": 1, "values_raw": None}, {"values_raw": []}) is False
+    assert backfill.write_update({"id": 1, "values_raw": None, "values_source_url": None}, {"values_raw": []}) is False
     assert store[0]["values_raw"] == ["Respect"]
-    assert backfill.write_update({"id": 2, "values_raw": None}, {"values_raw": []}) is True
+    assert backfill.write_update({"id": 2, "values_raw": None, "values_source_url": None}, {"values_raw": []}) is True
     # A --recheck row is rewritten only while it still holds the list that was read.
-    assert backfill.write_update({"id": 1, "values_raw": ["Old"]}, {"values_raw": []}) is False
+    assert backfill.write_update({"id": 1, "values_raw": ["Old"], "values_source_url": "https://x.org/about"},
+                                 {"values_raw": []}) is False
     assert store[0]["values_raw"] == ["Respect"]
-    assert backfill.write_update({"id": 1, "values_raw": ["Respect"]}, {"values_raw": ["Equity"]}) is True
+    # Same list, but a reviewer corrected the source page meanwhile: keep it.
+    assert backfill.write_update({"id": 1, "values_raw": ["Respect"], "values_source_url": "https://x.org/old"},
+                                 {"values_raw": ["Equity"]}) is False
+    assert backfill.write_update({"id": 1, "values_raw": ["Respect"], "values_source_url": "https://x.org/about"},
+                                 {"values_raw": ["Equity"]}) is True
 
 
 def test_review_limit_applies_after_decided_orgs_are_excluded(monkeypatch):

@@ -161,6 +161,9 @@ def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool, sour
     final = ValuesExtraction("extracted" if items else "absent", items=items,
                              source_url=(source_url or ex.source_url) if items else None)
     update = update_for(final)
+    if update is None:
+        print("  Knowdell mapping is unavailable right now; nothing written (try again later).")
+        return False
     if dry_run:
         print(f"  (dry run) would write: {json.dumps(update, ensure_ascii=False)[:200]}")
         return False  # nothing written, so nothing to remember

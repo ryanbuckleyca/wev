@@ -90,14 +90,48 @@ def test_taxonomy_vectors_belong_to_the_embedder_that_made_them():
     assert kd.knowdell_labels(["Adventure"], embed=second) == ["Adventure"]
 
 
-def test_backfill_keeps_stored_labels_when_mapping_fails(monkeypatch):
+def test_backfill_writes_nothing_when_mapping_fails(monkeypatch):
     import scripts.backfill_org_published_values as backfill
 
     monkeypatch.setattr(backfill, "knowdell_labels", lambda items: None)
-    update = backfill.update_for(ov.ValuesExtraction("extracted", items=["Respect", "Equity"],
-                                                     source_url="https://org.example/about"))
-    assert update["values_raw"] == ["Respect", "Equity"]
-    assert "values_list" not in update and "values_rated" not in update
+    ex = ov.ValuesExtraction("extracted", items=["Respect", "Equity"], source_url="https://org.example/about")
+    # Saving the new list beside the old labels would mismatch them; retry later instead.
+    assert backfill.update_for(ex) is None
+
+
+def test_assessment_leaves_values_unchecked_when_mapping_fails(monkeypatch):
+    from tests.test_organization_assessment import _assessment_json, _extraction
+    from utils.organization_assessment import (
+        _parse_response,
+        _result_to_db_fields,
+        apply_values_extraction,
+    )
+
+    monkeypatch.setattr(kd, "knowdell_labels", lambda items: None)
+    base = _parse_response(_assessment_json(), "Org")
+    result = apply_values_extraction(base, _extraction("extracted", items=["Integrity", "Respect"],
+                                                       url="https://org.example/about"))
+    fields = _result_to_db_fields(result)
+    for key in ("values_raw", "values_source_url", "values", "values_list", "values_rated"):
+        assert key not in fields
+    assert "values_absent_reason=knowdell_mapping_failed" in result["flags"]
+
+
+def test_review_write_reports_mapping_failure(monkeypatch, capsys):
+    import scripts.review_org_values as review
+
+    monkeypatch.setattr(review, "update_for", lambda ex: None)
+    row = {"id": 7, "name": "Org", "website": "https://org.example", "values_raw": None}
+    ex = ov.ValuesExtraction("extracted", items=["Respect"], source_url="https://org.example/about")
+    assert review.write(row, ex, ["Respect"], dry_run=False) is False
+    assert "nothing written" in capsys.readouterr().out
+
+
+def test_eval_metrics_are_undefined_without_denominators():
+    from scripts.eval_org_values import org_metrics
+
+    assert org_metrics(0, 0, 0) == (None, None)
+    assert org_metrics(3, 1, 0) == (0.75, 1.0)
 
 
 def test_catch_up_values_write_requires_values_still_unchecked():

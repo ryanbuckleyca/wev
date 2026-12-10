@@ -37,7 +37,7 @@ from utils.db import supabase  # noqa: E402
 from utils.org_values import extract_published_values  # noqa: E402
 from utils.org_values_knowdell import knowdell_labels  # noqa: E402
 
-COLUMNS = "id,name,website,values_raw"
+COLUMNS = "id,name,website,values_raw,values_source_url"
 
 
 PAGE_SIZE = 500  # below PostgREST's per-response cap
@@ -72,15 +72,17 @@ def update_for(extraction) -> dict | None:
         return None
     items = list(extraction.items) if extraction.status == "extracted" else []
     labels = knowdell_labels(items) if items else []
-    update = {
+    if labels is None:
+        # Knowdell mapping could not run: write nothing, so the list and its
+        # matcher labels never disagree and a later run maps it again.
+        return None
+    return {
         "values_raw": items,
         "values_source_url": extraction.source_url if items else None,
         "values": "; ".join(items) if items else None,
+        "values_list": labels,
+        "values_rated": [{"value": v, "rank": i + 1} for i, v in enumerate(labels)] or None,
     }
-    if labels is not None:  # None = mapping failed: keep the stored labels
-        update["values_list"] = labels
-        update["values_rated"] = [{"value": v, "rank": i + 1} for i, v in enumerate(labels)] or None
-    return update
 
 
 def pg_text_array(items: list[str]) -> str:
@@ -95,13 +97,17 @@ def write_update(row: dict, update: dict) -> bool:
     False means another writer (catch-up, a reviewer, another run) changed the
     org's values after this run loaded it, so nothing was written. An unchecked
     row must still be NULL; a checked row (--recheck / --ids) must still hold
-    the same list, so a correction saved meanwhile is never replaced.
+    the same list and source URL, so a correction saved meanwhile is never
+    replaced.
     """
     q = supabase.table("organizations").update(update).eq("id", row["id"])
     if row.get("values_raw") is None:
         q = q.is_("values_raw", "null")
     else:
         q = q.eq("values_raw", pg_text_array(row["values_raw"]))
+        # A reviewer may correct only the source page: that must survive too.
+        source = row.get("values_source_url")
+        q = q.is_("values_source_url", "null") if source is None else q.eq("values_source_url", source)
     return bool(q.execute().data)
 
 

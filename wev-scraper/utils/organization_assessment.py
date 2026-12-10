@@ -782,9 +782,14 @@ def apply_values_extraction(result: AssessedOrgResult, extraction: Any) -> Asses
         from utils.org_values_knowdell import knowdell_labels
 
         mapped = knowdell_labels(extraction.items)
-        # None = the Knowdell mapping could not run; _result_to_db_fields then
-        # leaves the stored labels alone.
-        labels = None if mapped is None else [v for v in mapped if v in get_work_values_set()]
+        if mapped is None:
+            # Knowdell mapping could not run: leave the values group unchecked
+            # (values_raw None) so nothing is written and a later run retries,
+            # rather than saving a list beside labels from a different list.
+            flags.append("values_absent_reason=knowdell_mapping_failed")
+            return AssessedOrgResult(**{**result, "values_raw": None, "values": [],
+                                        "values_source_url": None, "flags": flags})
+        labels = [v for v in mapped if v in get_work_values_set()]
         updates = {
             "values_raw": list(extraction.items),
             "values": labels,
@@ -1808,10 +1813,9 @@ def _result_to_db_fields(result: AssessedOrgResult) -> dict:
         # Legacy text column: readable copy of the published list.
         fields["values"] = "; ".join(raw) if raw else None
         # Knowdell labels derived from that list; written with it or not at all.
-        labels = result.get("values")
-        if labels is not None:  # None = Knowdell mapping failed: keep stored labels
-            fields["values_list"] = labels
-            fields["values_rated"] = [{"value": v, "rank": i + 1} for i, v in enumerate(labels)] if labels else None
+        labels = result.get("values") or []
+        fields["values_list"] = labels
+        fields["values_rated"] = [{"value": v, "rank": i + 1} for i, v in enumerate(labels)] if labels else None
     return fields
 
 

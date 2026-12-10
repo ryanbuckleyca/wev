@@ -50,6 +50,13 @@ GOLD_PATH = FIXTURES / "org_values_gold.json"
 PAGES_PATH = FIXTURES / "org_values_pages.json"
 
 
+def org_metrics(tp: int, fp: int, fn: int) -> tuple[float | None, float | None]:
+    """(precision, recall), each None when its denominator is zero (not a perfect score)."""
+    prec = round(tp / (tp + fp), 3) if tp + fp else None
+    rec = round(tp / (tp + fn), 3) if tp + fn else None
+    return prec, rec
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ids", help="comma-separated subset of gold ids")
@@ -79,6 +86,8 @@ def main() -> int:
     if args.ids:
         keep = {int(x) for x in args.ids.split(",")}
         gold = [o for o in gold if o["id"] in keep]
+    if not gold:
+        sys.exit("no organizations to evaluate (check --ids and the pages file)")
 
     captured: list[dict] = []
     direct_cache: dict[str, dict | None] = dict(replay_data["direct"])
@@ -165,10 +174,9 @@ def main() -> int:
                      "direct_fetched": list(current["direct"]),
                      "candidates": [p.url for p in cands]})
 
-    prec = tp / (tp + fp) if tp + fp else 1.0
-    rec = tp / (tp + fn) if tp + fn else 1.0
+    prec, rec = org_metrics(tp, fp, fn)
     summary = {"orgs": len(gold), "tp": tp, "fp": fp, "fn": fn, "tn": tn, "errors": err,
-               "org_precision": round(prec, 3), "org_recall": round(rec, 3),
+               "org_precision": prec, "org_recall": rec,
                "item_recall": round(item_hit / item_total, 3) if item_total else None}
     print(json.dumps(summary))
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
