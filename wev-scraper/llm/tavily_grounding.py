@@ -342,13 +342,17 @@ def fetch_tavily_pages(
     Unlike :func:`fetch_tavily_context` this keeps results separate (so a
     caller can tie extracted text to the page it came from) and asks Tavily
     for each page's full text, falling back to the snippet. Returns [] when
-    Tavily is not configured or finds nothing; raises ``TavilySearchError``
-    when every attempt failed, so callers can tell an outage from "no pages".
+    the search ran and found nothing; raises ``TavilySearchError`` when Tavily
+    is not configured or every attempt failed, so callers can tell an outage
+    from "no pages".
     """
     q = (query or "").strip()
     domains = [d for d in ((_host(x) or str(x).strip().lower()) for x in include_domains or []) if d]
-    if not q or not domains or not is_tavily_available():
+    if not q or not domains:
         return []
+    if not is_tavily_available():
+        # Not "no results": callers must not treat a skipped search as a miss.
+        raise TavilySearchError("Tavily unavailable (TAVILY_API_KEY missing)")
     depth = (os.environ.get("TAVILY_SEARCH_DEPTH") or "basic").strip().lower()
     if depth not in ("basic", "advanced"):
         depth = "basic"
@@ -371,7 +375,8 @@ def fetch_tavily_pages(
             break
         except Exception as exc:
             logger.warning("tavily pages: search failed (attempt %s): %s", attempt + 1, exc)
-            time.sleep(min(2.0, 0.5 * (2**attempt)))
+            if attempt < _tavily_max_retries():  # no sleep after the last attempt
+                time.sleep(min(2.0, 0.5 * (2**attempt)))
     if results is None:
         raise TavilySearchError(f"tavily search failed after {_tavily_max_retries() + 1} attempts")
     pages: list[dict] = []

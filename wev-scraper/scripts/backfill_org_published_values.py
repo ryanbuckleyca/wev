@@ -33,6 +33,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from settings import ensure_env_loaded  # noqa: E402
 
 ensure_env_loaded()
+if DB_TARGET == "prod":
+    # Same as the other prod scripts: load .env.production credentials
+    # before any DB client is created.
+    from utils.prod_env import bootstrap_prod_from_argv  # noqa: E402
+
+    bootstrap_prod_from_argv(["--prod"], Path(__file__))
 # After the .env files load: an inherited or .env USE_PROD_DB=1 must never
 # point a run without --prod at production.
 os.environ["USE_PROD_DB"] = "1" if DB_TARGET == "prod" else "0"

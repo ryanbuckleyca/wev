@@ -1890,10 +1890,30 @@ def test_values_step_uses_prefetched_site_text():
         assessor.assess_with_outcome(
             raw_name="Riverside Housing Co-op",
             known_website="https://riverside.coop",
-            web_evidence="Our Values | Integrity | Respect",
+            web_evidence=("About | https://riverside.coop/about\nOur Values\nIntegrity\nRespect\n\n"
+                          "Other co-op | https://elsewhere.example/values\nOur Values\nProfit"),
         )
-    assert seen["pages"][0].url == "https://riverside.coop"
+    # Each snippet keeps its own URL; snippets from other sites are dropped.
+    assert [p.url for p in seen["pages"]] == ["https://riverside.coop/about"]
     assert "Integrity" in seen["pages"][0].text
+
+
+def test_values_step_ignores_prefetched_text_without_a_source_url():
+    from unittest.mock import MagicMock, patch
+
+    mock_provider = MagicMock()
+    mock_provider.complete.return_value = json.dumps(_valid_assessment_payload())
+    assessor = _assessor_with_provider(mock_provider)
+    seen = {}
+
+    def fake(name, *websites, pages=None):
+        seen["pages"] = pages
+        return _extraction("absent")
+
+    with patch.object(type(assessor), "_values_extractor", staticmethod(fake)):
+        assessor.assess_with_outcome(raw_name="Riverside Housing Co-op", known_website="https://riverside.coop",
+                                     web_evidence="Our Values | Integrity | Respect")
+    assert seen["pages"] is None  # the extractor searches the settled website itself
 
 
 def test_parse_response_reads_governance_fields():

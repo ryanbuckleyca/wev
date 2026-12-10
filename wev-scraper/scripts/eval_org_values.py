@@ -34,6 +34,7 @@ from settings import ensure_env_loaded  # noqa: E402
 
 ensure_env_loaded()
 
+from llm.tavily_grounding import TavilySearchError  # noqa: E402
 from utils.org_values import (  # noqa: E402
     ValuesPage,
     candidate_pages,
@@ -95,12 +96,22 @@ def main() -> int:
     direct_cache: dict[str, dict | None] = dict(replay_data["direct"])
     current: dict = {}
 
+    # Searches that failed (as opposed to finding nothing), so a replay fails
+    # them the same way instead of treating them as empty results.
+    failed_searches: list[dict] = list(replay_data.get("failed_searches") or [])
+
     def recording_fetcher(query: str, hosts: list[str]) -> list[ValuesPage]:
-        pages = tavily_page_fetcher(query, hosts)
+        try:
+            pages = tavily_page_fetcher(query, hosts)
+        except Exception:
+            failed_searches.append({"id": current["id"], "query": query})
+            raise
         captured.extend({"id": current["id"], "query": query, "url": p.url, "text": p.text} for p in pages)
         return pages
 
     def replay_fetcher(query: str, hosts: list[str]) -> list[ValuesPage]:
+        if {"id": current["id"], "query": query} in failed_searches:
+            raise TavilySearchError(f"search failed when the capture was made: {query!r}")
         first = values_search_query(current["name"])
         rows = [p for p in replay_data["pages"] if p["id"] == current["id"]
                 and p.get("query", first) == query]
@@ -194,7 +205,8 @@ def main() -> int:
         pages_out = replay_data["pages"] if replay else captured
         target.parent.mkdir(parents=True, exist_ok=True)
         ran = sorted(cohort | {o["id"] for o in gold})
-        target.write_text(json.dumps({"ids": ran, "pages": pages_out, "direct": direct_cache},
+        target.write_text(json.dumps({"ids": ran, "pages": pages_out, "direct": direct_cache,
+                                      "failed_searches": failed_searches},
                                      ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"pages saved to {target} (replay with --pages-file)")
     return 0

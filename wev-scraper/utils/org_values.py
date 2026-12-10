@@ -529,7 +529,7 @@ def verify_statements(raw: object, pages: list[ValuesPage]) -> list[dict]:
         text = re.sub(r"\s*\|\s*", " ", str(st.get("text") or "").replace("**", ""))
         text = re.sub(r"\s+", " ", text).strip()
         heading = clean_item(str(st.get("heading") or "")) or None
-        if kind not in STATEMENT_KINDS or len(text) < 10 or kind in seen:
+        if kind not in STATEMENT_KINDS or len(text) < 10:
             continue
         page = next((p for p in pages if _in_page(text, p.text)), None)
         if page is None:
@@ -626,6 +626,18 @@ def _is_intro_line(line: str) -> bool:
     return bool(_INTRO_LINE_RE.search(line.strip().replace("**", "")))
 
 
+_OTHER_SECTION_RE = re.compile(r"(?i)^(?:our|nos|notre|what\s+we|ce\s+que\s+nous)\s+\S")
+
+
+def _is_other_section_heading(line: str) -> bool:
+    """A short heading of another section ("Our Services", "Notre équipe",
+    "Our Mission") that closes a values section."""
+    text = line.strip().strip("*#").strip()
+    if not text or len(text) > 40 or text.endswith((".", ":")):
+        return False
+    return bool(_OTHER_SECTION_RE.match(text) or _STATEMENT_HEADING_RE.match(text))
+
+
 def _under_heading(item: str, page_text: str, *, declarations: bool = True) -> bool:
     """True when *item* appears below a values/principles heading line (within
     the window shown to the model), inside a "Label: sentence" run, or in a
@@ -637,6 +649,8 @@ def _under_heading(item: str, page_text: str, *, declarations: bool = True) -> b
     for line in (page_text or "").splitlines(keepends=True):
         if _is_heading_line(line) or _is_intro_line(line):
             last_heading_end = pos + len(line)
+        elif last_heading_end is not None and _is_other_section_heading(line):
+            last_heading_end = None  # "Our Services" ends the "Our Values" section
         if (last_heading_end is not None and pos + len(line) - last_heading_end <= WINDOW_AFTER
                 and needle in normalize_for_match(line)):
             return True
@@ -816,11 +830,64 @@ def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
     for item in kept:
         d = by_label.get(normalize_for_match(item))
         d = re.sub(r"\s*\|\s*", " ", d.replace("**", "")).strip(" \t") if d else None
-        definitions.append(d if d and _in_page(d, page.text) else None)
+        definitions.append(d if d and _definition_follows(item, d, page.text, kept) else None)
     return ValuesExtraction(
         "extracted", items=kept, source_url=page.url, heading=heading, dropped=dropped,
         definitions=definitions, kind=kind, language=language, statements=statements,
     )
+
+
+_EVIDENCE_HEADER_RE = re.compile(r"^(?:.*\|\s*)?(https?://\S+)\s*$")
+
+
+def evidence_pages(evidence: str, hosts: set[str]) -> list[ValuesPage]:
+    """Split search evidence ("title | url" header, then text) into pages that
+    keep their own URL, keeping only pages on *hosts*. Text with no source URL
+    is dropped, so values are never attributed to a page they did not come from."""
+    pages: list[ValuesPage] = []
+    url: str | None = None
+    body: list[str] = []
+
+    def flush() -> None:
+        if url and host_allowed(url, hosts) and "\n".join(body).strip():
+            pages.append(ValuesPage(url=url, text="\n".join(body).strip()))
+
+    for line in (evidence or "").splitlines():
+        m = _EVIDENCE_HEADER_RE.match(line.strip())
+        if m:
+            flush()
+            url, body = m.group(1), []
+        else:
+            body.append(line)
+    flush()
+    return pages
+
+
+DEFINITION_GAP_CHARS = 400
+
+
+def _definition_follows(label: str, definition: str, page_text: str, labels: list[str] = ()) -> bool:
+    """True when *definition* sits in *label*'s own entry: after the label and
+    before the next of the list's *labels* (or within a short gap), not merely
+    somewhere on the page."""
+    norm = f" {normalize_for_match(page_text)} "
+    lab, d = normalize_for_match(label), normalize_for_match(definition)
+    if not lab or not d:
+        return False
+    others = [o for o in (normalize_for_match(x) for x in labels) if o and o != lab]
+    start = norm.find(f" {lab} ")
+    while start >= 0:
+        body = start + len(lab) + 1
+        end = body + DEFINITION_GAP_CHARS + len(d)
+        for o in others:
+            nxt = norm.find(f" {o} ", body)
+            if 0 <= nxt < end:
+                end = nxt + 1
+        at = norm.find(f" {d} ", body - 1)
+        if 0 <= at and at + len(d) + 1 <= end:
+            return True
+        start = norm.find(f" {lab} ", start + 1)
+    return False
 
 
 # ── Orchestration ──────────────────────────────────────────────────────────
@@ -941,9 +1008,11 @@ def html_to_page(url: str, html: str) -> ValuesPage:
             seen_links.add(absolute)
             links.append(absolute)
     alternates: list[tuple[str, str]] = []
+    seen_alternates: set[tuple[str, str]] = set()
     for lang, href in parser.alternates:
         absolute = urljoin(url, href).split("#", 1)[0]
-        if absolute.startswith("http") and lang != parser.lang and (lang, absolute) not in alternates:
+        if absolute.startswith("http") and lang != parser.lang and (lang, absolute) not in seen_alternates:
+            seen_alternates.add((lang, absolute))
             alternates.append((lang, absolute))
     return ValuesPage(url=url, text=text, links=tuple(links), lang=parser.lang, alternates=tuple(alternates))
 
@@ -1063,7 +1132,8 @@ def _discovery_urls(home: ValuesPage | None, roots: list[str], hosts: set[str]) 
 
 def _url_key(url: str) -> str:
     parsed = urlparse(url or "")
-    return (extract_domain(url) or "") + parsed.path.rstrip("/").lower()
+    key = (extract_domain(url) or "") + parsed.path.rstrip("/")
+    return f"{key}?{parsed.query}" if parsed.query else key
 
 
 def _refetch_short_pages(pages: list[ValuesPage], hosts: set[str], fetch_direct: DirectFetcher,
@@ -1153,6 +1223,11 @@ def _ask_model(name: str, candidates: list[ValuesPage], complete: Completer) -> 
     if data is None:
         logger.warning("org_values: unparseable model output for %r", name)
         return ValuesExtraction("error", reason="unparseable")
+    if not isinstance(data.get("has_values"), bool):
+        # An answer without an explicit yes/no is incomplete: retry later
+        # rather than record "publishes none".
+        logger.warning("org_values: model output for %r has no has_values boolean", name)
+        return ValuesExtraction("error", reason="unparseable")
     return finalize_extraction(data, candidates)
 
 
@@ -1220,12 +1295,16 @@ def _extract_values(
     fetch = fetch_pages or tavily_page_fetcher
     direct = fetch_direct or http_page_fetcher
     budget = [MAX_DIRECT_FETCHES]
+    search_failed = False
     if pages is None:
         try:
             pages = fetch(values_search_query(name), sorted(hosts))
         except Exception as exc:
-            logger.warning("org_values: page fetch failed for %r: %s", name, exc)
-            return ValuesExtraction("error", reason="page_fetch_error")
+            # Search down or not configured: direct fetches may still find the
+            # list, but a negative result must stay retryable (see the end).
+            logger.warning("org_values: page search failed for %r: %s", name, exc)
+            search_failed = True
+            pages = []
     pages = _refetch_short_pages(list(pages or []), hosts, direct, budget)
 
     complete = complete or default_completer()
@@ -1254,7 +1333,6 @@ def _extract_values(
                 hosts = hosts | {final_host}
                 roots.append(f"{urlparse(home.url).scheme}://{urlparse(home.url).netloc}")
     extra: list[ValuesPage] = [home] if home is not None else []
-    search_failed = False
     if searched:
         try:
             extra += fetch(values_followup_query(name), sorted(hosts))

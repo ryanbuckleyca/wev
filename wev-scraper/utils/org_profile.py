@@ -31,6 +31,7 @@ from utils.org_values import (
     extract_published_values,
     host_allowed,
     http_page_fetcher,
+    statement_pages,
     values_model_name,
 )
 
@@ -77,7 +78,8 @@ def published_counterpart(name: str, primary: ValuesExtraction, alt_page: Values
     hosts = hosts or employer_hosts(alt_page.url)
     if not host_allowed(alt_page.url, hosts):
         return None
-    cands = candidate_pages([alt_page], hosts)
+    # A translated page may carry only the mission/vision, not a values list.
+    cands = candidate_pages([alt_page], hosts) or statement_pages([alt_page], hosts)
     if not cands:
         return None
     alt = _ask_model(name, cands[:1], complete)
@@ -148,12 +150,17 @@ def build_published_profile(
 
     src_url = ex.source_url or ex.statements[0]["url"]
     src_page = direct(src_url)
-    lang = (ex.language if ex.language in LANGUAGES else None) or (src_page.lang if src_page else None) or "en"
+    page_lang = src_page.lang if src_page and src_page.lang in LANGUAGES else None
+    lang = (ex.language if ex.language in LANGUAGES else None) or page_lang or "en"
     other = _other(lang)
     hosts = employer_hosts(*websites, src_url)
     alt_url = find_alternate(src_page, other, hosts)
     alt_page = direct(alt_url) if alt_url else None
     alt = published_counterpart(name, ex, alt_page, complete, hosts) if (alt_page and complete) else None
+    # Only a page actually in the other language counts as its published
+    # version; otherwise the machine-translation fallback covers it.
+    if alt is not None and other not in (alt.language, alt_page.lang):
+        alt = None
 
     # Values / principles.
     if ex.status == "extracted":
@@ -190,10 +197,14 @@ def build_published_profile(
         }
         tr = machine_translate(payload, lang, other, complete)
         if tr:
+            # An entry is added only with a translated label / text; a failed
+            # element stays untranslated rather than becoming a null "machine" label.
             for i, label, d in zip(missing_items, tr["labels"], tr["definitions"], strict=False):
-                i[other] = _machine(model, lang, label=label, definition=d)
+                if label:
+                    i[other] = _machine(model, lang, label=label, definition=d)
             for s, text in zip(missing_statements, tr["statements"], strict=False):
-                s[other] = _machine(model, lang, heading=None, text=text)
+                if text:
+                    s[other] = _machine(model, lang, heading=None, text=text)
     return doc
 
 

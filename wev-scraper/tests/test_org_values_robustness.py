@@ -144,7 +144,7 @@ def test_catch_up_values_write_requires_values_still_unchecked():
     table = MagicMock()
     table.update.side_effect = lambda p: (payloads.append(p), table)[1]
     table.eq.return_value = table
-    table.is_.side_effect = lambda col, v: (filters.append(col), table)[1]
+    table.is_.side_effect = lambda col, v: (filters.append((col, v)), table)[1]
     table.execute.side_effect = [MagicMock(data=[{}]), MagicMock(data=[])]  # values update loses the race
     fields = {"sector_id": "housing", "values_raw": ["Respect", "Equity"], "values_source_url": "u",
               "values": "Respect; Equity", "values_list": [], "values_rated": None}
@@ -153,7 +153,7 @@ def test_catch_up_values_write_requires_values_still_unchecked():
         sb.table.return_value = table
         write = persist_org_assessment_outcome(org, AssessmentOutcome({"canonical_name": "Org"}, None))
     assert "values_raw" not in payloads[0] and payloads[1]["values_raw"] == ["Respect", "Equity"]
-    assert "values_raw" in filters
+    assert ("values_raw", "null") in filters  # second update requires values_raw IS NULL
     assert "values_raw" not in write.filtered  # a reviewer's values won
 
 
@@ -221,3 +221,115 @@ def test_review_limit_zero_and_redo(monkeypatch):
     monkeypatch.setattr(review, "fetch_rows", fetch)
     assert review.rows_to_review(None, 0, False, set()) == []
     assert len(review.rows_to_review(None, None, False, set())) == 3
+
+
+def test_incomplete_embedding_batch_is_a_mapping_failure():
+    pytest.importorskip("numpy")
+    kd._TAX_CACHE.clear()
+
+    def short(texts):
+        return [[1.0, 0.0]] * (len(texts) - 1)  # one vector missing
+
+    assert kd.knowdell_labels(["Community"], embed=short) is None
+    assert kd._TAX_CACHE == []  # nothing cached from a partial batch
+
+
+def test_definition_must_follow_its_own_label():
+    page = ValuesPage("https://org.example/about",
+                      "Our Values\nIntegrity\nWe keep our word.\nCare\nWe look after each other.")
+    data = {"has_values": True, "values": [
+        {"label": "Integrity", "definition": "We look after each other."},  # belongs to Care
+        {"label": "Care", "definition": "We look after each other."},
+    ]}
+    out = finalize_extraction(data, [page])
+    assert out.items == ["Integrity", "Care"]
+    assert out.definitions == [None, "We look after each other."]
+
+
+def test_a_later_section_heading_ends_the_values_section():
+    page = ValuesPage("https://org.example/about",
+                      "Our Values\nIntegrity\nRespect\nOur Services\nCounselling\nTransportation")
+    data = {"has_values": True, "values": ["Integrity", "Respect", "Counselling", "Transportation"]}
+    out = finalize_extraction(data, [page])
+    assert out.items == ["Integrity", "Respect"]
+
+
+def test_statements_are_deduplicated_after_their_kind_is_derived():
+    page = ValuesPage("https://org.example/about", "Our Vision\nA city without hunger.")
+    data = {"has_values": False, "statements": [
+        {"kind": "vision", "heading": "Our Vision", "text": "Not on this page at all."},
+        {"kind": "vision", "heading": "Our Vision", "text": "A city without hunger."},
+    ]}
+    assert [s["text"] for s in finalize_extraction(data, [page]).statements] == ["A city without hunger."]
+
+
+def test_model_answer_without_has_values_is_retryable():
+    page = ValuesPage("https://org.example/about", "Our Values\nIntegrity\nRespect")
+    out = ov._ask_model("Org", [page], lambda *a: json.dumps({"values": []}))
+    assert out.status == "error"
+
+
+def test_search_unavailable_keeps_a_negative_result_retryable():
+    def down(query, hosts):
+        raise RuntimeError("Tavily unavailable")
+
+    home = ValuesPage("https://org.example/", "Welcome. We run food programs across the region.")
+    out = extract_published_values("Org", "https://org.example", fetch_pages=down,
+                                   fetch_direct=lambda u: home if u.rstrip("/") == "https://org.example" else None,
+                                   complete=lambda *a: '{"has_values": false}')
+    assert out.status == "error"
+
+
+def test_search_unavailable_still_allows_direct_evidence():
+    def down(query, hosts):
+        raise RuntimeError("Tavily unavailable")
+
+    about = ValuesPage("https://org.example/about", "Our Values\nIntegrity\nRespect")
+    reply = json.dumps({"has_values": True, "source_url": about.url, "values": ["Integrity", "Respect"]})
+    out = extract_published_values("Org", "https://org.example", fetch_pages=down,
+                                   fetch_direct=lambda u: about if u.endswith("/about") else None,
+                                   complete=lambda *a: reply)
+    assert out.status == "extracted" and out.items == ["Integrity", "Respect"]
+
+
+def test_url_key_keeps_query_and_path_case():
+    assert ov._url_key("https://org.example/Page?id=2") != ov._url_key("https://org.example/page?id=3")
+    assert ov._url_key("https://org.example/a#frag") == ov._url_key("https://org.example/a")
+
+
+def test_review_edit_accepts_the_source_pages_own_host(monkeypatch, tmp_path):
+    import builtins
+
+    import scripts.review_org_values as review
+
+    row = {"id": 7, "name": "Cooke", "website": "https://cooke.com"}
+    ex = ov.ValuesExtraction("extracted", items=["Belonging", "Respect"],
+                             source_url="https://cookeseafood.com/about")
+    answers = iter(["https://cookeseafood.com/values"])
+    monkeypatch.setattr(builtins, "input", lambda *_: next(answers))
+    assert review.source_for(row, ex, ask=True) == "https://cookeseafood.com/values"
+
+
+def test_profile_skips_failed_translations(monkeypatch):
+    from utils.org_profile import profile_value_labels
+
+    doc = {"values": {"items": [{"en": {"label": "Care"}}]}}
+    assert profile_value_labels(doc, "fr") == []
+
+
+def test_tavily_does_not_sleep_after_the_last_attempt(monkeypatch):
+    import llm.tavily_grounding as tg
+
+    client = MagicMock()
+    client.search.side_effect = RuntimeError("503")
+    sleeps = []
+    monkeypatch.setattr(tg, "_client", lambda: client)
+    monkeypatch.setattr(tg, "is_tavily_available", lambda: True)
+    monkeypatch.setattr(tg, "_tavily_max_retries", lambda: 0)
+    monkeypatch.setattr(tg.time, "sleep", sleeps.append)
+    with pytest.raises(tg.TavilySearchError):
+        tg.fetch_tavily_pages("org values", include_domains=["org.example"])
+    assert sleeps == []
+    monkeypatch.setattr(tg, "is_tavily_available", lambda: False)
+    with pytest.raises(tg.TavilySearchError):  # not configured is not "no results"
+        tg.fetch_tavily_pages("org values", include_domains=["org.example"])

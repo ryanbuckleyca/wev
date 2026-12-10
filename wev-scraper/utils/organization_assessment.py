@@ -2562,14 +2562,16 @@ class OrganizationAssessor(BaseGroundedClassifier):
         employer-owned page text and code keeps only verbatim matches.
         Failures leave values_raw None (unchecked) so a later run retries.
         """
-        from utils.org_values import ValuesPage
+        from utils.org_values import employer_hosts, evidence_pages
 
         # The website the assessment settled on (it falls back to known_website
         # itself); a known_website it replaced as wrong must not supply values.
         websites = [w for w in (result.get("website") or known_website,) if w and evidence_domain(w)]
         pages = None
         if prefetched_evidence and websites:
-            pages = [ValuesPage(url=websites[0], text=prefetched_evidence)]
+            # Reuse only snippets whose own URL is on the settled website; with
+            # none, the extractor searches that website itself.
+            pages = evidence_pages(prefetched_evidence, employer_hosts(*websites)) or None
         extraction = self._values_extractor(raw_name, *websites, pages=pages)
         return apply_values_extraction(result, extraction)
 

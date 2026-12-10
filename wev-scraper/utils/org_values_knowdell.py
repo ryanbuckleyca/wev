@@ -3,8 +3,9 @@
 Raw published phrases are the feature; Knowdell labels are glue for the
 existing user↔org values matcher. A phrase gets a label only when its best
 taxonomy match clears a similarity floor AND beats the runner-up by a margin.
-Anything weaker stays unmapped, and any failure (no Jina key, network) returns
-``[]`` so the raw list still stores.
+Anything weaker stays unmapped. ``[]`` means the mapping ran and found no label;
+``None`` means it could not run (no Jina key, network, incomplete embeddings),
+and writers then leave the org's values fields unchanged so a later run retries.
 
 French labels are scored twice, as written and with a short English gloss,
 because English-leaning embeddings score "égalité" or "respect" poorly.
@@ -113,10 +114,18 @@ def _taxonomy_vectors(embed: Embedder, taxonomy: list[dict]):
     for cached_embed, vectors in _TAX_CACHE:
         if cached_embed is embed:
             return vectors
-    vectors = _unit(embed([_passage(e) for e in taxonomy]))
+    vectors = _unit(_embed_all(embed, [_passage(e) for e in taxonomy]))
     _TAX_CACHE.append((embed, vectors))
     del _TAX_CACHE[:-_TAX_CACHE_MAX]
     return vectors
+
+
+def _embed_all(embed: Embedder, texts: list[str]) -> list[list[float]]:
+    """Embed *texts*; an incomplete batch is an error, never a partial result."""
+    rows = embed(texts)
+    if rows is None or len(rows) != len(texts):
+        raise ValueError(f"embedder returned {0 if rows is None else len(rows)} vectors for {len(texts)} texts")
+    return rows
 
 
 def _unit(rows):
@@ -132,7 +141,7 @@ def match_phrases(
     embed: Embedder | None = None,
     floor: float = FLOOR,
     margin: float = MARGIN,
-) -> list[dict]:
+) -> list[dict] | None:
     """Score each phrase against the taxonomy. Returns one dict per phrase:
     ``{phrase, label, score, second, second_score, keep}``, or None when the
     mapping could not run (no embedder, embedding failure)."""
@@ -147,10 +156,10 @@ def match_phrases(
         labels = [e["label"] for e in taxonomy]
         label_l = [lab.lower() for lab in labels]
         tax = _taxonomy_vectors(embed, taxonomy)
-        raw = _unit(embed(phrases))
+        raw = _unit(_embed_all(embed, phrases))
         queries = [gloss_query(p) for p in phrases]
         glossed_idx = [i for i, q in enumerate(queries) if q != phrases[i]]
-        gloss = _unit(embed([queries[i] for i in glossed_idx])) if glossed_idx else None
+        gloss = _unit(_embed_all(embed, [queries[i] for i in glossed_idx])) if glossed_idx else None
     except Exception as exc:
         logger.warning("org_values_knowdell: embedding failed (%s) — skipping", exc)
         return None

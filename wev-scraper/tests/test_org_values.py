@@ -718,3 +718,20 @@ def test_nothing_fetched_is_an_error_not_absent():
     out = extract_published_values("Org", "https://org.example", pages=[], fetch_direct=lambda u: None,
                                    complete=lambda prompt: "{}")
     assert out.status == "error" and out.reason == "no_employer_pages"
+
+
+def test_direct_fetch_discards_a_body_that_outlasts_the_deadline(monkeypatch):
+    import utils.org_values as ov
+
+    monkeypatch.setattr(ov, "_safe_public_url", lambda u: True)
+    _mock_client(monkeypatch, {"https://slow.example/": (200, {"content-type": "text/html"}, b"<p>Our values</p>")})
+    clock = {"now": 0.0}
+
+    def monotonic():
+        clock["now"] += 20.0  # each check sees time pass; the body read crosses 30 s
+        return clock["now"]
+
+    monkeypatch.setattr(ov.time, "monotonic", monotonic)
+    assert ov.http_page_fetcher("https://slow.example/") is None
+    monkeypatch.setattr(ov.time, "monotonic", lambda: 0.0)  # control: finishes in time
+    assert "Our values" in ov.http_page_fetcher("https://slow.example/").text

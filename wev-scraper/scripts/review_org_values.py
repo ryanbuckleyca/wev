@@ -10,7 +10,13 @@ without a y/N.
 Every write is appended to a decisions file (one per database:
 data/org_values_review_decisions.local.jsonl or .prod.jsonl; dry runs are not
 recorded), so a re-run skips what you already decided and the decisions can be copied into
-tests/fixtures/org_values_gold.json to improve the extractor.
+tests/fixtures/org_values_gold.json to improve the extractor. A decision maps
+to a gold entry ("orgs" list) as:
+
+    decision accepted / edited / auto_clear  ->  "expected": "extracted",
+        "values_raw": items, "source_url": source_url, "heading": heading
+    decision no_values                       ->  "expected": "absent"
+    id, name, website                        ->  copied as-is
 
 Local DB by default. Production needs --prod (same guard as other scripts).
 
@@ -158,7 +164,9 @@ def source_for(row: dict, ex: ValuesExtraction, *, ask: bool = False) -> str | N
     current = ex.source_url
     if current and not ask:
         return current
-    hosts = employer_hosts(row["website"])
+    # The org's website plus the host its accepted source page is on (a
+    # redirect domain such as cookeseafood.com for cooke.com).
+    hosts = employer_hosts(row["website"], current)
     prompt = (f"  page URL the values are on [Enter keeps {safe(current)}]: " if current
               else "  page URL the values are on (empty to cancel): ")
     while True:
