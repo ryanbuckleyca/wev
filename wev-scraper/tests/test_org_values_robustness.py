@@ -76,6 +76,7 @@ def test_direct_fetch_stops_at_the_overall_deadline(monkeypatch):
 
 
 def test_taxonomy_vectors_belong_to_the_embedder_that_made_them():
+    pytest.importorskip("numpy")  # the similarity math uses numpy (optional dependency)
     kd._TAX_CACHE.clear()
     labels = [e["label"] for e in kd.load_taxonomy()]
 
