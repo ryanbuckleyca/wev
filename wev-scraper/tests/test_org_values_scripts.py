@@ -88,11 +88,11 @@ class _UpdateQuery:
         if col == "values_raw":  # filter value arrives as a Postgres array literal
             self.filters.append(lambda r: r[col] is not None and backfill.pg_text_array(r[col]) == value)
         else:
-            self.filters.append(lambda r: r[col] == value)
+            self.filters.append(lambda r: r.get(col) == value)
         return self
 
     def is_(self, col, _null):
-        self.filters.append(lambda r: r[col] is None)
+        self.filters.append(lambda r: r.get(col) is None)
         return self
 
     def execute(self):
@@ -122,6 +122,17 @@ def test_backfill_never_overwrites_a_row_checked_meanwhile(monkeypatch):
                                  {"values_raw": ["Equity"]}) is True
 
 
+def test_backfill_never_writes_values_after_the_website_changed(monkeypatch):
+    store = [{"id": 1, "website": "https://new.example", "values_raw": None, "values_source_url": None}]
+    table = type("T", (), {"update": lambda self, u: _UpdateQuery(store, u)})()
+    monkeypatch.setattr(backfill, "supabase", type("S", (), {"table": lambda self, _: table})())
+    # Read (and extracted) with the old website; the site was corrected since.
+    read = {"id": 1, "website": "https://old.example", "values_raw": None, "values_source_url": None}
+    assert backfill.write_update(read, {"values_raw": ["Respect"]}) is False
+    assert store[0]["values_raw"] is None
+    assert backfill.write_update({**read, "website": "https://new.example"}, {"values_raw": ["Respect"]}) is True
+
+
 def _paged(rows, calls):
     def fetch(ids, limit, recheck, after_id=0):
         calls.append(after_id)
@@ -129,11 +140,16 @@ def _paged(rows, calls):
     return fetch
 
 
-def test_review_limit_applies_after_decided_orgs_are_excluded(monkeypatch):
+def _first(n, gen):
+    from itertools import islice
+    return [r["id"] for r in islice(gen, n)]
+
+
+def test_review_candidates_skip_decided_orgs(monkeypatch):
     rows = [{"id": i, "name": f"o{i}", "website": "https://x.org"} for i in range(1, 11)]
     monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
-    got = review.rows_to_review(None, 3, True, decided={1, 2, 3, 4})
-    assert [r["id"] for r in got] == [5, 6, 7]
+    assert _first(3, review.candidate_rows(None, True, decided={1, 2, 3, 4})) == [5, 6, 7]
+    assert _first(2, review.candidate_rows(None, True, decided=set(), after_id=8)) == [9, 10]
 
 
 def test_review_reads_only_the_pages_it_needs(monkeypatch):
@@ -141,12 +157,27 @@ def test_review_reads_only_the_pages_it_needs(monkeypatch):
     calls = []
     monkeypatch.setattr(review, "REVIEW_PAGE_SIZE", 100)
     monkeypatch.setattr(review, "fetch_rows", _paged(rows, calls))
-    # The whole first page is decided: the limit is filled from the second page, then reading stops.
-    got = review.rows_to_review(None, 5, False, decided=set(range(1, 101)))
-    assert [r["id"] for r in got] == [101, 102, 103, 104, 105]
+    # The whole first page is decided: rows come from the second page, then reading stops.
+    assert _first(5, review.candidate_rows(None, False, decided=set(range(1, 101)))) == [101, 102, 103, 104, 105]
     assert calls == [0, 100]
-    calls.clear()
-    assert review.rows_to_review(None, 0, False, set()) == [] and calls == []
+
+
+def test_review_limit_counts_shown_orgs_not_skipped_clear_ones(monkeypatch, tmp_path, capsys):
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org", "values_raw": None} for i in range(1, 31)]
+    monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
+    # The first 20 are clear; only 21+ are flagged and need a person.
+    monkeypatch.setattr(review, "extract_published_values", lambda name, website: ValuesExtraction(
+        "extracted", items=["Respect"], flags=[] if int(name[1:]) <= 20 else ["sentence"]))
+    seen = []
+    monkeypatch.setattr(review, "review_one", lambda row, *a: seen.append(row["id"]) or True)
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--limit", "2", "--decisions", str(tmp_path / "d.jsonl")])
+    review.main()
+    assert seen == [21, 22]
+    assert "--after-id 22" in capsys.readouterr().out
+    seen.clear()
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--limit", "0", "--decisions", str(tmp_path / "d.jsonl")])
+    review.main()
+    assert seen == []
 
 
 def test_edit_can_correct_only_the_source_page(monkeypatch, tmp_path):

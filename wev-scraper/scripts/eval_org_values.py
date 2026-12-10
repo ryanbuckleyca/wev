@@ -68,24 +68,30 @@ def org_metrics(tp: int, fp: int, fn: int) -> tuple[float | None, float | None]:
 
 
 def list_score(gold_org: dict, items: list[str]) -> tuple[float, int]:
-    """(gold labels matched, returned labels matching no gold label) for one org.
+    """(gold labels matched, returned labels outside that gold list) for one org.
 
-    A gold label matches when it, or its English gloss, is among *items*. When
-    the gold has an alternate list (values_raw_alt), the better-matching list
-    counts, scaled to len(values_raw). Extras are checked against every gold form.
+    Each accepted gold list is scored on its own: the main list (values_raw,
+    with its English gloss values_raw_en as an equivalent for each label) and,
+    when present, the alternate list (values_raw_alt). Hits and extras come
+    from the same list, and the best-matching one counts, so returning both
+    lists is never an exact match. Alternate hits are scaled to len(values_raw).
     """
     got_norm = {normalize_for_match(x) for x in items}
     gold = gold_org["values_raw"]
-    alts = zip(gold, gold_org.get("values_raw_en") or [None] * len(gold), strict=False)
-    hits: float = sum(any(x and normalize_for_match(x) in got_norm for x in pair) for pair in alts)
-    alt = gold_org.get("values_raw_alt") or []
-    if alt:
-        alt_hits = sum(normalize_for_match(x) in got_norm for x in alt)
-        if alt_hits / len(alt) > hits / len(gold):
-            hits = alt_hits * len(gold) / len(alt)
-    known = {normalize_for_match(x) for x in [*gold, *(gold_org.get("values_raw_en") or []), *alt] if x}
-    extra = sum(1 for x in got_norm if x not in known)
-    return hits, extra
+    en = gold_org.get("values_raw_en") or [None] * len(gold)
+    # Each gold label as the set of its accepted spellings.
+    lists = [[{normalize_for_match(x) for x in pair if x} for pair in zip(gold, en, strict=False)]]
+    if gold_org.get("values_raw_alt"):
+        lists.append([{normalize_for_match(x)} for x in gold_org["values_raw_alt"]])
+    best: tuple[float, float, int] | None = None
+    for labels in lists:
+        matched = sum(bool(forms & got_norm) for forms in labels)
+        known = set().union(*labels)
+        extra = sum(1 for x in got_norm if x not in known)
+        score = (matched / len(labels), -extra, matched * len(gold) / len(labels))
+        if best is None or score[:2] > best[:2]:
+            best = score
+    return best[2], -int(best[1])
 
 
 def main() -> int:

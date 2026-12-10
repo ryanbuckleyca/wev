@@ -108,9 +108,12 @@ def write_update(row: dict, update: dict) -> bool:
     org's values after this run loaded it, so nothing was written. An unchecked
     row must still be NULL; a checked row (--recheck / --ids) must still hold
     the same list and source URL, so a correction saved meanwhile is never
-    replaced.
+    replaced. In both cases the website must be the one the values were
+    extracted from, so a site corrected meanwhile never gets the old site's values.
     """
     q = supabase.table("organizations").update(update).eq("id", row["id"])
+    website = row.get("website")
+    q = q.is_("website", "null") if website is None else q.eq("website", website)
     if row.get("values_raw") is None:
         q = q.is_("values_raw", "null")
     else:
@@ -153,7 +156,7 @@ def main() -> int:
               f" {ex.items or ex.reason} ({time.perf_counter() - t0:.1f}s)", flush=True)
         if update and not args.dry_run and not write_update(row, update):
             counts["skipped_checked_meanwhile"] += 1
-            print("  skipped: this organization's values changed meanwhile", flush=True)
+            print("  skipped: this organization's values or website changed meanwhile", flush=True)
         report.append({"id": row["id"], "name": row["name"], "website": row["website"],
                        "status": status, "reason": ex.reason, "items": ex.items,
                        "dropped": ex.dropped, "source_url": ex.source_url,

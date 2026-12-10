@@ -219,8 +219,15 @@ def test_review_limit_zero_and_redo(monkeypatch):
         return [r for r in rows if r["id"] > after_id][:limit]
 
     monkeypatch.setattr(review, "fetch_rows", fetch)
-    assert review.rows_to_review(None, 0, False, set()) == []
-    assert len(review.rows_to_review(None, None, False, set())) == 3
+    monkeypatch.setattr(review, "extract_published_values", lambda *a: review.ValuesExtraction("absent"))
+    monkeypatch.setattr(review, "load_decided", lambda path: set())
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--limit", "0"])
+    review.main()
+    assert seen == {}  # limit 0 reads nothing
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--redo"])
+    review.main()
+    assert seen["recheck"] is True  # --redo includes already-checked rows
+    assert len(list(review.candidate_rows(None, False, set()))) == 3
 
 
 def test_incomplete_embedding_batch_is_a_mapping_failure():
@@ -346,4 +353,9 @@ def test_eval_list_score_counts_matches_and_extras():
     # The better-matching alternate list counts, scaled to the main list's size.
     alt = {"values_raw": ["A", "B", "C", "D"], "values_raw_alt": ["X", "Y"]}
     assert list_score(alt, ["X", "Y"]) == (4, 0)
+    # Returning both lists is not an exact match for either one.
+    hits, extra = list_score(alt, ["A", "B", "C", "D", "X", "Y"])
+    assert hits == 4 and extra == 2
+    hits, extra = list_score(alt, ["X", "Y", "A"])
+    assert hits == 4 and extra == 1
     assert list_score(gold, []) == (0, 0)

@@ -24,6 +24,7 @@ Local DB by default. Production needs --prod (same guard as other scripts).
 Usage:
     ./venv/bin/python -m scripts.review_org_values --limit 20
     ./venv/bin/python -m scripts.review_org_values --ids 216,1801,2694
+    ./venv/bin/python -m scripts.review_org_values --limit 20 --after-id 1500 # resume after an org id
     ./venv/bin/python -m scripts.review_org_values --limit 50 --all        # review clear cases too
     ./venv/bin/python -m scripts.review_org_values --limit 50 --write-clear # write clear cases without asking
     CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_values --prod --limit 20
@@ -129,9 +130,9 @@ def safe(text: object) -> str:
     return _CONTROL_RE.sub(" ", str(text))
 
 
-def show(i: int, total: int, row: dict, ex: ValuesExtraction) -> None:
+def show(i: int, total: int | None, row: dict, ex: ValuesExtraction) -> None:
     print("\n" + "─" * 78)
-    print(f"[{i}/{total}] {row['id']}  {safe(row['name'])}   {safe(row['website'])}")
+    print(f"[{i}{f'/{total}' if total else ''}] {row['id']}  {safe(row['name'])}   {safe(row['website'])}")
     if ex.status == "extracted":
         print(f"  Found {ex.kind} ({len(ex.items)}) on {safe(ex.source_url)}")
         if ex.heading:
@@ -192,7 +193,7 @@ def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool, sour
         print(f"  (dry run) would write: {json.dumps(update, ensure_ascii=False)[:200]}")
         return False  # nothing written, so nothing to remember
     if not write_update(row, update):
-        print("  skipped: this organization's values changed meanwhile (nothing written).")
+        print("  skipped: this organization's values or website changed meanwhile (nothing written).")
         return False
     print("  written.")
     return True
@@ -271,23 +272,15 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
 REVIEW_PAGE_SIZE = 200
 
 
-def rows_to_review(ids: list[int] | None, limit: int | None, recheck: bool, decided: set[int]) -> list[dict]:
-    """Up to *limit* undecided candidate rows, read a page at a time.
-
-    Decided orgs are skipped as each page arrives, so they never use up the
-    limit, and reading stops once enough rows are collected.
-    """
-    if limit == 0:
-        return []
-    rows: list[dict] = []
-    after = 0
-    while limit is None or len(rows) < limit:
+def candidate_rows(ids: list[int] | None, recheck: bool, decided: set[int], after_id: int = 0):
+    """Undecided candidate rows in id order, read one page at a time as needed."""
+    after = after_id
+    while True:
         page = fetch_rows(ids, REVIEW_PAGE_SIZE, recheck, after)
-        rows += [r for r in page if r["id"] not in decided]
+        yield from (r for r in page if r["id"] not in decided)
         if len(page) < REVIEW_PAGE_SIZE:
-            break
+            return
         after = page[-1]["id"]
-    return rows if limit is None else rows[:limit]
 
 
 def main() -> int:
@@ -295,7 +288,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                  allow_abbrev=False)
     ap.add_argument("--ids", help="comma-separated organization ids")
-    ap.add_argument("--limit", type=int)
+    ap.add_argument("--limit", type=int,
+                    help="stop after this many orgs are shown or auto-written; clear orgs that are "
+                         "skipped do not count, so repeated runs move past them")
+    ap.add_argument("--after-id", type=int, default=0, help="start after this organization id (resume a run)")
     ap.add_argument("--recheck", action="store_true", help="include rows already checked")
     ap.add_argument("--all", action="store_true", help="review clear cases too, not only flagged ones")
     ap.add_argument("--write-clear", action="store_true", help="write clear (unflagged) results without asking")
@@ -312,12 +308,21 @@ def main() -> int:
     ids = [int(x) for x in args.ids.split(",")] if args.ids else None
     decided = set() if args.redo else load_decided(args.decisions)
     # --redo revisits decided orgs, which are already checked: include checked rows.
-    rows = rows_to_review(ids, args.limit, args.recheck or args.redo or bool(ids), decided)
-    print(f"{len(rows)} organizations to check ({'dry run' if args.dry_run else 'writing'}); "
-          f"decisions → {args.decisions}")
+    recheck = args.recheck or args.redo or bool(ids)
+    print(f"checking organizations after id {args.after_id} "
+          f"({'dry run' if args.dry_run else 'writing'}); decisions → {args.decisions}")
 
+    # The limit counts orgs that were shown or written. Clear orgs that are only
+    # skipped are neither written nor recorded, so counting them would make every
+    # limited run stop at the same clear orgs and never reach flagged ones.
     shown = written = 0
-    for i, row in enumerate(rows, 1):
+    last_id = None
+    quit_early = False
+    candidates = iter(()) if args.limit == 0 else candidate_rows(ids, recheck, decided, args.after_id)
+    for row in candidates:
+        if args.limit is not None and shown + written >= args.limit:
+            break
+        last_id = row["id"]
         print(f"\n… checking {row['id']} {row['name']!r}", flush=True)
         ex = extract_published_values(row["name"], row["website"])
         if ex.status == "error":
@@ -338,9 +343,13 @@ def main() -> int:
                 print(f"  clear: {ex.status} {ex.items or ''} — not shown (use --all or --write-clear)")
             continue
         shown += 1
-        show(i, len(rows), row, ex)
+        show(shown, args.limit, row, ex)
         if not review_one(row, ex, args, args.decisions):
+            quit_early = True
             break
+    if last_id is not None:
+        print(f"\nlast organization checked: {last_id} (resume with --after-id {last_id}"
+              f"{'' if quit_early else ' to skip the clear ones above'})")
     print(f"\ndone: reviewed {shown}, wrote {written} clear cases automatically. Decisions: {args.decisions}")
     return 0
 
