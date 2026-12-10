@@ -143,15 +143,23 @@ def confirm(prompt: str) -> bool:
     return input(f"{prompt} [y/N] ").strip().lower() == "y"
 
 
-def source_for(row: dict, ex: ValuesExtraction) -> str | None:
-    """The employer page the values come from; asks when the run kept none."""
-    if ex.source_url:
-        return ex.source_url
+def source_for(row: dict, ex: ValuesExtraction, *, ask: bool = False) -> str | None:
+    """The employer page the values come from.
+
+    Uses the run's page unless *ask* (edit flow) or the run kept none; when
+    asking, Enter keeps the current page and any replacement must be on the
+    organization's own site. None = cancelled.
+    """
+    current = ex.source_url
+    if current and not ask:
+        return current
     hosts = employer_hosts(row["website"])
+    prompt = (f"  page URL the values are on [Enter keeps {safe(current)}]: " if current
+              else "  page URL the values are on (empty to cancel): ")
     while True:
-        url = input("  page URL the values are on (empty to cancel): ").strip()
+        url = input(prompt).strip()
         if not url:
-            return None
+            return current
         if host_allowed(url, hosts):
             return url
         print(f"  that is not on the organization's own site ({', '.join(sorted(hosts))}).")
@@ -198,18 +206,22 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
                 print("  nothing to accept; use e to type the values or x for none.")
                 continue
             source = source_for(row, ex)
-            if source and confirm(f"  Write {len(items)} values?"):
+            if source and confirm(f"  Write {len(items)} values from {safe(source)}?"):
                 if write(row, ex, items, args.dry_run, source):
                     record(decisions, row, ex, "accepted", items, note, source, args.target)
                 return True
             continue
         if key == "e":
-            current = " | ".join(ex.items or ex.dropped)
-            print(f"  current: {safe(current)}")
-            raw = input("  values (separate with \" | \"; empty to cancel): ").strip()
-            items = [x.strip() for x in raw.split("|") if x.strip()]
-            source = source_for(row, ex) if items else None
-            if source and confirm(f"  Write {len(items)} values?"):
+            current = ex.items or ex.dropped
+            print(f"  current: {safe(' | '.join(current))}")
+            raw = input("  values (separate with \" | \"; Enter keeps the current list): ").strip()
+            items = [x.strip() for x in raw.split("|") if x.strip()] or list(current)
+            if not items:
+                print("  no values to write; use x for none.")
+                continue
+            # The source page can be corrected too, including on its own.
+            source = source_for(row, ex, ask=True)
+            if source and confirm(f"  Write {len(items)} values from {safe(source)}?"):
                 if write(row, ex, items, args.dry_run, source):
                     record(decisions, row, ex, "edited", items, note, source, args.target)
                 return True
@@ -223,9 +235,25 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
         print("  ?")
 
 
+REVIEW_PAGE_SIZE = 200
+
+
 def rows_to_review(ids: list[int] | None, limit: int | None, recheck: bool, decided: set[int]) -> list[dict]:
-    """Candidate rows minus already-decided ones, then --limit (so decided rows never use it up)."""
-    rows = [r for r in fetch_rows(ids, None, recheck) if r["id"] not in decided]
+    """Up to *limit* undecided candidate rows, read a page at a time.
+
+    Decided orgs are skipped as each page arrives, so they never use up the
+    limit, and reading stops once enough rows are collected.
+    """
+    if limit == 0:
+        return []
+    rows: list[dict] = []
+    after = 0
+    while limit is None or len(rows) < limit:
+        page = fetch_rows(ids, REVIEW_PAGE_SIZE, recheck, after)
+        rows += [r for r in page if r["id"] not in decided]
+        if len(page) < REVIEW_PAGE_SIZE:
+            break
+        after = page[-1]["id"]
     return rows if limit is None else rows[:limit]
 
 

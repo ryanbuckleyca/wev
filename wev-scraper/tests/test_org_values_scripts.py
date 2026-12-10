@@ -122,11 +122,52 @@ def test_backfill_never_overwrites_a_row_checked_meanwhile(monkeypatch):
                                  {"values_raw": ["Equity"]}) is True
 
 
+def _paged(rows, calls):
+    def fetch(ids, limit, recheck, after_id=0):
+        calls.append(after_id)
+        return [r for r in rows if r["id"] > after_id][:limit]
+    return fetch
+
+
 def test_review_limit_applies_after_decided_orgs_are_excluded(monkeypatch):
     rows = [{"id": i, "name": f"o{i}", "website": "https://x.org"} for i in range(1, 11)]
-    monkeypatch.setattr(review, "fetch_rows", lambda ids, limit, recheck: rows[:limit] if limit else rows)
+    monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
     got = review.rows_to_review(None, 3, True, decided={1, 2, 3, 4})
     assert [r["id"] for r in got] == [5, 6, 7]
+
+
+def test_review_reads_only_the_pages_it_needs(monkeypatch):
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org"} for i in range(1, 1001)]
+    calls = []
+    monkeypatch.setattr(review, "REVIEW_PAGE_SIZE", 100)
+    monkeypatch.setattr(review, "fetch_rows", _paged(rows, calls))
+    # The whole first page is decided: the limit is filled from the second page, then reading stops.
+    got = review.rows_to_review(None, 5, False, decided=set(range(1, 101)))
+    assert [r["id"] for r in got] == [101, 102, 103, 104, 105]
+    assert calls == [0, 100]
+    calls.clear()
+    assert review.rows_to_review(None, 0, False, set()) == [] and calls == []
+
+
+def test_edit_can_correct_only_the_source_page(monkeypatch, tmp_path):
+    row = {"id": 7, "name": "Org", "website": "https://org.example"}
+    ex = ValuesExtraction("extracted", items=["Respect", "Equity"], source_url="https://org.example/careers")
+    writes = []
+    monkeypatch.setattr(review, "write", lambda r, e, items, dry, src=None: writes.append((items, src)) or True)
+    # e → Enter keeps the list → off-site URL rejected → employer page → confirm
+    _answers(monkeypatch, "e", "", "https://elsewhere.example/v", "https://org.example/about", "y")
+    assert review.review_one(row, ex, _Args(), tmp_path / "d.jsonl") is True
+    assert writes == [(["Respect", "Equity"], "https://org.example/about")]
+
+
+def test_edit_keeps_the_current_source_on_enter(monkeypatch, tmp_path):
+    row = {"id": 7, "name": "Org", "website": "https://org.example"}
+    ex = ValuesExtraction("extracted", items=["Respect"], source_url="https://org.example/about")
+    writes = []
+    monkeypatch.setattr(review, "write", lambda r, e, items, dry, src=None: writes.append((items, src)) or True)
+    _answers(monkeypatch, "e", "Respect | Equity", "", "y")
+    assert review.review_one(row, ex, _Args(), tmp_path / "d.jsonl") is True
+    assert writes == [(["Respect", "Equity"], "https://org.example/about")]
 
 
 def test_shortened_prod_flag_is_rejected(monkeypatch, capsys):
@@ -165,7 +206,7 @@ def test_pg_text_array_quotes_commas_and_quotes():
 def test_write_clear_is_recorded_as_a_decision(monkeypatch, tmp_path):
     rows = [{"id": 3, "name": "Org", "website": "https://org.example", "values_raw": None}]
     ex = ValuesExtraction("extracted", items=["Respect"], source_url="https://org.example/about")
-    monkeypatch.setattr(review, "fetch_rows", lambda ids, limit, recheck: rows)
+    monkeypatch.setattr(review, "fetch_rows", lambda ids, limit, recheck, after_id=0: [r for r in rows if r["id"] > after_id])
     monkeypatch.setattr(review, "extract_published_values", lambda *a, **k: ex)
     monkeypatch.setattr(review, "write", lambda *a, **k: True)
     path = tmp_path / "d.jsonl"

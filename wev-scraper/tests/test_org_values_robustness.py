@@ -214,9 +214,9 @@ def test_review_limit_zero_and_redo(monkeypatch):
     rows = [{"id": i, "name": f"o{i}", "website": "https://x.org"} for i in range(1, 4)]
     seen = {}
 
-    def fetch(ids, limit, recheck):
+    def fetch(ids, limit, recheck, after_id=0):
         seen["recheck"] = recheck
-        return rows
+        return [r for r in rows if r["id"] > after_id][:limit]
 
     monkeypatch.setattr(review, "fetch_rows", fetch)
     assert review.rows_to_review(None, 0, False, set()) == []
