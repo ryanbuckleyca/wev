@@ -33,7 +33,7 @@ export USE_PROD_DB=1
 export GROQ_API_KEY=""
 
 echo ""
-echo "Usage: $0 <mode> [--limit N]"
+echo "Usage: $0 <mode> [--limit N]   or   $0 --org-id ID[,ID...]"
 echo "Modes: groq, no_tracking"
 echo ""
 

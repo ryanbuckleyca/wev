@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Reprocess organizations based on model tracking status."""
+"""Reprocess organizations based on model tracking status, or by id.
+
+``--org-id 147,205`` re-assesses exactly those organizations, e.g. the
+employers in wev-data/field_check, so their fields get saved evidence.
+"""
 
 import json
 import sys
@@ -18,6 +22,45 @@ from utils.catch_up import (  # noqa: E402
 from utils.db import supabase  # noqa: E402
 from utils.organization_assessment import OrganizationAssessor, _result_to_db_fields  # noqa: E402
 from utils.organization_repository import save_assessment_evidence  # noqa: E402
+
+
+def parse_org_ids(argv: list[str]) -> list[int] | None:
+    """Ids from ``--org-id 1,2`` (repeatable), or None when the flag is absent.
+
+    Raises ValueError for a flag with no value or a non-positive / non-integer id.
+    """
+    if "--org-id" not in argv:
+        return None
+    ids: list[int] = []
+    for i, arg in enumerate(argv):
+        if arg != "--org-id":
+            continue
+        if i + 1 >= len(argv) or argv[i + 1].startswith("--"):
+            raise ValueError("--org-id needs a value, e.g. --org-id 147,205")
+        for part in argv[i + 1].split(","):
+            part = part.strip()
+            if not part:
+                continue
+            if not part.isdigit() or int(part) <= 0:
+                raise ValueError(f"--org-id: {part!r} is not an organization id")
+            ids.append(int(part))
+    if not ids:
+        raise ValueError("--org-id needs at least one id")
+    return list(dict.fromkeys(ids))
+
+
+def get_orgs_by_ids(org_ids: list[int]) -> list[dict]:
+    """The organizations with these ids, in the order given; warns about missing ones."""
+    try:
+        response = supabase.table('organizations').select('*').in_('id', org_ids).execute()
+    except Exception as e:
+        print(f"❌ Failed to fetch organizations from database: {e}")
+        sys.exit(1)
+    by_id = {org['id']: org for org in response.data or []}
+    missing = [i for i in org_ids if i not in by_id]
+    if missing:
+        print(f"⚠️  No organization with id: {', '.join(map(str, missing))}")
+    return [by_id[i] for i in org_ids if i in by_id]
 
 
 def get_orgs_by_model(model_filter=None):
@@ -73,16 +116,24 @@ def get_orgs_by_model(model_filter=None):
     return filtered
 
 def main():
-    if len(sys.argv) < 2:
+    try:
+        org_ids = parse_org_ids(sys.argv[1:])
+    except ValueError as e:
+        print(f"❌ Error: {e}")
+        sys.exit(1)
+
+    if org_ids is None and (len(sys.argv) < 2 or sys.argv[1].startswith("--")):
         print("Usage: python reprocess_by_model.py <model_name|no_tracking> [--limit N] [--yes]")
+        print("       python reprocess_by_model.py --org-id ID[,ID...] [--yes]")
         print("\nOptions:")
         print("  <model_name> - Reprocess organizations processed with this model (e.g., groq, ollama)")
         print("  no_tracking  - Reprocess organizations without model tracking")
+        print("  --org-id     - Reprocess exactly these organizations (comma-separated, repeatable)")
         print("  --limit N    - Limit to N organizations (default: all)")
         print("  --yes        - Skip interactive confirmation")
         sys.exit(1)
 
-    mode = sys.argv[1]
+    mode = "org_ids" if org_ids is not None else sys.argv[1]
     limit = None
 
     if '--limit' in sys.argv:
@@ -111,7 +162,10 @@ def main():
     print("=" * 80)
 
     # Get organizations
-    if mode == 'no_tracking':
+    if org_ids is not None:
+        orgs = get_orgs_by_ids(org_ids)
+        print(f"\nFound {len(orgs)} of {len(org_ids)} requested organizations")
+    elif mode == 'no_tracking':
         orgs = get_orgs_by_model('no_tracking')
         print(f"\nFound {len(orgs)} organizations without model tracking")
     else:
