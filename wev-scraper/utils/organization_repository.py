@@ -55,7 +55,9 @@ def save_assessment_evidence(
         "search_query": evidence.get("search_query"),
         "search_text": evidence.get("search_text"),
         "sources": evidence.get("sources") or [],
-        "values_evidence": evidence.get("values"),
+        # The values step runs every time, but its evidence only backs the
+        # stored values when this run wrote them.
+        "values_evidence": evidence.get("values") if "values_raw" in fields else None,
     }
     if not (row["search_text"] or row["values_evidence"]):
         return False

@@ -287,13 +287,13 @@ def test_save_assessment_evidence_writes_one_row():
     from utils.organization_repository import save_assessment_evidence
 
     client = MagicMock()
-    assert save_assessment_evidence(client, 7, _EVIDENCE, ["sse_rating", "is_sse"]) is True
+    assert save_assessment_evidence(client, 7, _EVIDENCE, ["sse_rating", "values_raw"]) is True
 
     client.table.assert_called_once_with("organization_assessment_evidence")
     row = client.table.return_value.insert.call_args[0][0]
     assert row == {
         "organization_id": 7,
-        "fields_written": ["is_sse", "sse_rating"],
+        "fields_written": ["sse_rating", "values_raw"],
         "model": "gemini-test",
         "backend": None,
         "prompt_truncated": None,
@@ -321,3 +321,17 @@ def test_save_assessment_evidence_never_raises():
     client = MagicMock()
     client.table.return_value.insert.return_value.execute.side_effect = RuntimeError("down")
     assert save_assessment_evidence(client, 7, _EVIDENCE, ["name"]) is False
+
+
+def test_save_assessment_evidence_keeps_values_evidence_only_when_values_were_written():
+    from utils.organization_repository import save_assessment_evidence
+
+    client = MagicMock()
+    assert save_assessment_evidence(client, 7, _EVIDENCE, ["description_fr"]) is True
+    assert client.table.return_value.insert.call_args[0][0]["values_evidence"] is None
+
+    # Values evidence alone, for values this run did not write, is not saved.
+    client = MagicMock()
+    no_search = {**_EVIDENCE, "search_text": None}
+    assert save_assessment_evidence(client, 7, no_search, ["description_fr"]) is False
+    client.table.assert_not_called()
