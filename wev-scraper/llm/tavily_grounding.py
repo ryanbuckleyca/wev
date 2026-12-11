@@ -326,6 +326,73 @@ def fetch_tavily_context(
         return ""
 
 
+class TavilySearchError(RuntimeError):
+    """Every Tavily search attempt failed (not the same as no results)."""
+
+
+def fetch_tavily_pages(
+    query: str,
+    *,
+    include_domains: list[str],
+    max_results: int = 5,
+    max_page_chars: int = 60000,
+) -> list[dict]:
+    """Return ``[{url, title, text}]`` for *query* restricted to *include_domains*.
+
+    Unlike :func:`fetch_tavily_context` this keeps results separate (so a
+    caller can tie extracted text to the page it came from) and asks Tavily
+    for each page's full text, falling back to the snippet. Returns [] when
+    the search ran and found nothing; raises ``TavilySearchError`` when Tavily
+    is not configured or every attempt failed, so callers can tell an outage
+    from "no pages".
+    """
+    q = (query or "").strip()
+    domains = [d for d in ((_host(x) or str(x).strip().lower()) for x in include_domains or []) if d]
+    if not q or not domains:
+        return []
+    if not is_tavily_available():
+        # Not "no results": callers must not treat a skipped search as a miss.
+        raise TavilySearchError("Tavily unavailable (TAVILY_API_KEY missing)")
+    depth = (os.environ.get("TAVILY_SEARCH_DEPTH") or "basic").strip().lower()
+    if depth not in ("basic", "advanced"):
+        depth = "basic"
+    kwargs: dict = {
+        "search_depth": depth,
+        "max_results": max(1, max_results),
+        "include_domains": domains[:5],
+        "include_raw_content": "text",
+        "timeout": _tavily_timeout_sec(),
+    }
+    results: dict | None = None
+    for attempt in range(_tavily_max_retries() + 1):
+        try:
+            try:
+                results = _client().search(q, **kwargs)
+            except TypeError:
+                # Older clients only accept a boolean.
+                kwargs["include_raw_content"] = True
+                results = _client().search(q, **kwargs)
+            break
+        except Exception as exc:
+            logger.warning("tavily pages: search failed (attempt %s): %s", attempt + 1, exc)
+            if attempt < _tavily_max_retries():  # no sleep after the last attempt
+                time.sleep(min(2.0, 0.5 * (2**attempt)))
+    if results is None:
+        raise TavilySearchError(f"tavily search failed after {_tavily_max_retries() + 1} attempts")
+    pages: list[dict] = []
+    for item in results.get("results") or []:
+        url = (item.get("url") or "").strip()
+        text = (item.get("raw_content") or "").strip() or (item.get("content") or "").strip()
+        if url and text:
+            pages.append({
+                "url": url,
+                "title": (item.get("title") or "").strip(),
+                "text": text[:max_page_chars],
+            })
+    logger.info("tavily pages: query_chars=%s domains=%s pages=%s", len(q), domains[:5], len(pages))
+    return pages
+
+
 def trim_evidence(evidence: str, *, max_chars: int) -> str:
     """Hard-trim evidence for small-context backends (Ollama)."""
     text = (evidence or "").strip()

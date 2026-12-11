@@ -87,3 +87,6 @@ wev-ig/
 
 # Local halfvec evaluation sandbox (prod copy). Never commit.
 /halfvec-eval/
+
+# Values review decisions (per database; local working data)
+wev-scraper/data/org_values_review_decisions.*.jsonl

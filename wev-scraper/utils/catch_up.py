@@ -44,6 +44,9 @@ DEFAULT_CATCH_UP_ORG_LIMIT = 20
 _ORG_BOOL_FIELDS = frozenset({"is_sse"})
 _ORG_LIST_FIELDS = frozenset({"values_list", "values_rated", "must_haves_met", "nice_to_haves_met", "skills"})
 _ORG_LANGUAGE_FIELDS = frozenset({"language"})
+# Published values (utils.org_values) are written as one unit, and only when the
+# assessment actually checked them; see filter_assessment_update_fields.
+_ORG_VALUES_GROUP = ("values_raw", "values_source_url", "values", "values_list", "values_rated")
 
 
 def _is_org_field_missing(org: Dict[str, Any], field: str) -> bool:
@@ -163,8 +166,9 @@ def find_missing_org_fields(org: Dict[str, Any]) -> List[str]:
         needs.append("description_fr")
     if org.get("language") not in VALID_LANGUAGES:
         needs.append("language")
-    if not org.get("values_list"):
-        needs.append("values_list")
+    # No "values" need: most organizations publish no values list, and an empty
+    # list is a complete answer. scripts/backfill_org_published_values.py fills
+    # values_raw for rows never checked (values_raw IS NULL).
     return needs
 
 
@@ -277,8 +281,18 @@ def filter_assessment_update_fields(
             db_fields["sse_details"] = draft["sse_details"]
 
     for field_name, value in db_fields.items():
+        if field_name in _ORG_VALUES_GROUP:
+            continue
         if value is not None and _is_org_field_missing(org, field_name):
             filtered[field_name] = value
+
+    # Values: replace the whole group when this run checked published values
+    # and the row never had (values_raw NULL). That also clears Knowdell lists
+    # inferred by older assessments.
+    if "values_raw" in db_fields and org.get("values_raw") is None:
+        for key in _ORG_VALUES_GROUP:
+            if key in db_fields:
+                filtered[key] = db_fields[key]
 
     # is_sse defaults to false in the DB, so the missing-predicate treats it as
     # already set. Keep the boolean locked to whatever rating this write leaves
@@ -391,7 +405,10 @@ def persist_org_assessment_outcome(
 
     filtered = filter_assessment_update_fields(current, outcome)
     reason = resolve_org_skip_reason(current, outcome, filtered)
-    payload = {**filtered, "assessment_skip_reason": reason}
+    # The values group goes in a second update that requires values_raw to be
+    # NULL when it commits, so values a reviewer saved after the reload win.
+    values_part = {k: filtered[k] for k in _ORG_VALUES_GROUP if k in filtered}
+    payload = {**{k: v for k, v in filtered.items() if k not in values_part}, "assessment_skip_reason": reason}
 
     query = supabase.table("organizations").update(payload).eq("id", oid)
     query = _require_unchanged_reason(query, current.get("assessment_skip_reason"))
@@ -399,6 +416,12 @@ def persist_org_assessment_outcome(
 
     if not resp.data:
         return OrgAssessmentWriteResult(filtered, reason, False)
+    if values_part:
+        vresp = (supabase.table("organizations").update(values_part).eq("id", oid)
+                 .is_("values_raw", "null").execute())
+        if not vresp.data:
+            for key in values_part:  # someone else checked the values meanwhile
+                filtered.pop(key, None)
 
     # Reflect both the admin's concurrent edits and our own write, so callers log
     # what is actually missing now rather than what was missing at selection time.
@@ -1310,7 +1333,6 @@ _MISSING_FIELD_LABELS = {
     "description_en": "English description",
     "description_fr": "French description",
     "language": "language",
-    "values_list": "values",
 }
 _REQUIRED_PROFILE_FIELDS = tuple(_MISSING_FIELD_LABELS.keys())
 
