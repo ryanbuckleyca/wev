@@ -390,3 +390,14 @@ def test_review_error_streak_resets_after_a_success(monkeypatch, tmp_path):
         "absent") if int(name[1:]) in (3, 6, 9) else ValuesExtraction("error", reason="llm_error"))
     monkeypatch.setattr("sys.argv", ["review_org_values", "--decisions", str(tmp_path / "d.jsonl")])
     assert review.main() == 0
+
+
+def test_review_names_errored_orgs_that_the_resume_cursor_passes(monkeypatch, tmp_path, capsys):
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org", "values_raw": None} for i in range(1, 6)]
+    monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
+    monkeypatch.setattr(review, "extract_published_values", lambda name, website: ValuesExtraction(
+        "error", reason="llm_error") if name in ("o2", "o4") else ValuesExtraction("absent"))
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--decisions", str(tmp_path / "d.jsonl")])
+    assert review.main() == 0
+    out = capsys.readouterr().out
+    assert "--after-id 5" in out and "retry them with --ids 2,4" in out

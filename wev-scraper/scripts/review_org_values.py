@@ -322,6 +322,7 @@ def main() -> int:
     # auto-write attempt does, so a dry run or a mapping outage can't sweep the
     # whole cohort.
     shown = auto = written = errors_in_row = 0
+    failed: list[int] = []  # orgs that hit an error: unchecked, and a resume cursor may pass them
     current = last_done = None
     quit_early = aborted = False
     candidates = iter(()) if args.limit == 0 else candidate_rows(ids, recheck, decided, args.after_id)
@@ -333,6 +334,7 @@ def main() -> int:
         ex = extract_published_values(row["name"], row["website"])
         if ex.status == "error":
             print(f"  error ({ex.reason}); left unchecked for a later run.")
+            failed.append(row["id"])
             errors_in_row += 1
             if errors_in_row >= MAX_CONSECUTIVE_ERRORS:
                 # Errors leave nothing to show or record, so without this stop an
@@ -370,6 +372,10 @@ def main() -> int:
     elif current is not None:
         print("\n" + (f"resume with --after-id {resume}" if resume else "resume by running again without --after-id")
               + ("" if quit_early else " to skip the orgs checked above"))
+    if failed:
+        # --after-id would pass these by, so name them with a targeted retry.
+        print(f"{len(failed)} organizations hit an extraction error and were not reviewed; "
+              f"retry them with --ids {','.join(map(str, failed))}")
     print(f"\ndone: reviewed {shown}, wrote {written} clear cases automatically. Decisions: {args.decisions}")
     return 1 if aborted else 0
 
