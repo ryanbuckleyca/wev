@@ -2103,3 +2103,148 @@ def test_assessed_org_result_evidence_key_is_optional_on_python_310():
     assert "evidence" in AssessedOrgResult.__optional_keys__
     assert "canonical_name" in AssessedOrgResult.__required_keys__
     assert "NotRequired" not in vars(oa)
+
+
+# ---------------------------------------------------------------------------
+# Mission: kept only when the organization's own words back it
+# ---------------------------------------------------------------------------
+
+
+def _with_mission(en=None, fr=None, statements=(), flags=("mission via=extracted",)):
+    return {
+        "canonical_name": "IDS",
+        "mission_statement_en": en,
+        "mission_statement_fr": fr,
+        "flags": list(flags),
+        "evidence": {"values": {"statements": list(statements)}},
+    }
+
+
+def _mission_flags(result):
+    return [f for f in result["flags"] if f.startswith(("mission via=", "mission_"))]
+
+
+def test_mission_found_word_for_word_in_what_the_model_read_is_kept():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(
+        _with_mission(en="To ensure people can live with dignity."),
+        "IDS | https://facebook.com/ids\nOur mission remains the same: to ensure people "
+        "can live with dignity and independence.",
+    )
+    assert result["mission_statement_en"] == "To ensure people can live with dignity."
+    assert _mission_flags(result) == ["mission via=extracted", "mission_source=search"]
+
+
+def test_mission_in_either_language_may_be_the_one_found():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(
+        _with_mission(en="To support families.", fr="Soutenir les familles du quartier."),
+        "Notre mission : soutenir les familles du quartier.",
+    )
+    assert result["mission_statement_fr"] == "Soutenir les familles du quartier."
+    assert result["mission_statement_en"] == "To support families."
+
+
+def test_mission_not_in_what_the_model_read_is_dropped():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(
+        _with_mission(en="Offering a welcoming space for youth development.",
+                      fr="Offrir un milieu de vie aux jeunes."),
+        "The Maison de jeunes runs after-school activities for teens.",
+    )
+    assert result["mission_statement_en"] is None
+    assert result["mission_statement_fr"] is None
+    assert _mission_flags(result) == ["mission via=absent", "mission_unverified"]
+
+
+def test_mission_with_nothing_read_is_dropped():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(_with_mission(en="To empower organizations."), "")
+    assert result["mission_statement_en"] is None
+    assert "mission_unverified" in result["flags"]
+
+
+def test_a_vision_is_not_kept_as_the_mission():
+    from utils.organization_assessment import verify_mission
+
+    text = "Our Vision is to build a community where every person feels safe."
+    result = verify_mission(_with_mission(en=text), f"About us. {text}")
+    assert result["mission_statement_en"] is None
+    assert "mission_unverified" in result["flags"]
+
+
+def test_the_mission_found_on_the_employer_site_replaces_the_models():
+    from utils.organization_assessment import verify_mission
+
+    official = {"kind": "mission", "heading": "Our Mission", "url": "https://idsbc.org/about",
+                "text": "We help individuals with intellectual disabilities develop the skills "
+                        "necessary for independence."}
+    vision = {"kind": "vision", "heading": "Our Vision", "url": "https://idsbc.org/about",
+              "text": "We envision a community where all people have equal opportunities."}
+    with patch("utils.organization_assessment._translate_text",
+               return_value="Nous aidons les personnes…") as translate:
+        result = verify_mission(
+            _with_mission(en="Advocating for a full range of services.",
+                          fr="Défendre une gamme de services.",
+                          statements=[vision, official]),
+            "Advocating for a full range of services.",
+        )
+    assert result["mission_statement_en"] == official["text"]
+    assert result["mission_statement_fr"] == "Nous aidons les personnes…"
+    translate.assert_called_once_with(official["text"], "fr")
+    assert _mission_flags(result) == [
+        "mission via=extracted", "mission_source=https://idsbc.org/about"]
+
+
+def test_the_site_mission_keeps_the_models_translation_when_it_already_matches():
+    from utils.organization_assessment import verify_mission
+
+    official = {"kind": "mission", "heading": "Mission", "url": "https://parenfants.org",
+                "text": "Notre mission vise à faciliter le mieux-être des familles."}
+    with patch("utils.organization_assessment._translate_text") as translate:
+        result = verify_mission(
+            _with_mission(en="Our mission aims to facilitate family well-being.",
+                          fr="Notre mission vise à faciliter le mieux-être des familles.",
+                          statements=[official]),
+            "",
+        )
+    translate.assert_not_called()
+    assert result["mission_statement_fr"] == official["text"]
+    assert result["mission_statement_en"] == "Our mission aims to facilitate family well-being."
+
+
+def test_a_site_purpose_counts_when_there_is_no_mission_heading():
+    from utils.organization_assessment import verify_mission
+
+    purpose = {"kind": "purpose", "heading": "Why we exist", "url": "https://x.org/about",
+               "text": "To make sure every child in the region has a safe place to play."}
+    with patch("utils.organization_assessment._translate_text", return_value=None):
+        result = verify_mission(_with_mission(statements=[purpose]), "")
+    assert result["mission_statement_en"] == purpose["text"]
+    assert result["mission_statement_fr"] is None  # translation failed: left empty
+
+
+def test_no_mission_and_no_site_statement_changes_nothing():
+    from utils.organization_assessment import verify_mission
+
+    base = _with_mission(flags=("mission via=absent",))
+    assert verify_mission(base, "anything") == base
+
+
+def test_assess_drops_a_mission_the_search_does_not_contain():
+    payload = _valid_assessment_payload()  # mission "Affordable member-owned housing."
+    assessor = _assessor_with_provider(_provider_with_search(payload, []))
+
+    with patch.object(type(assessor), "_attach_published_values",
+                      lambda self, result, *a, **k: result):
+        outcome = assessor.assess_with_outcome(raw_name="Riverside Housing Co-op")
+
+    assert outcome.result["mission_statement_en"] is None
+    assert "mission_unverified" in outcome.result["flags"]
+    fields = _result_to_db_fields(outcome.result)
+    assert fields["mission_statement"] is None
+    assert fields["mission_statement_en"] is None

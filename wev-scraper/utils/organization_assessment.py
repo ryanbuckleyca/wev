@@ -841,6 +841,72 @@ def apply_values_extraction(result: AssessedOrgResult, extraction: Any) -> Asses
     return AssessedOrgResult(**{**result, **updates, "flags": flags})
 
 
+# Statement kinds the values step verifies that count as a mission, best first
+# (a vision is where an organization wants the world to be, not what it does).
+_MISSION_KINDS = ("mission", "purpose", "mandate")
+_VISION_LEAD = re.compile(r"^\s*(?:our|notre)\s+vision\b", re.IGNORECASE)
+
+
+def _set_mission_flags(flags: list, via: str, *extra: str) -> list:
+    kept = [
+        f for f in flags
+        if not (isinstance(f, str) and f.strip().lower().startswith(("mission via=", "mission_")))
+    ]
+    return [*kept, f"mission via={via}", *extra]
+
+
+def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResult:
+    """Keep a mission only if the organization's own words back it.
+
+    1. A mission (or purpose / mandate) the values step found word for word
+       under its own heading on the employer's site wins: it replaces the
+       model's, and the other language is translated from it.
+    2. Otherwise the model's mission (English or French) must appear word for
+       word in *read_text*, the evidence the model read.
+    3. Otherwise it is dropped (``mission via=absent``, ``mission_unverified``).
+    A "vision" is never stored as the mission.
+    """
+    from utils.org_values import normalize_for_match
+
+    statements = ((result.get("evidence") or {}).get("values") or {}).get("statements") or []
+    by_kind = {st.get("kind"): st for st in statements if isinstance(st, dict) and st.get("text")}
+    official = next((by_kind[k] for k in _MISSION_KINDS if k in by_kind), None)
+    flags = list(result.get("flags") or [])
+
+    if official:
+        text = str(official["text"]).strip()
+        lang = _detect_text_language(text).language
+        lang = lang if lang in ("en", "fr") else "en"
+        other = "fr" if lang == "en" else "en"
+        current = {"en": result.get("mission_statement_en"), "fr": result.get("mission_statement_fr")}
+        same = normalize_for_match(current[lang] or "") == normalize_for_match(text)
+        translated = current[other] if same else _translate_text(text, other)
+        updates = {f"mission_statement_{lang}": text, f"mission_statement_{other}": translated or None}
+        return AssessedOrgResult(**{**result, **updates, "flags": _set_mission_flags(
+            flags, "extracted", f"mission_source={official.get('url')}")})
+
+    haystack = f" {normalize_for_match(read_text or '')} "
+    candidates = [
+        m for m in (result.get("mission_statement_en"), result.get("mission_statement_fr"))
+        if isinstance(m, str) and m.strip()
+    ]
+    if not candidates:
+        return result
+
+    def in_evidence(mission: str) -> bool:
+        needle = normalize_for_match(mission.strip().rstrip("…").rstrip("."))
+        return bool(needle) and f" {needle} " in haystack
+
+    if any(in_evidence(m) for m in candidates) and not any(_VISION_LEAD.match(m) for m in candidates):
+        return AssessedOrgResult(**{**result, "flags": _set_mission_flags(
+            flags, "extracted", "mission_source=search")})
+
+    logger.info("Dropped mission not found word for word in the evidence for %s",
+                result.get("canonical_name"))
+    return AssessedOrgResult(**{**result, "mission_statement_en": None, "mission_statement_fr": None,
+                                "flags": _set_mission_flags(flags, "absent", "mission_unverified")})
+
+
 _LOCALE_FIELD_PAIRS = (
     ("description_en", "description_fr"),
     ("mission_statement_en", "mission_statement_fr"),
@@ -2597,6 +2663,8 @@ class OrganizationAssessor(BaseGroundedClassifier):
             "search_text": search.get("text"),
             "sources": search.get("sources") or [],
         }})
+        # What the model read: the search text, or the prefetched website text.
+        result = verify_mission(result, search.get("text") or prefetched)
         return AssessmentOutcome(self._ensure_length_limits(result, raw_name), None)
 
     def _attach_published_values(
