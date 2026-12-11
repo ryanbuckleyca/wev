@@ -440,6 +440,7 @@ export type Database = {
       organization_assessment_evidence: {
         Row: {
           created_at: string;
+          fields_written: string[];
           id: number;
           model: string | null;
           organization_id: number;
@@ -450,6 +451,7 @@ export type Database = {
         };
         Insert: {
           created_at?: string;
+          fields_written?: string[];
           id?: never;
           model?: string | null;
           organization_id: number;
@@ -460,6 +462,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          fields_written?: string[];
           id?: never;
           model?: string | null;
           organization_id?: number;

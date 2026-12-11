@@ -6,7 +6,11 @@
 -- those search results were thrown away after the call, so a wrong answer could
 -- not be traced back to what the model saw.
 --
--- One row per assessment that produced a result, newest last:
+-- One row per assessment that wrote to the organization, newest last:
+--   fields_written              the organizations columns this run actually set.
+--                               Catch-up only fills fields that are still empty,
+--                               so a field is backed by the newest row that
+--                               lists it, not simply the newest row.
 --   search_query / search_text  the web search sent and the exact snippet text
 --                               given to the model (already capped in length)
 --   sources                     [{url, title, preferred}] for each snippet kept,
@@ -24,6 +28,7 @@ create table if not exists public.organization_assessment_evidence (
   id bigint generated always as identity primary key,
   organization_id bigint not null references public.organizations (id) on delete cascade,
   created_at timestamptz not null default now(),
+  fields_written text[] not null default '{}'::text[],
   model text,
   search_query text,
   search_text text,

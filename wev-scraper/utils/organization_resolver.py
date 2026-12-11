@@ -431,7 +431,7 @@ class OrganizationResolver:
                     self._cache.set(cache_key, org_id)
                     # Only for a row this assessment created: a conflict below
                     # resolves to an existing org whose fields it did not write.
-                    self._repo.save_assessment_evidence(org_id, evidence)
+                    self._repo.save_assessment_evidence(org_id, evidence, row.keys())
                     return org_id
                 return None
             except Exception as exc:

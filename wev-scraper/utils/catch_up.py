@@ -421,11 +421,13 @@ def persist_org_assessment_outcome(
             for key in values_part:  # someone else checked the values meanwhile
                 filtered.pop(key, None)
 
+    # Only fields still missing are filled, so record which ones this run set:
+    # the rest were written by an earlier assessment with its own evidence.
     result = getattr(outcome, "result", None)
-    if result:
+    if result and filtered:
         from utils.organization_repository import save_assessment_evidence
 
-        save_assessment_evidence(supabase, oid, result.get("evidence"))
+        save_assessment_evidence(supabase, oid, result.get("evidence"), filtered.keys())
 
     # Reflect both the admin's concurrent edits and our own write, so callers log
     # what is actually missing now rather than what was missing at selection time.

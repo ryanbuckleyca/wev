@@ -897,8 +897,11 @@ class TestLLMResolvePath:
         resolver = OrganizationResolver(repo=repo, cache=OrganizationCache(), assessor=assessor)
         assert resolver.resolve("Test Org AI", "City", "ON") == 999
 
-        assert "_evidence" not in repo.insert.call_args[0][0]
-        repo.save_assessment_evidence.assert_called_once_with(999, evidence)
+        inserted = repo.insert.call_args[0][0]
+        assert "_evidence" not in inserted
+        org_id, saved, fields = repo.save_assessment_evidence.call_args[0]
+        assert (org_id, saved) == (999, evidence)
+        assert set(fields) == set(inserted)
 
     def test_llm_resolve_does_not_save_evidence_when_an_existing_org_wins(self):
         conflict = Exception('duplicate key value violates unique constraint "organizations_identity_unique_idx"')

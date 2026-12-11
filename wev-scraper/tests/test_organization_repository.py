@@ -287,12 +287,13 @@ def test_save_assessment_evidence_writes_one_row():
     from utils.organization_repository import save_assessment_evidence
 
     client = MagicMock()
-    assert save_assessment_evidence(client, 7, _EVIDENCE) is True
+    assert save_assessment_evidence(client, 7, _EVIDENCE, ["sse_rating", "is_sse"]) is True
 
     client.table.assert_called_once_with("organization_assessment_evidence")
     row = client.table.return_value.insert.call_args[0][0]
     assert row == {
         "organization_id": 7,
+        "fields_written": ["is_sse", "sse_rating"],
         "model": "gemini-test",
         "search_query": '"Park People" Toronto',
         "search_text": _EVIDENCE["search_text"],
@@ -305,8 +306,10 @@ def test_save_assessment_evidence_skips_when_nothing_was_read():
     from utils.organization_repository import save_assessment_evidence
 
     client = MagicMock()
-    assert save_assessment_evidence(client, 7, None) is False
-    assert save_assessment_evidence(client, 7, {"model": "m", "sources": []}) is False
+    assert save_assessment_evidence(client, 7, None, ["name"]) is False
+    assert save_assessment_evidence(client, 7, {"model": "m", "sources": []}, ["name"]) is False
+    # Evidence alone is not enough: it must have produced at least one field.
+    assert save_assessment_evidence(client, 7, _EVIDENCE, []) is False
     client.table.assert_not_called()
 
 
@@ -315,4 +318,4 @@ def test_save_assessment_evidence_never_raises():
 
     client = MagicMock()
     client.table.return_value.insert.return_value.execute.side_effect = RuntimeError("down")
-    assert save_assessment_evidence(client, 7, _EVIDENCE) is False
+    assert save_assessment_evidence(client, 7, _EVIDENCE, ["name"]) is False
