@@ -454,15 +454,16 @@ def is_confident_duplicate_pair(
 
 
 def job_quality_score(job: dict) -> tuple:
-    """Higher = better keeper. Prefers a real description over an empty shell."""
-    values = job.get("values")
-    has_values = isinstance(values, list) and len(values) > 0
+    """Higher = better keeper. Prefers a real description over an empty shell.
+
+    jobs.values is not scored: a job's values are its employer's, and new rows
+    never get them, so ranking on it would keep an older, emptier duplicate.
+    """
     has_summary = bool((job.get("summary") or "").strip())
     desc = job.get("description") or ""
     has_description = bool(desc.strip())
     return (
         not description_is_thin(job),
-        has_values,
         has_summary,
         has_description,
         len(desc),

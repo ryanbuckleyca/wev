@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(19);
+select plan(20);
 
 -- ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -358,14 +358,29 @@ select ok(
   'employer values: a job that no longer qualifies loses its old match'
 );
 
+-- An employer value is weighted by its rank: 'care' is second of two for the
+-- values org, so a profile wanting only 'care' scores 0.75 + 0.1 shared bonus.
+\set rank_user_id '''00000000-0000-0000-0000-000000000008'''
+insert into public.profiles (id, values)
+values (:rank_user_id, array['care'])
+on conflict (id) do nothing;
+select recalculate_matches_for_user(:rank_user_id);
+
+select is(
+  (select round(value_score::numeric, 2) from public.job_matches
+   where user_id = :rank_user_id and job_id = :test_job_id),
+  0.85::numeric,
+  'employer values: a second-ranked employer value is weighted by its rank'
+);
+
 -- ─── Cleanup ─────────────────────────────────────────────────────────────────
 
 delete from public.job_match_recalc_queue
  where job_id in (:test_job_id, :test_job_id_2, :sse_promote_job_id);
-delete from public.job_matches where user_id in (:test_user_id, :weighted_user_id);
+delete from public.job_matches where user_id in (:test_user_id, :weighted_user_id, :rank_user_id);
 delete from public.profile_skills where user_id in (:test_user_id, :weighted_user_id);
 delete from public.job_skills where job_id in (:test_job_id, :test_job_id_2);
-delete from public.profiles    where id in (:test_user_id, :weighted_user_id);
+delete from public.profiles    where id in (:test_user_id, :weighted_user_id, :rank_user_id);
 delete from public.jobs
  where id in (:test_job_id, :test_job_id_2, :value_only_job_id, :sse_promote_job_id);
 delete from public.organizations

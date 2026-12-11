@@ -5,12 +5,14 @@
 -- the organization assessment), not from an AI reading each posting.
 --
 -- 1. recalculate_matches_for_user scores values against the job's employer,
---    and deletes a user's matches for jobs that no longer qualify.
+--    weighting each value by its rank in the employer's values_rated, and
+--    deletes a user's matches for jobs that no longer qualify.
 -- 2. matched_jobs exposes org_values_list / org_values_rated for job cards.
 -- 3. Match recalculation follows the employer: a change to an organization's
 --    values re-scores its SSE jobs, and a job moving to another employer is
 --    re-scored. jobs."values" / values_rated no longer trigger anything.
--- 4. Every profile is re-scored once, so stored matches follow the new rule.
+-- 4. Re-scoring every profile is a post-deploy step (see the end of this file),
+--    so the backfill does not hold this migration's locks.
 --
 -- jobs."values" and jobs.values_rated are left in place and unread; dropping
 -- them is a later migration, once no deployed code writes them.
@@ -313,7 +315,7 @@ BEGIN
       FROM valid_jobs vj
       CROSS JOIN LATERAL (
         SELECT elem->>'value' AS val,
-               rank_weight((elem->>'confidence')::int, jsonb_array_length(vj.job_rated)) AS job_w
+               rank_weight((elem->>'rank')::int, jsonb_array_length(vj.job_rated)) AS job_w
         FROM jsonb_array_elements(vj.job_rated) AS elem
         WHERE (elem->>'value') IS NOT NULL
       ) x
@@ -418,7 +420,7 @@ BEGIN
       FROM valid_jobs vj
       CROSS JOIN LATERAL (
         SELECT elem->>'value' AS val,
-               rank_weight((elem->>'confidence')::int, jsonb_array_length(vj.job_rated)) AS job_w
+               rank_weight((elem->>'rank')::int, jsonb_array_length(vj.job_rated)) AS job_w
         FROM jsonb_array_elements(vj.job_rated) AS elem
         WHERE (elem->>'value') IS NOT NULL
       ) x
@@ -692,17 +694,11 @@ on public.organizations
 for each row execute function public.trigger_recalculate_org_job_matches();
 
 -- ---------------------------------------------------------------------------
--- 4. Re-score every profile once, so no stored match keeps a value score from
---    the old per-posting values (and no longer-qualifying job keeps a row).
---    recalculate_matches_for_job recalculates every profile anyway, so this is
---    the same work one queued job would do, done once and synchronously.
+-- 4. After this migration: re-score every profile, outside the migration
 -- ---------------------------------------------------------------------------
-do $rescore$
-declare
-  v_profile_id uuid;
-begin
-  for v_profile_id in select id from public.profiles loop
-    perform public.recalculate_matches_for_user(v_profile_id);
-  end loop;
-end;
-$rescore$;
+-- Stored matches still carry value scores from the old per-posting values
+-- until each profile is recalculated. Doing that here would hold the locks
+-- taken above (matched_jobs, triggers) for the whole backfill, so it runs
+-- after commit instead, one RPC per profile:
+--
+--   cd wev-scraper && python scripts/calculate_matches.py --all
