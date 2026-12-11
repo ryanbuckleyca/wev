@@ -15,7 +15,7 @@ import { resolveOrgSlugs } from './resolve-org-slugs';
 import { formatSearchQuery, normalizeLocation } from './search-utils';
 import { expandSourceFilterSelection } from './source-brands';
 import { expandSectorFilterIds } from '@/lib/sectors';
-import { MATCHED_JOB_VALUES_COLUMN } from '@/lib/jobs/employer-values';
+import { MATCHED_JOB_VALUES_COLUMN, withMatchedJobValues } from '@/lib/jobs/employer-values';
 
 // Re-exported for callers that historically imported these from server-data.
 export {
@@ -235,7 +235,13 @@ export async function fetchBulletinQueryPayload(
     console.error('Error fetching total available jobs:', totalAvailableResult.error.message);
   }
 
-  const jobs = Array.isArray(jobsResult.data) ? jobsResult.data : [];
+  // An employer with no published values comes back as null; cards expect [].
+  const jobs = withMatchedJobValues(
+    (Array.isArray(jobsResult.data) ? jobsResult.data : []) as {
+      values?: string[] | null;
+      skills?: string[] | null;
+    }[],
+  );
   await resolveOrgSlugs(supabase, jobs);
   const labelMap = await resolveSkillLabels(supabase, jobs, input.locale);
 
