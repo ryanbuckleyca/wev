@@ -2376,3 +2376,34 @@ def test_reassessment_keeps_the_stored_mission_when_only_a_translation_is_missin
 
     assert "mission_statement_fr" not in update  # the stored French stays
     assert update["mission_statement_en"] == "Affordable member-owned housing."
+
+
+def test_text_the_site_has_under_a_vision_heading_is_not_kept_as_the_mission():
+    from utils.organization_assessment import verify_mission
+
+    vision = {"kind": "vision", "heading": "Our Vision", "url": "https://x.org/about",
+              "text": "A city without hunger."}
+    result = verify_mission(
+        _with_mission(en="A city without hunger.", statements=[vision]),
+        "About us\nOur Vision\nA city without hunger.",
+    )
+    assert result["mission_statement_en"] is None
+    assert "mission_unverified" in result["flags"]
+
+
+def test_a_site_vision_in_one_language_keeps_the_verified_mission_in_the_other():
+    from utils.organization_assessment import verify_mission
+
+    vision = {"kind": "vision", "heading": "Our Vision", "url": "https://x.org/about",
+              "text": "A city without hunger."}
+    with patch("utils.organization_assessment._translate_text",
+               return_value="To feed every family in the city.") as translate:
+        result = verify_mission(
+            _with_mission(en="A city without hunger.", fr="Nourrir chaque famille de la ville.",
+                          statements=[vision]),
+            "Our Vision: A city without hunger. Notre mission : nourrir chaque famille de la ville.",
+        )
+    translate.assert_called_once_with("Nourrir chaque famille de la ville.", "en")
+    assert result["mission_statement_fr"] == "Nourrir chaque famille de la ville."
+    assert result["mission_statement_en"] == "To feed every family in the city."
+    assert "mission_translated=en" in result["flags"]

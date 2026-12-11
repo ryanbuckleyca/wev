@@ -878,10 +878,19 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
     from utils.org_values import MISSION_KINDS, normalize_for_match
 
     values_step = (result.get("evidence") or {}).get("values") or {}
-    statements = [
-        st for st in values_step.get("statements") or []
-        if isinstance(st, dict) and st.get("text") and st.get("kind") in MISSION_KINDS
-    ]
+    found_on_site = [st for st in values_step.get("statements") or [] if isinstance(st, dict) and st.get("text")]
+    statements = [st for st in found_on_site if st.get("kind") in MISSION_KINDS]
+    # Text the values step found under a vision heading is a vision, however
+    # it is worded ("A city without hunger." under "Our Vision").
+    site_visions = {
+        normalize_for_match(str(st["text"]).rstrip("…").rstrip("."))
+        for st in found_on_site if st.get("kind") == "vision"
+    }
+
+    def is_vision(text: str) -> bool:
+        return bool(_VISION_LEAD.match(text)) or (
+            normalize_for_match(text.strip().rstrip("…").rstrip(".")) in site_visions)
+
     flags = list(result.get("flags") or [])
     current = {"en": result.get("mission_statement_en"), "fr": result.get("mission_statement_fr")}
 
@@ -908,7 +917,7 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
             # it was read, not translated, when the evidence contains it.
             same = normalize_for_match(current[lang] or "") == normalize_for_match(text)
             counterpart = current[other] if same and current[other] else None
-            if counterpart and _VISION_LEAD.match(counterpart):
+            if counterpart and is_vision(counterpart):
                 counterpart = None
             other_text = counterpart or _translate_text(text, other)
             if other_text and not (counterpart and _in_read_text(counterpart, read_text)):
@@ -922,7 +931,7 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
         return result
 
     # A vision is never kept; a mission in the other language still may be.
-    missions = {lang: m for lang, m in candidates.items() if not _VISION_LEAD.match(m)}
+    missions = {lang: m for lang, m in candidates.items() if not is_vision(m)}
     found = {lang for lang, m in missions.items() if _in_read_text(m, read_text)}
     if found:
         updates: dict = {}
