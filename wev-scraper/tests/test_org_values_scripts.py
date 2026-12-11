@@ -436,3 +436,17 @@ def test_review_dry_run_and_changed_rows_still_succeed(monkeypatch, tmp_path):
     monkeypatch.setattr("sys.argv", ["review_org_values", "--write-clear", "--dry-run",
                                      "--decisions", str(tmp_path / "d.jsonl")])
     assert review.main() == 0
+
+
+def test_clear_and_dry_run_lines_strip_terminal_control_codes(monkeypatch, tmp_path, capsys):
+    rows = [{"id": 1, "name": "Org", "website": "https://x.org", "values_raw": None}]
+    monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
+    # \x9b is a one-byte escape that JSON output leaves untouched.
+    ex = ValuesExtraction("extracted", items=["Respect\x9b2J", "Equity\x1b]0;x\x07"])
+    monkeypatch.setattr(review, "extract_published_values", lambda *a: ex)
+    monkeypatch.setattr(review, "update_for", lambda ex: {"values_raw": ex.items})
+    for flags in ([], ["--write-clear", "--dry-run"]):
+        monkeypatch.setattr("sys.argv", ["review_org_values", *flags, "--decisions", str(tmp_path / "d.jsonl")])
+        review.main()
+        out = capsys.readouterr().out
+        assert not any(c in out for c in "\x1b\x07\x9b") and "Respect" in out, flags

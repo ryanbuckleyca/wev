@@ -191,7 +191,7 @@ def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool, sour
         print("  Knowdell mapping is unavailable right now; nothing written (try again later).")
         return "mapping_failed"
     if dry_run:
-        print(f"  (dry run) would write: {json.dumps(update, ensure_ascii=False)[:200]}")
+        print(f"  (dry run) would write: {safe(json.dumps(update, ensure_ascii=False)[:200])}")
         return "dry_run"  # nothing written, so nothing to remember
     if not write_update(row, update):
         print("  skipped: this organization's values or website changed meanwhile (nothing written).")
@@ -367,7 +367,7 @@ def main() -> int:
                         record(args.decisions, row, ex, "no_values", [], "auto (--write-clear)", None, args.target)
                     written += 1
             else:
-                print(f"  clear: {ex.status} {ex.items or ''} — not shown (use --all or --write-clear)")
+                print(f"  clear: {ex.status} {safe(' | '.join(ex.items))} — not shown (use --all or --write-clear)")
             continue
         shown += 1
         show(shown, args.limit, row, ex)
