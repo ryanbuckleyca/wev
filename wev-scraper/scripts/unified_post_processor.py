@@ -1,11 +1,13 @@
 #!/usr/bin/env python
 """Unified post-processor using the unified LLM approach.
 
-Replaces separate classify_existing_jobs.py, tag_job_values.py, and tag_job_skills.py
+Replaces separate classify_existing_jobs.py, tag_job_values.py, and tag_job_skills.py.
+Work values are not read from postings: a job's values are its employer's
+(organizations.values_list, from the organization assessment).
 with a single unified processor that extracts all data in one LLM call.
 
 Usage:
-    python unified_post_processor.py [--task sse|values|summary|all] [--page-limit N]
+    python unified_post_processor.py [--task sse|summary|all] [--page-limit N]
         [--staging] [--prod|--publish] [--job-id ID ...] [--dry-run] [--verbose]
 
     Targets local DB by default. Use --staging for .env.staging or --prod/--publish
@@ -77,7 +79,7 @@ from utils.log import scraper_log  # noqa: E402
 
 VALID_LANGUAGES = frozenset({"en", "fr", "bilingual"})
 
-TaskType = Literal["all", "summary", "values", "sse", "language", "skills", "terms"]
+TaskType = Literal["all", "summary", "sse", "language", "skills", "terms"]
 
 
 @dataclass
@@ -132,7 +134,6 @@ def _needs_processing(job: Dict[str, Any], opts: ProcessingOptions) -> bool:
     if opts.task == "all":
         return (
             not (job.get("summary") or "").strip()
-            or not job.get("values")
             # Only include skills_raw extraction in "all" when explicitly requested
             # via --reextract-skills-below or --force-reextract-skills. Without this
             # gate the first "all" run after deploy would silently queue every
@@ -146,8 +147,6 @@ def _needs_processing(job: Dict[str, Any], opts: ProcessingOptions) -> bool:
         )
     if opts.task == "sse":
         return job.get("is_sse") is None
-    if opts.task == "values":
-        return not job.get("values")
     if opts.task == "skills":
         return _needs_skills_reextract(job, opts)
     if opts.task == "summary":
@@ -184,7 +183,7 @@ def _fetch_jobs(
     rows in a single page. Uses cursor-based pagination via before_scraped_at.
     """
     query = supabase.table("jobs").select(
-        "id, description, summary, values, is_sse, sse_details, language, skills_raw, "
+        "id, description, summary, is_sse, sse_details, language, skills_raw, "
         "benefits, qualifications, scraped_at, "
         "organization, organization_id, job_title, location, employment_type, wage, "
         "organizations(is_sse)"
@@ -229,7 +228,7 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
 
     counts = {
         "processed": 0,
-        "updated": {"sse": 0, "values": 0, "summary": 0, "language": 0, "skills_raw": 0},
+        "updated": {"sse": 0, "summary": 0, "language": 0, "skills_raw": 0},
         "skipped": 0,
         "errors": 0,
         "provider_used": None,
@@ -239,7 +238,7 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
     print("=" * 70)
     print("UNIFIED POST-PROCESSOR")
     if opts.task == "all":
-        print("Task: all (summary + values + sse + language + skills_raw)")
+        print("Task: all (summary + sse + language + skills_raw)")
     else:
         print(f"Task: {opts.task}")
     print(f"Dry run: {opts.dry_run}")
@@ -251,7 +250,6 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
 
     task_descriptions = {
         "summary": "Job summarization (1 sentence)",
-        "values": "Values tagging (from taxonomy)",
         "skills": "Skills extraction (raw phrases)",
         "sse": "SSE classification (with Google Search)",
         "language": "Language tagging (en, fr, or bilingual)",
@@ -259,7 +257,7 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
 
     if opts.task == "all":
         print("✓ Tasks to perform:")
-        for t in ["summary", "values", "skills", "sse", "language"]:
+        for t in ["summary", "skills", "sse", "language"]:
             print(f"  - {task_descriptions[t]}")
     else:
         print(f"✓ Task to perform: {task_descriptions.get(opts.task, opts.task)}")
@@ -385,8 +383,6 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
                             _enqueue_job_match_recalc(job["id"], supabase)
                         if "summary" in update_data:
                             counts["updated"]["summary"] += 1
-                        if "values" in update_data:
-                            counts["updated"]["values"] += 1
                         if "is_sse" in update_data:
                             counts["updated"]["sse"] += 1
                         if "language" in update_data:
@@ -401,7 +397,7 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
                 processed_count += 1
 
             if opts.verbose:
-                actions = [k for k in ("summary", "values", "language", "skills_raw") if k in job_result]
+                actions = [k for k in ("summary", "language", "skills_raw") if k in job_result]
                 if "is_sse" in job_result:
                     actions.append("SSE")
                 print(f"  ✓ Processed job {job['id'][:8]}... ({', '.join(actions) or 'no actions'})")
@@ -474,11 +470,6 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
     if task in ["all", "summary"] and job_result.get("summary"):
         update_data["summary"] = job_result["summary"]
 
-    if task in ["all", "values"] and job_result.get("values"):
-        update_data["values"] = job_result["values"]
-        if job_result.get("values_rated"):
-            update_data["values_rated"] = job_result["values_rated"]
-
     description = (job or {}).get("description") or ""
     # Gemini receives the whole prompt; the Ollama and Groq fallbacks cut long
     # prompts to fit their context, so their answers may come from part of it.
@@ -550,7 +541,7 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
             stored_language = (job or {}).get("language")
             if not stored_language or stored_language != new_language:
                 update_data["language"] = new_language
-        # For single-field tasks (summary, values, sse) the LLM still returns a
+        # For single-field tasks (summary, sse) the LLM still returns a
         # language field, but we intentionally don't write it — those runs are
         # scoped and should not mutate fields they weren't asked to update.
 
@@ -558,8 +549,6 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
 
 
 _MATCH_RELEVANT_KEYS = frozenset({
-    "values",
-    "values_rated",
     "skills",
     "work_type",
     "lat",
@@ -652,7 +641,7 @@ def _enqueue_job_match_recalc(job_id: str, db_client) -> None:
 def main():
     """CLI entry point."""
     parser = argparse.ArgumentParser(description="Unified post-processor for jobs")
-    parser.add_argument("--task", choices=["sse", "values", "summary", "language", "skills", "terms", "all"],
+    parser.add_argument("--task", choices=["sse", "summary", "language", "skills", "terms", "all"],
                        default="all", help="What to process. terms = benefits and education/experience requirements only.")
     parser.add_argument("--since-days", type=int, help="Process jobs created since N days ago")
     parser.add_argument("--force-language-reprocess", action="store_true",
@@ -737,8 +726,6 @@ def main():
 
     if result['updated'].get('summary', 0) > 0:
         print(f"Summaries updated: {result['updated']['summary']}")
-    if result['updated'].get('values', 0) > 0:
-        print(f"Values updated: {result['updated']['values']}")
     if result['updated'].get('sse', 0) > 0:
         print(f"SSE classifications updated: {result['updated']['sse']}")
     if result['updated'].get('language', 0) > 0:

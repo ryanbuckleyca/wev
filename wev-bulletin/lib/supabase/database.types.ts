@@ -813,6 +813,8 @@ export type Database = {
           org_governance_category: string | null;
           org_governance_subtype: string | null;
           org_sector_id: string | null;
+          org_values_list: string[] | null;
+          org_values_rated: Json | null;
           organization: string | null;
           organization_id: number | null;
           province: string | null;

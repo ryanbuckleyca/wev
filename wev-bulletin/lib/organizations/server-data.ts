@@ -11,6 +11,7 @@ import { buildSectorIndexCards, type SectorIndexCard } from './sector-index';
 import { buildGovernanceIndexCards, type GovernanceIndexCard } from './governance-index';
 import { fetchAllPagedRows } from '@/lib/supabase/fetch-all-rows';
 import type { OrgIndexEntry, OrgJobPosting, OrgRecord } from './types';
+import { EMPLOYER_VALUES_EMBED, withEmployerValues } from '@/lib/jobs/employer-values';
 
 export { ORG_CACHE_TAG };
 
@@ -263,7 +264,7 @@ const getOrganizationJobsCached = unstable_cache(
     let query = supabaseServer
       .from('jobs')
       .select(
-        'id, job_title, listing_url, date_posted, employment_type, location, municipality, province, work_type, skills, values, summary, wage, unit_text, min_value, max_value, hours_per_week, language',
+        `id, job_title, listing_url, date_posted, employment_type, location, municipality, province, work_type, skills, summary, wage, unit_text, min_value, max_value, hours_per_week, language, ${EMPLOYER_VALUES_EMBED}`,
         {
           count: 'exact',
         },
@@ -286,7 +287,7 @@ const getOrganizationJobsCached = unstable_cache(
       throw new Error(`getOrganizationJobs query error: ${error.message}`);
     }
 
-    const rows = jobs || [];
+    const rows = withEmployerValues(jobs || []);
     const labelMap = await resolveSkillLabels(supabaseServer, rows, parseLocale(locale));
 
     return {

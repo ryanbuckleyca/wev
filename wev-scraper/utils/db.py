@@ -112,7 +112,6 @@ def _job_row(job, source_id, *, organization_id=None):
         "sse_rating": job.get("sse_rating"),
         "sse_details": job.get("sse_details"),
         "is_sse": job.get("is_sse"),
-        "values": job.get("values") or [],
         "skills": job.get("skills") or [],
         "language": job.get("language") or "en",
         "organization_id": organization_id,

@@ -50,14 +50,12 @@ jobs:
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
           SHOULD_CLASSIFY: ${{ vars.SHOULD_CLASSIFY }}
           SHOULD_SUMMARIZE: ${{ vars.SHOULD_SUMMARIZE }}
-          SHOULD_TAG_VALUES: ${{ vars.SHOULD_TAG_VALUES }}
           SHOULD_TAG_SKILLS: ${{ vars.SHOULD_TAG_SKILLS }}
           SHOULD_GEOCODE: ${{ vars.SHOULD_GEOCODE }}
           SHOULD_OVERRIDE_EXISTING: ${{ vars.SHOULD_OVERRIDE_EXISTING }}
           SHOULD_RE_SUMMARIZE: ${{ vars.SHOULD_RE_SUMMARIZE }}
           SHOULD_RE_CLASSIFY: ${{ vars.SHOULD_RE_CLASSIFY }}
           SHOULD_RE_GEOCODE: ${{ vars.SHOULD_RE_GEOCODE }}
-          SHOULD_RE_TAG_VALUES: ${{ vars.SHOULD_RE_TAG_VALUES }}
           SHOULD_RE_TAG_SKILLS: ${{ vars.SHOULD_RE_TAG_SKILLS }}
           JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
         shell: bash

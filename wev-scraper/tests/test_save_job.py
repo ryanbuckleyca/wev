@@ -181,7 +181,6 @@ def test_build_update_row_preserves_description_when_scrape_empty(monkeypatch):
     monkeypatch.setenv("SHOULD_SUMMARIZE", "0")
     monkeypatch.setenv("SHOULD_CLASSIFY", "0")
     monkeypatch.setenv("SHOULD_GEOCODE", "0")
-    monkeypatch.setenv("SHOULD_TAG_VALUES", "0")
     monkeypatch.setenv("SHOULD_TAG_SKILLS", "0")
     from utils.db import _build_update_row
 

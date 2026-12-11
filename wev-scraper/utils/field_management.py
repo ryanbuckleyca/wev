@@ -51,14 +51,6 @@ def get_field_groups():
             "description": "Work type detection from location text (remote/hybrid/office)"
         },
 
-        # Values tagging fields
-        "values": {
-            "fields": ["values"],
-            "process_flag": "SHOULD_TAG_VALUES",
-            "reprocess_flag": "SHOULD_RE_TAG_VALUES",
-            "description": "Work values tagging using predefined taxonomy"
-        },
-
         # Skills tagging fields
         "skills": {
             "fields": ["skills"],
