@@ -124,7 +124,7 @@ def test_review_write_reports_mapping_failure(monkeypatch, capsys):
     monkeypatch.setattr(review, "update_for", lambda ex: None)
     row = {"id": 7, "name": "Org", "website": "https://org.example", "values_raw": None}
     ex = ov.ValuesExtraction("extracted", items=["Respect"], source_url="https://org.example/about")
-    assert review.write(row, ex, ["Respect"], dry_run=False) is False
+    assert review.write(row, ex, ["Respect"], dry_run=False) == "mapping_failed"
     assert "nothing written" in capsys.readouterr().out
 
 
@@ -361,6 +361,10 @@ def test_eval_list_score_counts_matches_and_extras():
     assert list_score(gold, []) == (0, 0)
     # A label and its gloss match one gold label: the second form is an extra.
     assert list_score(gold, ["Respect", "Équité", "Equity"]) == (2, 1)
+    # Overlapping spellings: label 1 accepts A or B, label 2 only A. Returning A and B
+    # must match both, not let label 1 take A and leave label 2 unmatched.
+    overlap = {"values_raw": ["A", "Z"], "values_raw_en": ["B", "A"]}
+    assert list_score(overlap, ["A", "B"]) == (2, 0)
 
 
 def test_eval_exact_list_needs_complete_gold_and_no_extras():

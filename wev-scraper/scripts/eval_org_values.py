@@ -70,6 +70,27 @@ def org_metrics(tp: int, fp: int, fn: int) -> tuple[float | None, float | None]:
     return prec, rec
 
 
+def _max_matching(labels: list[set[str]], returned: set[str]) -> int:
+    """Largest one-to-one pairing of gold labels (sets of accepted spellings) to returned labels.
+
+    Augmenting paths (Kuhn's algorithm): a label whose spellings overlap
+    another's never takes the only match the other one has.
+    """
+    owner: dict[str, int] = {}  # returned label -> index of the gold label it is paired with
+
+    def assign(i: int, seen: set[str]) -> bool:
+        for x in sorted(labels[i] & returned):
+            if x in seen:
+                continue
+            seen.add(x)
+            if x not in owner or assign(owner[x], seen):
+                owner[x] = i
+                return True
+        return False
+
+    return sum(assign(i, set()) for i in range(len(labels)))
+
+
 def list_score(gold_org: dict, items: list[str]) -> tuple[float, int]:
     """(gold labels matched, returned labels outside that gold list) for one org.
 
@@ -91,14 +112,8 @@ def list_score(gold_org: dict, items: list[str]) -> tuple[float, int]:
     for labels in lists:
         # One-to-one: each gold label takes at most one returned label, so
         # returning a label and its gloss counts the second one as an extra.
-        unused = set(got_norm)
-        matched = 0
-        for forms in labels:
-            hit = next((x for x in sorted(forms) if x in unused), None)
-            if hit is not None:
-                unused.discard(hit)
-                matched += 1
-        extra = len(unused)
+        matched = _max_matching(labels, got_norm)
+        extra = len(got_norm) - matched
         score = (matched / len(labels), -extra, matched * len(gold) / len(labels))
         if best is None or score[:2] > best[:2]:
             best = score

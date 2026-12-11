@@ -182,21 +182,30 @@ def source_for(row: dict, ex: ValuesExtraction, *, ask: bool = False) -> str | N
         print(f"  that is not on the organization's own site ({', '.join(sorted(hosts))}).")
 
 
-def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool, source_url: str | None = None) -> bool:
+def write(row: dict, ex: ValuesExtraction, items: list[str], dry_run: bool, source_url: str | None = None) -> str:
+    """Write the reviewed values; returns written | dry_run | mapping_failed | changed."""
     final = ValuesExtraction("extracted" if items else "absent", items=items,
                              source_url=(source_url or ex.source_url) if items else None)
     update = update_for(final)
     if update is None:
         print("  Knowdell mapping is unavailable right now; nothing written (try again later).")
-        return False
+        return "mapping_failed"
     if dry_run:
         print(f"  (dry run) would write: {json.dumps(update, ensure_ascii=False)[:200]}")
-        return False  # nothing written, so nothing to remember
+        return "dry_run"  # nothing written, so nothing to remember
     if not write_update(row, update):
         print("  skipped: this organization's values or website changed meanwhile (nothing written).")
-        return False
+        return "changed"
     print("  written.")
-    return True
+    return "written"
+
+
+def write_and_track(row: dict, ex: ValuesExtraction, items: list[str], args, source_url: str | None = None) -> bool:
+    """write(), noting a mapping failure in args.unwritten; True only when written."""
+    status = write(row, ex, items, args.dry_run, source_url)
+    if status == "mapping_failed":
+        args.unwritten.append(row["id"])
+    return status == "written"
 
 
 def openable_url(url: str | None) -> str | None:
@@ -241,7 +250,7 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
                 continue
             source = source_for(row, ex)
             if source and confirm(f"  Write {len(items)} values from {safe(source)}?"):
-                if write(row, ex, items, args.dry_run, source):
+                if write_and_track(row, ex, items, args, source):
                     record(decisions, row, ex, "accepted", items, note, source, args.target)
                 return True
             continue
@@ -256,13 +265,13 @@ def review_one(row: dict, ex: ValuesExtraction, args, decisions: Path) -> bool:
             # The source page can be corrected too, including on its own.
             source = source_for(row, ex, ask=True)
             if source and confirm(f"  Write {len(items)} values from {safe(source)}?"):
-                if write(row, ex, items, args.dry_run, source):
+                if write_and_track(row, ex, items, args, source):
                     record(decisions, row, ex, "edited", items, note, source, args.target)
                 return True
             continue
         if key == "x":
             if confirm("  Mark as checked, no published values?"):
-                if write(row, ex, [], args.dry_run):
+                if write_and_track(row, ex, [], args):
                     record(decisions, row, ex, "no_values", [], note, None, args.target)
                 return True
             continue
@@ -303,6 +312,7 @@ def main() -> int:
     args = ap.parse_args()
     if args.limit is not None and args.limit < 0:
         ap.error("--limit must be 0 or more")
+    args.unwritten = []  # orgs whose decision could not be saved (Knowdell mapping down)
     args.target = DB_TARGET  # the database actually selected (decided in the backfill module)
     args.decisions = args.decisions or default_decisions(args.target)
 
@@ -348,7 +358,7 @@ def main() -> int:
         if clear and not args.all:
             if args.write_clear:
                 auto += 1
-                if write(row, ex, ex.items, args.dry_run):
+                if write_and_track(row, ex, ex.items, args):
                     # An empty clear result is a "publishes nothing" verdict: record it
                     # as no_values so it maps to an absent gold label, not extracted.
                     if ex.items:
@@ -372,12 +382,18 @@ def main() -> int:
     elif current is not None:
         print("\n" + (f"resume with --after-id {resume}" if resume else "resume by running again without --after-id")
               + ("" if quit_early else " to skip the orgs checked above"))
+    # --after-id would pass these by, so name them with a targeted retry.
     if failed:
-        # --after-id would pass these by, so name them with a targeted retry.
-        print(f"{len(failed)} organizations hit an extraction error and were not reviewed; "
-              f"retry them with --ids {','.join(map(str, failed))}")
+        print(f"{len(failed)} organizations hit an extraction error and were not reviewed.")
+    if args.unwritten:
+        print(f"{len(args.unwritten)} organizations were not written because the Knowdell mapping was unavailable.")
+    retry = sorted(set(failed) | set(args.unwritten))
+    if retry:
+        print(f"retry them with --ids {','.join(map(str, retry))}")
     print(f"\ndone: reviewed {shown}, wrote {written} clear cases automatically. Decisions: {args.decisions}")
-    return 1 if aborted else 0
+    # Dry runs and "changed meanwhile" skips are expected; errors and mapping
+    # failures leave requested work undone, so automation must see a failure.
+    return 1 if aborted or retry else 0
 
 
 if __name__ == "__main__":

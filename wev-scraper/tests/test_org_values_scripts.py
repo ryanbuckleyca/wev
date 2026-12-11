@@ -54,12 +54,15 @@ class _Args:
     dry_run = True
     target = "local"
 
+    def __init__(self):
+        self.unwritten = []
+
 
 def test_accepting_a_list_without_source_asks_for_an_employer_page(monkeypatch, tmp_path):
     row = {"id": 7, "name": "Org", "website": "https://org.example"}
     ex = ValuesExtraction("absent", dropped=["Respect", "Equity"], flags=["model_list_rejected"])
     writes = []
-    monkeypatch.setattr(review, "write", lambda r, e, items, dry, src=None: writes.append((items, src)) or True)
+    monkeypatch.setattr(review, "write", lambda r, e, items, dry, src=None: writes.append((items, src)) or "written")
     # a → off-site URL rejected → employer URL accepted → confirm
     _answers(monkeypatch, "a", "https://elsewhere.example/values", "https://org.example/about", "y")
     assert review.review_one(row, ex, _Args(), tmp_path / "d.jsonl") is True
@@ -184,7 +187,7 @@ def test_edit_can_correct_only_the_source_page(monkeypatch, tmp_path):
     row = {"id": 7, "name": "Org", "website": "https://org.example"}
     ex = ValuesExtraction("extracted", items=["Respect", "Equity"], source_url="https://org.example/careers")
     writes = []
-    monkeypatch.setattr(review, "write", lambda r, e, items, dry, src=None: writes.append((items, src)) or True)
+    monkeypatch.setattr(review, "write", lambda r, e, items, dry, src=None: writes.append((items, src)) or "written")
     # e → Enter keeps the list → off-site URL rejected → employer page → confirm
     _answers(monkeypatch, "e", "", "https://elsewhere.example/v", "https://org.example/about", "y")
     assert review.review_one(row, ex, _Args(), tmp_path / "d.jsonl") is True
@@ -195,7 +198,7 @@ def test_edit_keeps_the_current_source_on_enter(monkeypatch, tmp_path):
     row = {"id": 7, "name": "Org", "website": "https://org.example"}
     ex = ValuesExtraction("extracted", items=["Respect"], source_url="https://org.example/about")
     writes = []
-    monkeypatch.setattr(review, "write", lambda r, e, items, dry, src=None: writes.append((items, src)) or True)
+    monkeypatch.setattr(review, "write", lambda r, e, items, dry, src=None: writes.append((items, src)) or "written")
     _answers(monkeypatch, "e", "Respect | Equity", "", "y")
     assert review.review_one(row, ex, _Args(), tmp_path / "d.jsonl") is True
     assert writes == [(["Respect", "Equity"], "https://org.example/about")]
@@ -215,7 +218,7 @@ def test_review_write_skips_rows_checked_meanwhile(monkeypatch):
     monkeypatch.setattr(review, "write_update", lambda row, update: False)
     row = {"id": 7, "name": "Org", "website": "https://org.example", "values_raw": None}
     ex = ValuesExtraction("extracted", items=["Respect"], source_url="https://org.example/about")
-    assert review.write(row, ex, ["Respect"], dry_run=False) is False
+    assert review.write(row, ex, ["Respect"], dry_run=False) == "changed"
 
 
 def test_review_display_strips_terminal_control_codes(capsys):
@@ -239,7 +242,7 @@ def test_write_clear_is_recorded_as_a_decision(monkeypatch, tmp_path):
     ex = ValuesExtraction("extracted", items=["Respect"], source_url="https://org.example/about")
     monkeypatch.setattr(review, "fetch_rows", lambda ids, limit, recheck, after_id=0: [r for r in rows if r["id"] > after_id])
     monkeypatch.setattr(review, "extract_published_values", lambda *a, **k: ex)
-    monkeypatch.setattr(review, "write", lambda *a, **k: True)
+    monkeypatch.setattr(review, "write", lambda *a, **k: "written")
     path = tmp_path / "d.jsonl"
     monkeypatch.setattr("sys.argv", ["review_org_values", "--write-clear", "--decisions", str(path)])
     review.main()
@@ -326,7 +329,7 @@ def test_write_clear_records_empty_result_as_no_values(monkeypatch, tmp_path):
     ex = ValuesExtraction("absent", reason="no_values_published")
     monkeypatch.setattr(review, "fetch_rows", lambda ids, limit, recheck, after_id=0: [r for r in rows if r["id"] > after_id])
     monkeypatch.setattr(review, "extract_published_values", lambda *a, **k: ex)
-    monkeypatch.setattr(review, "write", lambda *a, **k: True)
+    monkeypatch.setattr(review, "write", lambda *a, **k: "written")
     path = tmp_path / "d.jsonl"
     monkeypatch.setattr("sys.argv", ["review_org_values", "--write-clear", "--decisions", str(path)])
     review.main()
@@ -385,11 +388,18 @@ def test_review_error_streak_resets_after_a_success(monkeypatch, tmp_path):
     rows = [{"id": i, "name": f"o{i}", "website": "https://x.org", "values_raw": None} for i in range(1, 11)]
     monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
     monkeypatch.setattr(review, "MAX_CONSECUTIVE_ERRORS", 3)
-    # Errors on every org except 3, 6 and 9: never three in a row.
-    monkeypatch.setattr(review, "extract_published_values", lambda name, website: ValuesExtraction(
-        "absent") if int(name[1:]) in (3, 6, 9) else ValuesExtraction("error", reason="llm_error"))
+    checked = []
+
+    # Errors on every org except 3, 6 and 9: never three in a row, so no early stop.
+    def extract(name, website):
+        checked.append(name)
+        ok = int(name[1:]) in (3, 6, 9)
+        return ValuesExtraction("absent") if ok else ValuesExtraction("error", reason="llm_error")
+
+    monkeypatch.setattr(review, "extract_published_values", extract)
     monkeypatch.setattr("sys.argv", ["review_org_values", "--decisions", str(tmp_path / "d.jsonl")])
-    assert review.main() == 0
+    assert review.main() == 1  # still a failure: the errored orgs were left undone
+    assert len(checked) == 10
 
 
 def test_review_names_errored_orgs_that_the_resume_cursor_passes(monkeypatch, tmp_path, capsys):
@@ -398,6 +408,31 @@ def test_review_names_errored_orgs_that_the_resume_cursor_passes(monkeypatch, tm
     monkeypatch.setattr(review, "extract_published_values", lambda name, website: ValuesExtraction(
         "error", reason="llm_error") if name in ("o2", "o4") else ValuesExtraction("absent"))
     monkeypatch.setattr("sys.argv", ["review_org_values", "--decisions", str(tmp_path / "d.jsonl")])
-    assert review.main() == 0
+    assert review.main() == 1  # errored orgs leave work undone
     out = capsys.readouterr().out
     assert "--after-id 5" in out and "retry them with --ids 2,4" in out
+
+
+def test_review_fails_when_write_clear_mapping_is_down(monkeypatch, tmp_path, capsys):
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org", "values_raw": None} for i in range(1, 4)]
+    monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
+    monkeypatch.setattr(review, "extract_published_values", lambda *a: ValuesExtraction("extracted", items=["Respect"]))
+    monkeypatch.setattr(review, "update_for", lambda ex: None)  # Knowdell mapping unavailable
+    path = tmp_path / "d.jsonl"
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--write-clear", "--decisions", str(path)])
+    assert review.main() == 1
+    assert "retry them with --ids 1,2,3" in capsys.readouterr().out
+    assert not path.exists()
+
+
+def test_review_dry_run_and_changed_rows_still_succeed(monkeypatch, tmp_path):
+    rows = [{"id": i, "name": f"o{i}", "website": "https://x.org", "values_raw": None} for i in range(1, 4)]
+    monkeypatch.setattr(review, "fetch_rows", _paged(rows, []))
+    monkeypatch.setattr(review, "extract_published_values", lambda *a: ValuesExtraction("extracted", items=["Respect"]))
+    monkeypatch.setattr(review, "update_for", lambda ex: {"values_raw": ex.items})
+    monkeypatch.setattr(review, "write_update", lambda row, update: False)  # changed meanwhile
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--write-clear", "--decisions", str(tmp_path / "d.jsonl")])
+    assert review.main() == 0
+    monkeypatch.setattr("sys.argv", ["review_org_values", "--write-clear", "--dry-run",
+                                     "--decisions", str(tmp_path / "d.jsonl")])
+    assert review.main() == 0
