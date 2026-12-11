@@ -231,7 +231,7 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
 
         return "".join(prompt_parts)
 
-    def _parse_unified_response(self, response: str, expected_jobs: int, max_values: int = 5) -> Dict[str, Any]:
+    def _parse_unified_response(self, response: str, expected_jobs: int) -> Dict[str, Any]:
         """Parse the unified response into structured results.
 
         Handles all LLM output styles:

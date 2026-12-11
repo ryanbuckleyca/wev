@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(15);
+select plan(19);
 
 -- ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -29,15 +29,24 @@ on conflict (concept_uri) do update
 set embedding = excluded.embedding,
     preferred_label_en = excluded.preferred_label_en;
 
--- Job: remote, Ottawa, values=[community,care], skills=[exact, semantic-2]
+-- A job's work values are its employer's (organizations.values_list).
+\set values_org_id 900005
+insert into public.organizations (id, name, slug, values_list, values_rated)
+values (
+  :values_org_id, 'pgTAP Values Org', 'pgtap-values-org-900005',
+  array['community', 'care'],
+  '[{"value": "community", "rank": 1}, {"value": "care", "rank": 2}]'::jsonb
+) on conflict (id) do update
+set values_list = excluded.values_list, values_rated = excluded.values_rated;
+
+-- Job: remote, Ottawa, employer values=[community,care], skills=[exact, semantic-2]
 insert into public.jobs (
-  id, source_id, job_title, organization, listing_url,
-  skills, values, work_type, lat, lng, municipality, province
+  id, source_id, job_title, organization, organization_id, listing_url,
+  skills, work_type, lat, lng, municipality, province
 ) values (
-  :test_job_id, :test_source_id, 'pgTAP Test Job', 'Test Org',
+  :test_job_id, :test_source_id, 'pgTAP Test Job', 'pgTAP Values Org', :values_org_id,
   'https://example.com/pgtap-job',
   array['pgtap-skill-exact', 'pgtap-skill-semantic-2'],
-  array['community', 'care'],
   'remote', 45.4215, -75.6972, 'Ottawa', 'ON'
 ) on conflict (id) do nothing;
 
@@ -166,18 +175,18 @@ select ok(
 \set test_org_id 900004
 
 -- Match enqueue requires jobs.is_sse = true, which needs an SSE org.
-insert into public.organizations (id, name, slug, is_sse)
-values (:test_org_id, 'pgTAP SSE Org', 'pgtap-sse-org-900004', true)
-on conflict (id) do update set is_sse = excluded.is_sse;
+insert into public.organizations (id, name, slug, is_sse, values_list)
+values (:test_org_id, 'pgTAP SSE Org', 'pgtap-sse-org-900004', true, array['community'])
+on conflict (id) do update
+set is_sse = excluded.is_sse, values_list = excluded.values_list;
 
 insert into public.jobs (
   id, source_id, job_title, organization, organization_id, listing_url,
-  skills, values, work_type, lat, lng, municipality, province, is_sse
+  skills, work_type, lat, lng, municipality, province, is_sse
 ) values (
   :test_job_id_2, :test_source_id, 'pgTAP Test Job 2', 'pgTAP SSE Org', :test_org_id,
   'https://example.com/pgtap-job-2',
   array['pgtap-skill-exact'],
-  array['community'],
   'remote', 45.4215, -75.6972, 'Ottawa', 'ON', true
 ) on conflict (id) do nothing;
 
@@ -229,11 +238,11 @@ select ok(
 
 insert into public.jobs (
   id, source_id, job_title, organization, organization_id, listing_url,
-  skills, values, work_type, is_sse
+  skills, work_type, is_sse
 ) values (
   :sse_promote_job_id, :test_source_id, 'pgTAP SSE Promote Job', 'pgTAP SSE Org',
   :test_org_id, 'https://example.com/pgtap-sse-promote',
-  array['pgtap-skill-exact'], array['community'], 'remote', false
+  array['pgtap-skill-exact'], 'remote', false
 ) on conflict (id) do nothing;
 
 delete from public.job_match_recalc_queue where job_id = :sse_promote_job_id;
@@ -260,13 +269,18 @@ select ok(
 \set weighted_user_id '''00000000-0000-0000-0000-000000000005'''
 \set value_only_job_id '''00000000-0000-0000-0000-000000000006'''
 
--- Value-only job: matchable on values, but absent from every skill candidate set.
+-- Value-only job: matchable on its employer's values, but absent from every
+-- skill candidate set.
+\set value_only_org_id 900006
+insert into public.organizations (id, name, slug, values_list)
+values (:value_only_org_id, 'pgTAP Value-Only Org', 'pgtap-value-only-org-900006', array['community'])
+on conflict (id) do update set values_list = excluded.values_list;
+
 insert into public.jobs (
-  id, source_id, job_title, organization, listing_url, values
+  id, source_id, job_title, organization, organization_id, listing_url
 ) values (
-  :value_only_job_id, :test_source_id, 'pgTAP Value-Only Job', 'Test Org',
-  'https://example.com/pgtap-value-only-job',
-  array['community']
+  :value_only_job_id, :test_source_id, 'pgTAP Value-Only Job', 'pgTAP Value-Only Org',
+  :value_only_org_id, 'https://example.com/pgtap-value-only-job'
 ) on conflict (id) do nothing;
 
 -- Weighted profile: ranked values_rated flips v_use_weighted on; a real skill
@@ -299,6 +313,51 @@ select ok(
   'weighted path: shared_skills is coalesced, never null'
 );
 
+-- ─── Test 8: values follow the employer ──────────────────────────────────────
+
+-- Shared values come from the employer, not the job row.
+update public.jobs set values = array['Advancement'] where id = :value_only_job_id;
+select recalculate_matches_for_user(:weighted_user_id);
+
+select ok(
+  (select shared_values = array['community'] from public.job_matches
+   where user_id = :weighted_user_id and job_id = :value_only_job_id),
+  'employer values: shared values come from the employer, not jobs.values'
+);
+
+-- Editing jobs.values no longer enqueues anything: it is not read.
+delete from public.job_match_recalc_queue where job_id = :test_job_id_2;
+update public.jobs set values = array['Advancement'] where id = :test_job_id_2;
+
+select ok(
+  not exists(select 1 from public.job_match_recalc_queue where job_id = :test_job_id_2),
+  'employer values: editing jobs.values does not enqueue recalc'
+);
+
+-- Changing an employer's values enqueues each of its SSE jobs.
+update public.organizations set values_list = array['community', 'care'] where id = :test_org_id;
+
+select ok(
+  exists(
+    select 1 from public.job_match_recalc_queue
+     where job_id = :test_job_id_2 and processed_at is null
+  ),
+  'employer values: changing an organization''s values enqueues its SSE jobs'
+);
+
+-- A value-only job whose employer clears its values stops qualifying: the
+-- next recalculation deletes its old match instead of leaving a stale score.
+update public.organizations set values_list = '{}' where id = :value_only_org_id;
+select recalculate_matches_for_user(:weighted_user_id);
+
+select ok(
+  not exists(
+    select 1 from public.job_matches
+     where user_id = :weighted_user_id and job_id = :value_only_job_id
+  ),
+  'employer values: a job that no longer qualifies loses its old match'
+);
+
 -- ─── Cleanup ─────────────────────────────────────────────────────────────────
 
 delete from public.job_match_recalc_queue
@@ -309,7 +368,8 @@ delete from public.job_skills where job_id in (:test_job_id, :test_job_id_2);
 delete from public.profiles    where id in (:test_user_id, :weighted_user_id);
 delete from public.jobs
  where id in (:test_job_id, :test_job_id_2, :value_only_job_id, :sse_promote_job_id);
-delete from public.organizations where id = :test_org_id;
+delete from public.organizations
+ where id in (:test_org_id, :values_org_id, :value_only_org_id);
 delete from public.sources     where id = :test_source_id;
 delete from public.esco_skills where concept_uri like 'pgtap-%';
 

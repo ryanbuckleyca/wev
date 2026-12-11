@@ -4,11 +4,13 @@
 -- employer's own website (organizations.values_list / values_rated, filled by
 -- the organization assessment), not from an AI reading each posting.
 --
--- 1. recalculate_matches_for_user scores values against the job's employer.
+-- 1. recalculate_matches_for_user scores values against the job's employer,
+--    and deletes a user's matches for jobs that no longer qualify.
 -- 2. matched_jobs exposes org_values_list / org_values_rated for job cards.
 -- 3. Match recalculation follows the employer: a change to an organization's
 --    values re-scores its SSE jobs, and a job moving to another employer is
 --    re-scored. jobs."values" / values_rated no longer trigger anything.
+-- 4. Every profile is re-scored once, so stored matches follow the new rule.
 --
 -- jobs."values" and jobs.values_rated are left in place and unread; dropping
 -- them is a later migration, once no deployed code writes them.
@@ -20,6 +22,9 @@ CREATE OR REPLACE FUNCTION public.recalculate_matches_for_user(p_user_id uuid)
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
+ -- Pinned: privileged code must not resolve names through the caller's path.
+ -- The scoring table is created and referenced as pg_temp._temp_skill_scores.
+ SET search_path = public, pg_temp
 AS $function$
 DECLARE
   v_user_values     text[];
@@ -62,9 +67,27 @@ BEGIN
 
   SELECT COALESCE(SUM(score), 0) INTO v_user_skills_sum_score FROM profile_skills WHERE user_id = p_user_id;
 
+  -- 3. Drop matches for jobs that no longer qualify. Only qualifying jobs are
+  --    upserted below, so without this a job whose employer cleared its values
+  --    (and that has no skills) would keep its old score forever.
+  DELETE FROM job_matches jm
+  WHERE jm.user_id = p_user_id
+    AND NOT EXISTS (
+      SELECT 1
+      FROM jobs j
+      LEFT JOIN organizations o ON o.id = j.organization_id
+      WHERE j.id = jm.job_id
+        AND (
+          (o.values_list IS NOT NULL AND array_length(o.values_list, 1) IS NOT NULL)
+          OR (j.skills IS NOT NULL AND array_length(j.skills, 1) IS NOT NULL)
+          OR (j.skill_details IS NOT NULL AND jsonb_typeof(j.skill_details) = 'array'
+              AND jsonb_array_length(j.skill_details) > 0)
+        )
+    );
+
   -- 4. Calculate Semantic Scores (Skills)
-  DROP TABLE IF EXISTS _temp_skill_scores;
-  CREATE TEMPORARY TABLE _temp_skill_scores (
+  DROP TABLE IF EXISTS pg_temp._temp_skill_scores;
+  CREATE TEMPORARY TABLE pg_temp._temp_skill_scores (
       job_id UUID PRIMARY KEY,
       skill_score FLOAT,
       shared_skills TEXT[]
@@ -72,7 +95,7 @@ BEGIN
 
   IF v_user_skill_embedding IS NOT NULL AND v_user_skills_sum_score > 0 THEN
       -- Phrase path: person ESCO embedding × job raw-phrase embedding.
-      INSERT INTO _temp_skill_scores (job_id, skill_score, shared_skills)
+      INSERT INTO pg_temp._temp_skill_scores (job_id, skill_score, shared_skills)
       WITH top_jobs AS (
         SELECT id
         FROM jobs
@@ -184,7 +207,7 @@ BEGIN
       FROM phrase_results;
 
       -- Fallback: jobs with no phrase embedding still use ESCO tags.
-      INSERT INTO _temp_skill_scores (job_id, skill_score, shared_skills)
+      INSERT INTO pg_temp._temp_skill_scores (job_id, skill_score, shared_skills)
       WITH top_jobs AS (
         SELECT id
         FROM jobs
@@ -205,7 +228,7 @@ BEGIN
         JOIN top_jobs tj ON tj.id = js.job_id
         JOIN esco_skills es ON es.concept_uri = js.skill_id
         WHERE es.embedding IS NOT NULL
-          AND js.job_id NOT IN (SELECT job_id FROM _temp_skill_scores)
+          AND js.job_id NOT IN (SELECT job_id FROM pg_temp._temp_skill_scores)
           AND NOT EXISTS (
             SELECT 1 FROM jobs j
             WHERE j.id = js.job_id
@@ -335,7 +358,7 @@ BEGIN
         COALESCE(ts.shared_skills, '{}'::text[]) AS shared_skills
       FROM valid_jobs vj
       LEFT JOIN value_computed vc ON vc.job_id = vj.id
-      LEFT JOIN _temp_skill_scores ts ON ts.job_id = vj.id
+      LEFT JOIN pg_temp._temp_skill_scores ts ON ts.job_id = vj.id
     ),
     scored AS (
       SELECT user_id, job_id,
@@ -442,7 +465,7 @@ BEGIN
         COALESCE(ts.shared_skills, '{}'::text[]) AS shared_skills
       FROM valid_jobs vj
       LEFT JOIN value_computed vc ON vc.job_id = vj.id
-      LEFT JOIN _temp_skill_scores ts ON ts.job_id = vj.id
+      LEFT JOIN pg_temp._temp_skill_scores ts ON ts.job_id = vj.id
     ),
     scored AS (
       SELECT user_id, job_id,
@@ -652,7 +675,14 @@ comment on function public.trigger_recalculate_org_job_matches() is
   'A job''s values are its employer''s: when an organization''s values change, '
   're-score its SSE jobs.';
 
-revoke all on function public.trigger_recalculate_org_job_matches() from public, anon, authenticated;
+-- A trigger body, never a callable RPC: no role may execute it directly.
+insert into private.restricted_rpc (function_name, allowed_roles, is_optional, rationale)
+values (
+  'trigger_recalculate_org_job_matches', '{}', false,
+  'Trigger body only (trg_org_values_changed): never a callable RPC.'
+);
+
+select private.apply_restricted_rpc_grants();
 
 drop trigger if exists trg_org_values_changed on public.organizations;
 
@@ -660,3 +690,19 @@ create trigger trg_org_values_changed
 after update of values_list, values_rated
 on public.organizations
 for each row execute function public.trigger_recalculate_org_job_matches();
+
+-- ---------------------------------------------------------------------------
+-- 4. Re-score every profile once, so no stored match keeps a value score from
+--    the old per-posting values (and no longer-qualifying job keeps a row).
+--    recalculate_matches_for_job recalculates every profile anyway, so this is
+--    the same work one queued job would do, done once and synchronously.
+-- ---------------------------------------------------------------------------
+do $rescore$
+declare
+  v_profile_id uuid;
+begin
+  for v_profile_id in select id from public.profiles loop
+    perform public.recalculate_matches_for_user(v_profile_id);
+  end loop;
+end;
+$rescore$;

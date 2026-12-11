@@ -1,10 +1,11 @@
 #!/usr/bin/env python
 """Unified post-processor using the unified LLM approach.
 
-Replaces separate classify_existing_jobs.py, tag_job_values.py, and tag_job_skills.py.
+Replaces separate classify_existing_jobs.py, tag_job_values.py, and tag_job_skills.py
+with a single unified processor that extracts all data in one LLM call.
+
 Work values are not read from postings: a job's values are its employer's
 (organizations.values_list, from the organization assessment).
-with a single unified processor that extracts all data in one LLM call.
 
 Usage:
     python unified_post_processor.py [--task sse|summary|all] [--page-limit N]
