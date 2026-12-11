@@ -2110,13 +2110,13 @@ def test_assessed_org_result_evidence_key_is_optional_on_python_310():
 # ---------------------------------------------------------------------------
 
 
-def _with_mission(en=None, fr=None, statements=(), flags=("mission via=extracted",)):
+def _with_mission(en=None, fr=None, statements=(), flags=("mission via=extracted",), page_lang=None):
     return {
         "canonical_name": "IDS",
         "mission_statement_en": en,
         "mission_statement_fr": fr,
         "flags": list(flags),
-        "evidence": {"values": {"statements": list(statements)}},
+        "evidence": {"values": {"statements": list(statements), "language": page_lang}},
     }
 
 
@@ -2248,3 +2248,16 @@ def test_assess_drops_a_mission_the_search_does_not_contain():
     fields = _result_to_db_fields(outcome.result)
     assert fields["mission_statement"] is None
     assert fields["mission_statement_en"] is None
+
+
+def test_a_short_site_mission_takes_the_language_of_its_page():
+    from utils.organization_assessment import verify_mission
+
+    official = {"kind": "mission", "heading": "Mission", "url": "https://mdj.org",
+                "text": "Offrir un milieu de vie aux jeunes."}  # too short to detect
+    with patch("utils.organization_assessment._translate_text",
+               return_value="To offer young people a place to belong.") as translate:
+        result = verify_mission(_with_mission(statements=[official], page_lang="fr"), "")
+    assert result["mission_statement_fr"] == official["text"]
+    assert result["mission_statement_en"] == "To offer young people a place to belong."
+    translate.assert_called_once_with(official["text"], "en")

@@ -868,15 +868,19 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
     """
     from utils.org_values import normalize_for_match
 
-    statements = ((result.get("evidence") or {}).get("values") or {}).get("statements") or []
+    values_step = (result.get("evidence") or {}).get("values") or {}
+    statements = values_step.get("statements") or []
     by_kind = {st.get("kind"): st for st in statements if isinstance(st, dict) and st.get("text")}
     official = next((by_kind[k] for k in _MISSION_KINDS if k in by_kind), None)
     flags = list(result.get("flags") or [])
 
     if official:
         text = str(official["text"]).strip()
+        # Short texts are too short to detect: fall back to the language the
+        # values step recorded for the employer's pages.
         lang = _detect_text_language(text).language
-        lang = lang if lang in ("en", "fr") else "en"
+        if lang not in ("en", "fr"):
+            lang = values_step.get("language") if values_step.get("language") in ("en", "fr") else "en"
         other = "fr" if lang == "en" else "en"
         current = {"en": result.get("mission_statement_en"), "fr": result.get("mission_statement_fr")}
         same = normalize_for_match(current[lang] or "") == normalize_for_match(text)
