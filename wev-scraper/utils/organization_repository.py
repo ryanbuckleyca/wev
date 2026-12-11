@@ -32,6 +32,32 @@ def _without_generated_columns(payload: dict) -> dict:
     return {k: v for k, v in payload.items() if k not in _GENERATED_ORG_COLUMNS}
 
 
+def save_assessment_evidence(client, org_id: int, evidence: dict | None) -> bool:
+    """Store what the model read for one assessment of *org_id*.
+
+    *evidence* is ``AssessedOrgResult["evidence"]``. Never raises: losing the
+    record must not stop the organization itself from being saved.
+    """
+    if not evidence:
+        return False
+    row = {
+        "organization_id": org_id,
+        "model": evidence.get("model"),
+        "search_query": evidence.get("search_query"),
+        "search_text": evidence.get("search_text"),
+        "sources": evidence.get("sources") or [],
+        "values_evidence": evidence.get("values"),
+    }
+    if not (row["search_text"] or row["values_evidence"]):
+        return False
+    try:
+        client.table("organization_assessment_evidence").insert(row).execute()
+        return True
+    except Exception as exc:  # noqa: BLE001 - evidence is best effort
+        logger.warning("save_assessment_evidence failed for org_id=%s: %s", org_id, exc)
+        return False
+
+
 def escape_like(s: str) -> str:
     """Escape % and _ for ILIKE so they're treated literally.
 
@@ -164,6 +190,9 @@ class OrganizationRepository:
                 "OrganizationRepository: find_existing_slugs failed: %s", exc
             )
             return set()
+
+    def save_assessment_evidence(self, org_id: int, evidence: dict | None) -> bool:
+        return save_assessment_evidence(self._supabase, org_id, evidence)
 
     def insert(self, row: dict) -> dict | None:
         row = _without_generated_columns(row)

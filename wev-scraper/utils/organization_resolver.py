@@ -338,6 +338,7 @@ class OrganizationResolver:
         )
         if row is None:
             return None
+        evidence = row.pop("_evidence", None)
 
         # Assessor may discover a website — retry DB match before inserting.
         # Use org identity for any website (marketplace/social included).
@@ -367,7 +368,7 @@ class OrganizationResolver:
         if assessed_website and not row.get("website"):
             row["website"] = assessed_website
 
-        return self._insert_or_resolve_conflict(row, cache_key, ctx.job_id)
+        return self._insert_or_resolve_conflict(row, cache_key, ctx.job_id, evidence=evidence)
 
     def _resolve_minimal(self, ctx: JobContext, cache_key: str, canonical_loc: str) -> int | None:
         logger.warning(
@@ -420,6 +421,7 @@ class OrganizationResolver:
 
     def _insert_or_resolve_conflict(
         self, row: dict, cache_key: str, job_id: str | None = None,
+        evidence: dict | None = None,
     ) -> int | None:
         for _attempt in range(3):
             try:
@@ -427,6 +429,9 @@ class OrganizationResolver:
                 if data:
                     org_id = data["id"]
                     self._cache.set(cache_key, org_id)
+                    # Only for a row this assessment created: a conflict below
+                    # resolves to an existing org whose fields it did not write.
+                    self._repo.save_assessment_evidence(org_id, evidence)
                     return org_id
                 return None
             except Exception as exc:

@@ -421,6 +421,12 @@ def persist_org_assessment_outcome(
             for key in values_part:  # someone else checked the values meanwhile
                 filtered.pop(key, None)
 
+    result = getattr(outcome, "result", None)
+    if result:
+        from utils.organization_repository import save_assessment_evidence
+
+        save_assessment_evidence(supabase, oid, result.get("evidence"))
+
     # Reflect both the admin's concurrent edits and our own write, so callers log
     # what is actually missing now rather than what was missing at selection time.
     org.update(current)

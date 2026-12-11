@@ -270,3 +270,49 @@ class TestSSEMethods:
             "id, name, description, governance_subtype, website, values, "
             "municipality, province, location, language, sse_details"
         )
+
+
+# ── save_assessment_evidence ──────────────────────────────────────────────────
+
+_EVIDENCE = {
+    "model": "gemini-test",
+    "search_query": '"Park People" Toronto',
+    "search_text": "Park People | https://parkpeople.ca\nParks for all.",
+    "sources": [{"url": "https://parkpeople.ca", "title": "Park People", "preferred": True}],
+    "values": {"status": "absent", "reason": "no_employer_pages"},
+}
+
+
+def test_save_assessment_evidence_writes_one_row():
+    from utils.organization_repository import save_assessment_evidence
+
+    client = MagicMock()
+    assert save_assessment_evidence(client, 7, _EVIDENCE) is True
+
+    client.table.assert_called_once_with("organization_assessment_evidence")
+    row = client.table.return_value.insert.call_args[0][0]
+    assert row == {
+        "organization_id": 7,
+        "model": "gemini-test",
+        "search_query": '"Park People" Toronto',
+        "search_text": _EVIDENCE["search_text"],
+        "sources": _EVIDENCE["sources"],
+        "values_evidence": _EVIDENCE["values"],
+    }
+
+
+def test_save_assessment_evidence_skips_when_nothing_was_read():
+    from utils.organization_repository import save_assessment_evidence
+
+    client = MagicMock()
+    assert save_assessment_evidence(client, 7, None) is False
+    assert save_assessment_evidence(client, 7, {"model": "m", "sources": []}) is False
+    client.table.assert_not_called()
+
+
+def test_save_assessment_evidence_never_raises():
+    from utils.organization_repository import save_assessment_evidence
+
+    client = MagicMock()
+    client.table.return_value.insert.return_value.execute.side_effect = RuntimeError("down")
+    assert save_assessment_evidence(client, 7, _EVIDENCE) is False

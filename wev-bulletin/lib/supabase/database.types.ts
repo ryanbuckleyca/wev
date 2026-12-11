@@ -437,6 +437,47 @@ export type Database = {
           },
         ];
       };
+      organization_assessment_evidence: {
+        Row: {
+          created_at: string;
+          id: number;
+          model: string | null;
+          organization_id: number;
+          search_query: string | null;
+          search_text: string | null;
+          sources: Json;
+          values_evidence: Json | null;
+        };
+        Insert: {
+          created_at?: string;
+          id?: never;
+          model?: string | null;
+          organization_id: number;
+          search_query?: string | null;
+          search_text?: string | null;
+          sources?: Json;
+          values_evidence?: Json | null;
+        };
+        Update: {
+          created_at?: string;
+          id?: never;
+          model?: string | null;
+          organization_id?: number;
+          search_query?: string | null;
+          search_text?: string | null;
+          sources?: Json;
+          values_evidence?: Json | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'organization_assessment_evidence_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       organizations: {
         Row: {
           alternative_names: string[];

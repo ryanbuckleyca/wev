@@ -236,12 +236,16 @@ class SSEFallbackProvider(ProviderCooldownMixin, BaseLLMProvider):
         include_domains = provider_kwargs.pop("include_domains", None)
         prefer_hosts = provider_kwargs.pop("prefer_hosts", None)
         require_terms = provider_kwargs.pop("require_terms", None)
+        # Optional list: receives {query, text, sources} for the search evidence
+        # given to the model, so callers can store what it read.
+        evidence_sink = provider_kwargs.pop("evidence_sink", None)
 
         self._raise_if_all_providers_disabled(model)
 
         evidence = ""
         if want_grounding:
             search_query = kwargs.get("search_query") or prompt[:200]
+            sources: list[dict] = []
             evidence = fetch_tavily_context(
                 str(search_query),
                 include_domains=include_domains,
@@ -251,7 +255,12 @@ class SSEFallbackProvider(ProviderCooldownMixin, BaseLLMProvider):
                 # This covers task=sse, FORCE_GROUNDING=1, and explicit use_grounding=True.
                 # Callers that want soft degradation should not enable grounding.
                 required=True,
+                sources_out=sources,
             )
+            if evidence_sink is not None:
+                evidence_sink.append(
+                    {"query": str(search_query), "text": evidence, "sources": sources}
+                )
             # Default for the chain: Tavily-only. Per-backend overrides in
             # _try_grounded_complete force non-Gemini off and strip search_query.
             provider_kwargs["use_grounding"] = _resolve_backend_grounding(

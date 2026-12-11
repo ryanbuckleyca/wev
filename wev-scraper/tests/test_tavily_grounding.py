@@ -201,3 +201,42 @@ def test_org_prompt_keeps_type_recap_with_capped_notes_after_truncate():
         assert '"governance_subtype_code"' in truncated
         assert '"canonical_name"' in truncated
         assert "GOV_4_1_MEMBER_NPO" in truncated
+
+
+def _search_results(n: int, content_len: int = 100) -> dict:
+    return {"results": [
+        {"title": f"Page {i}", "url": f"https://site{i}.org/p", "content": ("word " * content_len)[: content_len]}
+        for i in range(n)
+    ]}
+
+
+def test_sources_out_lists_each_snippet_the_model_reads_in_order():
+    mock_client = MagicMock()
+    mock_client.search.return_value = {"results": [
+        {"title": "Other", "url": "https://other.org/a", "content": "noise"},
+        {"title": "Park People", "url": "https://parkpeople.ca/m", "content": "parks"},
+        {"title": "Empty", "url": "https://empty.org", "content": ""},
+    ]}
+    sources: list[dict] = []
+    with patch("llm.tavily_grounding.is_tavily_available", return_value=True), \
+         patch("llm.tavily_grounding._client", return_value=mock_client):
+        fetch_tavily_context("Park People", prefer_hosts=["parkpeople.ca"],
+                             max_chars=10_000, sources_out=sources)
+
+    assert sources == [
+        {"url": "https://parkpeople.ca/m", "title": "Park People", "preferred": True},
+        {"url": "https://other.org/a", "title": "Other", "preferred": False},
+    ]
+
+
+def test_sources_out_leaves_out_snippets_cut_by_the_length_cap():
+    mock_client = MagicMock()
+    mock_client.search.return_value = _search_results(5, content_len=100)
+    sources: list[dict] = []
+    with patch("llm.tavily_grounding.is_tavily_available", return_value=True), \
+         patch("llm.tavily_grounding._client", return_value=mock_client):
+        text = fetch_tavily_context("q", max_chars=250, sources_out=sources)
+
+    # Each block is ~130 chars, so only the first two start inside 250 chars.
+    assert [s["url"] for s in sources] == ["https://site0.org/p", "https://site1.org/p"]
+    assert all(s["url"] in text for s in sources)

@@ -1523,3 +1523,37 @@ def test_link_job_organizations_skips_blank_name_without_resolver():
     assert stats["no_name"] == 1
     assert stats["linked"] == 0
     mock_resolver.assert_not_called()
+
+
+def test_persist_saves_what_the_model_read_after_the_write():
+    org = _complete_org(id=8, sector_id=None)
+    evidence = {"search_text": "snippets", "sources": []}
+    outcome = AssessmentOutcome({"canonical_name": "X", "evidence": evidence}, None)
+    table = _update_table(data=[{}])
+
+    with patch("utils.catch_up.supabase") as mock_sb, patch(
+        "utils.catch_up._reload_org", return_value=dict(org)
+    ), patch("utils.organization_assessment._result_to_db_fields", return_value={}), patch(
+        "utils.organization_repository.save_assessment_evidence"
+    ) as save:
+        mock_sb.table.return_value = table
+        write = persist_org_assessment_outcome(org, outcome)
+
+    assert write.applied is True
+    save.assert_called_once_with(mock_sb, 8, evidence)
+
+
+def test_persist_does_not_save_evidence_when_the_write_was_skipped():
+    org = _complete_org(id=8, sector_id=None)
+    outcome = AssessmentOutcome({"canonical_name": "X", "evidence": {"search_text": "s"}}, None)
+    table = _update_table(data=[])
+
+    with patch("utils.catch_up.supabase") as mock_sb, patch(
+        "utils.catch_up._reload_org", return_value=dict(org)
+    ), patch("utils.organization_assessment._result_to_db_fields", return_value={}), patch(
+        "utils.organization_repository.save_assessment_evidence"
+    ) as save:
+        mock_sb.table.return_value = table
+        persist_org_assessment_outcome(org, outcome)
+
+    save.assert_not_called()
