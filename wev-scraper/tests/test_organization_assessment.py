@@ -2009,3 +2009,97 @@ def test_failed_values_step_writes_no_values_fields():
     fields = _result_to_db_fields(result)
     for key in ("values_raw", "values_source_url", "values", "values_list", "values_rated"):
         assert key not in fields
+
+
+# ---------------------------------------------------------------------------
+# Evidence: what the model read is kept with the result
+# ---------------------------------------------------------------------------
+
+
+def _provider_with_search(payload: dict, sources: list[dict]):
+    """A provider whose grounded call reports the search evidence it used."""
+    provider = MagicMock()
+    provider.current_model = "gemini-test"
+
+    def complete(prompt, **kwargs):
+        sink = kwargs.get("evidence_sink")
+        if sink is not None:
+            sink.append({"query": kwargs.get("search_query"), "text": "snippet text",
+                         "sources": sources})
+        return json.dumps(payload)
+
+    provider.complete.side_effect = complete
+    return provider
+
+
+def test_assess_keeps_the_search_evidence_the_model_read():
+    sources = [{"url": "https://riverside.coop/about", "title": "About", "preferred": False}]
+    assessor = _assessor_with_provider(
+        _provider_with_search(_valid_assessment_payload(), sources))
+
+    with patch.object(type(assessor), "_attach_published_values",
+                      lambda self, result, *a, **k: result):
+        outcome = assessor.assess_with_outcome(raw_name="Riverside Housing Co-op")
+
+    evidence = outcome.result["evidence"]
+    assert evidence["search_text"] == "snippet text"
+    assert evidence["sources"] == sources
+    assert evidence["model"] == "gemini-test"
+    assert "Riverside Housing Co-op" in evidence["search_query"]
+    # Evidence is not an organizations column.
+    assert "evidence" not in _result_to_db_fields(outcome.result)
+
+
+def test_assess_drops_search_evidence_when_the_answer_came_from_a_plain_retry():
+    provider = MagicMock()
+    provider.current_model = "gemini-test"
+    calls = []
+
+    def complete(prompt, **kwargs):
+        calls.append(kwargs)
+        sink = kwargs.get("evidence_sink")
+        if sink is not None:
+            sink.append({"query": "q", "text": "snippets", "sources": []})
+            return ""  # grounded call comes back empty
+        return json.dumps(_valid_assessment_payload())
+
+    provider.complete.side_effect = complete
+    assessor = _assessor_with_provider(provider)
+    with patch.object(type(assessor), "_attach_published_values",
+                      lambda self, result, *a, **k: result):
+        outcome = assessor.assess_with_outcome(raw_name="Riverside Housing Co-op")
+
+    assert len(calls) == 2
+    assert outcome.result["evidence"]["search_text"] is None
+    assert outcome.result["evidence"]["sources"] == []
+
+
+def test_apply_values_extraction_keeps_the_values_evidence():
+    from utils.org_values import ValuesExtraction
+    from utils.organization_assessment import apply_values_extraction
+
+    base = _parse_response(_assessment_json(), "Nature Visuals")
+    extraction = ValuesExtraction(
+        status="absent", reason="items_not_verbatim", dropped=["Integrity"],
+        statements=[{"kind": "mission", "heading": "Our mission", "text": "Protect parks."}],
+        evidence="Our values ...",
+    )
+    result = apply_values_extraction(base, extraction)
+
+    values = result["evidence"]["values"]
+    assert values["status"] == "absent"
+    assert values["reason"] == "items_not_verbatim"
+    assert values["dropped"] == ["Integrity"]
+    assert values["statements"][0]["text"] == "Protect parks."
+    assert values["page_excerpt"] == "Our values ..."
+    json.dumps(values)  # stored as jsonb
+
+
+def test_assessed_org_result_evidence_key_is_optional_on_python_310():
+    """The scraper supports Python 3.10, which has no typing.NotRequired."""
+    import utils.organization_assessment as oa
+    from utils.organization_assessment import AssessedOrgResult
+
+    assert "evidence" in AssessedOrgResult.__optional_keys__
+    assert "canonical_name" in AssessedOrgResult.__required_keys__
+    assert "NotRequired" not in vars(oa)

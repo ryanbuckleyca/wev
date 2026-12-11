@@ -164,8 +164,13 @@ def fetch_tavily_context(
     prefer_hosts: list[str] | None = None,
     require_terms: list[str] | None = None,
     required: bool = False,
+    sources_out: list[dict] | None = None,
 ) -> str:
     """Return concatenated Tavily snippets for *query*, or '' on soft failure.
+
+    When *sources_out* is a list, one ``{url, title, preferred}`` dict is
+    appended for each snippet that made it into the returned text, in order, so
+    callers can record what the model read.
 
     When *prefer_hosts* / *include_domains* are set (e.g. known employer site),
     matching URLs are ranked first so models see the right org before noise.
@@ -272,7 +277,7 @@ def fetch_tavily_context(
         return ""
 
     try:
-        ranked: list[tuple[int, str]] = []
+        ranked: list[tuple[int, str, dict]] = []
         for item in results.get("results") or []:
             content = (item.get("content") or "").strip()
             url = (item.get("url") or "").strip()
@@ -284,7 +289,7 @@ def fetch_tavily_context(
             rank = 0 if host and host in prefer_hosts_norm else 1
             header = " | ".join(p for p in (title, url) if p)
             block = f"{header}\n{content}" if header else content
-            ranked.append((rank, block))
+            ranked.append((rank, block, {"url": url, "title": title, "preferred": rank == 0}))
 
         ranked.sort(key=lambda pair: pair[0])
         if terms:
@@ -309,15 +314,23 @@ def fetch_tavily_context(
                     len(ranked),
                 )
 
-        pieces = [block for _, block in ranked]
+        pieces = [block for _, block, _ in ranked]
         text = "\n\n".join(pieces).strip()
         if len(text) > max_chars:
             text = text[:max_chars].rsplit(" ", 1)[0] + "…"
+        if sources_out is not None:
+            # A snippet counts as read when it starts inside the capped text.
+            offset = 0
+            for block, (_, _, source) in zip(pieces, ranked, strict=True):
+                if offset >= len(text):
+                    break
+                sources_out.append(source)
+                offset += len(block) + 2
         logger.info(
             "tavily: query_chars=%s results=%s preferred_hits=%s context_chars=%s",
             len(q),
             len(pieces),
-            sum(1 for r, _ in ranked if r == 0),
+            sum(1 for r, _, _ in ranked if r == 0),
             len(text),
         )
         return text

@@ -380,7 +380,14 @@ with exactly these fields:
 """
 
 
-class AssessedOrgResult(TypedDict):
+class _AssessedOrgResultExtras(TypedDict, total=False):
+    # What the model read (not a column): saved to
+    # organization_assessment_evidence by save_assessment_evidence().
+    # (total=False rather than NotRequired: the scraper still supports 3.10.)
+    evidence: dict
+
+
+class AssessedOrgResult(_AssessedOrgResultExtras):
     canonical_name: str
     slug: str
     website: str | None
@@ -765,6 +772,30 @@ def _enforce_provenance_nulls(result: AssessedOrgResult) -> AssessedOrgResult:
     return result
 
 
+def values_evidence(extraction: Any) -> dict:
+    """What the values step found and checked, kept for review.
+
+    The values columns only hold the verbatim items and one source URL; this
+    keeps the rest: the heading, explanations, items dropped because they were
+    not on the page, review flags, the page text around the first item, and
+    mission/vision statements found verbatim on the same pages.
+    """
+    return {
+        "status": extraction.status,
+        "reason": extraction.reason or None,
+        "source_url": extraction.source_url,
+        "kind": extraction.kind,
+        "heading": extraction.heading,
+        "language": extraction.language,
+        "items": list(extraction.items),
+        "definitions": list(extraction.definitions),
+        "dropped": list(extraction.dropped),
+        "review_flags": list(extraction.flags),
+        "page_excerpt": extraction.evidence,
+        "statements": list(extraction.statements),
+    }
+
+
 def apply_values_extraction(result: AssessedOrgResult, extraction: Any) -> AssessedOrgResult:
     """Copy a utils.org_values.ValuesExtraction onto *result*.
 
@@ -777,6 +808,10 @@ def apply_values_extraction(result: AssessedOrgResult, extraction: Any) -> Asses
         if not (isinstance(f, str) and f.strip().lower().startswith(("values via=", "values_")))
     ]
     flags.append(extraction.flag)
+    result = AssessedOrgResult(**{**result, "evidence": {
+        **(result.get("evidence") or {}),
+        "values": values_evidence(extraction),
+    }})
     if extraction.status == "extracted":
         flags.append(f"values_source={extraction.source_url}")
         from utils.org_values_knowdell import knowdell_labels
@@ -2023,6 +2058,7 @@ class OrganizationAssessor(BaseGroundedClassifier):
         # suppress research — interpretive fields need web evidence; description_*
         # fill-from-search is gated in the prompt only.
         use_grounding = not prefetched
+        evidence_sink: list[dict] = []
         try:
             response_text = self._call_provider_with_retry(
                 provider=self.provider,
@@ -2034,6 +2070,7 @@ class OrganizationAssessor(BaseGroundedClassifier):
                 prefer_hosts=prefer_hosts if use_grounding else None,
                 require_terms=require_terms if use_grounding else None,
                 use_grounding=use_grounding,
+                evidence_sink=evidence_sink if use_grounding else None,
             )
         except (SSEClassificationError, LLMProviderError) as exc:
             logger.warning(
@@ -2049,6 +2086,7 @@ class OrganizationAssessor(BaseGroundedClassifier):
                 "OrganizationAssessor: empty response for %r — retrying without grounding",
                 raw_name,
             )
+            evidence_sink.clear()  # the answer used comes from a call with no search
             try:
                 response_text = self._call_provider_with_retry(
                     provider=self.provider,
@@ -2546,6 +2584,19 @@ class OrganizationAssessor(BaseGroundedClassifier):
             prefetched_evidence=prefetched,
         )
 
+        search = evidence_sink[-1] if evidence_sink else {}
+        # The answering backend's real model id (e.g. Ollama's LOCAL_LLM_MODEL),
+        # not the fallback chain's label; the label only if there was no search.
+        model = search.get("model") or getattr(self.provider, "current_model", None)
+        result = AssessedOrgResult(**{**result, "evidence": {
+            **(result.get("evidence") or {}),
+            "model": model if isinstance(model, str) and model != "none" else None,
+            "backend": search.get("backend"),
+            "prompt_truncated": search.get("prompt_truncated"),
+            "search_query": search.get("query"),
+            "search_text": search.get("text"),
+            "sources": search.get("sources") or [],
+        }})
         return AssessmentOutcome(self._ensure_length_limits(result, raw_name), None)
 
     def _attach_published_values(
@@ -2688,11 +2739,14 @@ class OrganizationAssessor(BaseGroundedClassifier):
             if identity:
                 _append_website_identity_flags(row, website, identity)
 
-        return _attach_org_language(
+        row = _attach_org_language(
             row,
             result.get("public_language"),
             fetch_web=fetch_web,
         )
+        # Not a column: the resolver pops it and saves it once the row exists.
+        row["_evidence"] = result.get("evidence")
+        return row
 
     def assess_and_build_update(
         self,

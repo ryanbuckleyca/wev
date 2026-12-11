@@ -17,6 +17,7 @@ from utils.catch_up import (  # noqa: E402
 )
 from utils.db import supabase  # noqa: E402
 from utils.organization_assessment import OrganizationAssessor, _result_to_db_fields  # noqa: E402
+from utils.organization_repository import save_assessment_evidence  # noqa: E402
 
 
 def get_orgs_by_model(model_filter=None):
@@ -176,6 +177,8 @@ def main():
                     reason = resolve_org_skip_reason(org, outcome, update_fields)
                     payload = {**update_fields, 'assessment_skip_reason': reason}
                     supabase.table('organizations').update(payload).eq('id', org_id).execute()
+                    save_assessment_evidence(
+                        supabase, org_id, outcome.result.get('evidence'), update_fields.keys())
                     if reason is not None:
                         print(f"  ⏸  Parked for review: {reason}")
                     print(f"  ✅ Updated {len(update_fields)} fields:")

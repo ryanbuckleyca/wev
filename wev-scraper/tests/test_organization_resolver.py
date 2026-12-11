@@ -888,6 +888,32 @@ class TestLLMResolvePath:
         "sse_details": None,
     }
 
+    def test_llm_resolve_saves_evidence_for_a_new_row(self):
+        repo = _make_repo(insert={"id": 999})
+        evidence = {"search_text": "snippets", "sources": []}
+        assessor = MagicMock()
+        assessor.assess_and_build_row.return_value = {**self._ASSESS_RESULT, "_evidence": evidence}
+
+        resolver = OrganizationResolver(repo=repo, cache=OrganizationCache(), assessor=assessor)
+        assert resolver.resolve("Test Org AI", "City", "ON") == 999
+
+        inserted = repo.insert.call_args[0][0]
+        assert "_evidence" not in inserted
+        org_id, saved, fields = repo.save_assessment_evidence.call_args[0]
+        assert (org_id, saved) == (999, evidence)
+        assert set(fields) == set(inserted)
+
+    def test_llm_resolve_does_not_save_evidence_when_an_existing_org_wins(self):
+        conflict = Exception('duplicate key value violates unique constraint "organizations_identity_unique_idx"')
+        repo = _make_repo(insert=conflict, find_by_name_and_location=555)
+        assessor = MagicMock()
+        assessor.assess_and_build_row.return_value = {
+            **self._ASSESS_RESULT, "_evidence": {"search_text": "snippets"}}
+
+        resolver = OrganizationResolver(repo=repo, cache=OrganizationCache(), assessor=assessor)
+        assert resolver.resolve("Test Org AI", "City", "ON") == 555
+        repo.save_assessment_evidence.assert_not_called()
+
     def test_llm_resolve_success(self):
         repo = _make_repo(find_by_name=[], slug_exists=False, find_existing_slugs=set(), insert={"id": 999})
         assessor = MagicMock()
