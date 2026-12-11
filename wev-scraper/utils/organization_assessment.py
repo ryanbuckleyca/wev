@@ -841,6 +841,119 @@ def apply_values_extraction(result: AssessedOrgResult, extraction: Any) -> Asses
     return AssessedOrgResult(**{**result, **updates, "flags": flags})
 
 
+# A vision is where an organization wants the world to be, not what it does.
+_VISION_LEAD = re.compile(r"^\s*(?:our|notre)\s+vision\b", re.IGNORECASE)
+
+
+def _set_mission_flags(flags: list, via: str, *extra: str) -> list:
+    kept = [
+        f for f in flags
+        if not (isinstance(f, str) and f.strip().lower().startswith(("mission via=", "mission_")))
+    ]
+    return [*kept, f"mission via={via}", *extra]
+
+
+def _in_read_text(mission: str, read_text: str) -> bool:
+    """*mission* appears word for word in *read_text* (case, accents and
+    punctuation aside; a trailing "…" or "." is ignored)."""
+    from utils.org_values import normalize_for_match
+
+    needle = normalize_for_match(mission.strip().rstrip("…").rstrip("."))
+    return bool(needle) and f" {needle} " in f" {normalize_for_match(read_text or '')} "
+
+
+def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResult:
+    """Keep a mission only if the organization's own words back it.
+
+    1. A mission (or purpose / mandate) the values step found word for word
+       under its own heading on the employer's site wins over the model's.
+       When the site has it in both languages, both are kept as published.
+    2. Otherwise the model's mission (English or French) must appear word for
+       word in *read_text*, the evidence the model read.
+    3. Otherwise it is dropped (``mission via=absent``, ``mission_unverified``).
+    A "vision" is never stored as the mission. A language whose text was not
+    found on the site or in the evidence (the model's translation, or one made
+    here) is flagged ``mission_translated=<lang>``.
+    """
+    from utils.org_values import MISSION_KINDS, normalize_for_match
+
+    values_step = (result.get("evidence") or {}).get("values") or {}
+    found_on_site = [st for st in values_step.get("statements") or [] if isinstance(st, dict) and st.get("text")]
+    statements = [st for st in found_on_site if st.get("kind") in MISSION_KINDS]
+    # Text the values step found under a vision heading is a vision, however
+    # it is worded ("A city without hunger." under "Our Vision").
+    site_visions = {
+        normalize_for_match(str(st["text"]).rstrip("…").rstrip("."))
+        for st in found_on_site if st.get("kind") == "vision"
+    }
+
+    def is_vision(text: str) -> bool:
+        return bool(_VISION_LEAD.match(text)) or (
+            normalize_for_match(text.strip().rstrip("…").rstrip(".")) in site_visions)
+
+    flags = list(result.get("flags") or [])
+    current = {"en": result.get("mission_statement_en"), "fr": result.get("mission_statement_fr")}
+
+    if statements:
+        primary = min(statements, key=lambda st: MISSION_KINDS.index(st["kind"]))
+        text = str(primary["text"]).strip()
+        # Short texts are too short to detect: fall back to the language the
+        # values step recorded for the employer's pages.
+        lang = primary.get("lang") or _detect_text_language(text).language
+        if lang not in ("en", "fr"):
+            lang = values_step.get("language") if values_step.get("language") in ("en", "fr") else "en"
+        other = "fr" if lang == "en" else "en"
+        published = next(
+            (str(st["text"]).strip() for st in statements
+             if st is not primary and st.get("kind") == primary["kind"] and st.get("lang") == other),
+            None,
+        )
+        extra = [f"mission_source={primary.get('url')}"]
+        if published:
+            other_text = published
+        else:
+            # The model's other-language copy is a version of the same
+            # statement when its own copy matches the site (never a vision);
+            # it was read, not translated, when the evidence contains it.
+            same = normalize_for_match(current[lang] or "") == normalize_for_match(text)
+            counterpart = current[other] if same and current[other] else None
+            if counterpart and is_vision(counterpart):
+                counterpart = None
+            other_text = counterpart or _translate_text(text, other)
+            if other_text and not (counterpart and _in_read_text(counterpart, read_text)):
+                extra.append(f"mission_translated={other}")
+        updates = {f"mission_statement_{lang}": text, f"mission_statement_{other}": other_text or None}
+        return AssessedOrgResult(**{**result, **updates, "flags": _set_mission_flags(
+            flags, "extracted", *extra)})
+
+    candidates = {lang: m for lang, m in current.items() if isinstance(m, str) and m.strip()}
+    if not candidates:
+        return result
+
+    # A vision is never kept; a mission in the other language still may be.
+    missions = {lang: m for lang, m in candidates.items() if not is_vision(m)}
+    found = {lang for lang, m in missions.items() if _in_read_text(m, read_text)}
+    if found:
+        updates: dict = {}
+        source_lang = min(found)
+        for lang in ("en", "fr"):
+            if lang not in candidates or lang in missions:
+                continue
+            # This language held a vision: translate the verified mission.
+            updates[f"mission_statement_{lang}"] = _translate_text(missions[source_lang], lang)
+        translated = [
+            f"mission_translated={lang}" for lang in ("en", "fr")
+            if lang not in found and (updates.get(f"mission_statement_{lang}") or lang in missions)
+        ]
+        return AssessedOrgResult(**{**result, **updates, "flags": _set_mission_flags(
+            flags, "extracted", "mission_source=search", *translated)})
+
+    logger.info("Dropped mission not found word for word in the evidence for %s",
+                result.get("canonical_name"))
+    return AssessedOrgResult(**{**result, "mission_statement_en": None, "mission_statement_fr": None,
+                                "flags": _set_mission_flags(flags, "absent", "mission_unverified")})
+
+
 _LOCALE_FIELD_PAIRS = (
     ("description_en", "description_fr"),
     ("mission_statement_en", "mission_statement_fr"),
@@ -2597,6 +2710,8 @@ class OrganizationAssessor(BaseGroundedClassifier):
             "search_text": search.get("text"),
             "sources": search.get("sources") or [],
         }})
+        # What the model read: the search text, or the prefetched website text.
+        result = verify_mission(result, search.get("text") or prefetched)
         return AssessmentOutcome(self._ensure_length_limits(result, raw_name), None)
 
     def _attach_published_values(
@@ -2789,6 +2904,11 @@ class OrganizationAssessor(BaseGroundedClassifier):
 
         updates = _result_to_db_fields(result)
         updates = _omit_null_locale_fields_from_update(updates)
+        # A mission the check rejected is cleared, not kept from the old row
+        # (a missing translation, by contrast, keeps the stored one).
+        mission_rejected = "mission_unverified" in (result.get("flags") or [])
+        if mission_rejected:
+            updates.update(mission_statement_en=None, mission_statement_fr=None, mission_statement=None)
         updates = _merge_sse_details_preserving_reasoning(updates, org.get("sse_details"))
         website = result.get("website")
         # Accept ANY website returned by LLM (location validation already done)
@@ -2810,7 +2930,8 @@ class OrganizationAssessor(BaseGroundedClassifier):
                 **updates,
                 "description": updates.get("description") or org.get("description"),
                 "mission_statement": (
-                    updates.get("mission_statement") or org.get("mission_statement")
+                    None if mission_rejected
+                    else updates.get("mission_statement") or org.get("mission_statement")
                 ),
                 "website": updates.get("website") or org.get("website"),
             },

@@ -1234,7 +1234,94 @@ def _ask_model(name: str, candidates: list[ValuesPage], complete: Completer) -> 
 LONG_ITEM_CHARS = 50
 
 
+MISSION_KINDS = ("mission", "purpose", "mandate")
+
+
+def _statement_lang(text: str, *fallbacks: str | None) -> str | None:
+    """"en" / "fr" for a statement: its own words when they are clear, else the
+    first known *fallbacks* (the page's declared language, then the values
+    step's). A page's language can differ from a statement copied from it."""
+    from utils.organization_language import _detect_text_language
+
+    detected = _detect_text_language(text).language
+    for lang in (detected, *fallbacks):
+        if lang in ("en", "fr"):
+            return lang
+    return None
+
+
+def add_other_language_mission(
+    name: str,
+    result: ValuesExtraction,
+    *,
+    fetch_direct: DirectFetcher | None = None,
+    complete: Completer | None = None,
+) -> None:
+    """Find the mission's other-language version on the employer's own site.
+
+    Bilingual sites link each page to its translation (``hreflang`` links or
+    an EN/FR switcher). The page holding the mission is fetched for its
+    language and that link, the linked page is read the same way as the first
+    (headed statements, kept only if found word for word there), and the
+    statement of the same kind is added with its ``lang``. Every mission-kind
+    statement gets a ``lang`` ("en", "fr" or None). Best effort: any failure
+    leaves only the one language.
+    """
+    missions = [s for s in result.statements if s.get("kind") in MISSION_KINDS]
+    if not missions:
+        return
+    first = min(missions, key=lambda s: MISSION_KINDS.index(s["kind"]))
+    direct = fetch_direct or http_page_fetcher
+    try:
+        page = direct(first["url"])
+    except Exception as exc:  # pragma: no cover - fetchers return None on failure
+        logger.info("org_values: could not refetch %s: %s", first.get("url"), exc)
+        page = None
+    first["lang"] = _statement_lang(first["text"], page.lang if page else None, result.language)
+    if page is None or first["lang"] is None:
+        return
+    other = "fr" if first["lang"] == "en" else "en"
+    hosts = employer_hosts(first["url"], page.url)
+    alt_url = next((u for lang, u in page.alternates if lang == other and host_allowed(u, hosts)), None)
+    complete = complete or default_completer()
+    if not alt_url or complete is None:
+        return
+    alt = direct(alt_url)
+    if alt is None or not host_allowed(alt.url, hosts) or alt.lang == first["lang"]:
+        return
+    shown = statement_pages([alt], hosts)[:1]
+    if not shown:
+        return
+    found = _ask_model(name, shown, complete)
+    match = next((s for s in found.statements if s.get("kind") == first["kind"]), None)
+    if match is None:
+        return
+    match["lang"] = _statement_lang(match["text"], alt.lang, other)
+    if match["lang"] == other and normalize_for_match(match["text"]) != normalize_for_match(first["text"]):
+        result.statements.append(match)
+
+
 def extract_published_values(
+    name: str,
+    *websites: str | None,
+    pages: list[ValuesPage] | None = None,
+    fetch_pages: PageFetcher | None = None,
+    fetch_direct: DirectFetcher | None = None,
+    complete: Completer | None = None,
+) -> ValuesExtraction:
+    """Run the values step for one organization (see ``_extract_values``), then
+    look for the mission's other-language version (``add_other_language_mission``).
+    """
+    result = _extract_published_values(name, *websites, pages=pages, fetch_pages=fetch_pages,
+                                       fetch_direct=fetch_direct, complete=complete)
+    try:
+        add_other_language_mission(name, result, fetch_direct=fetch_direct, complete=complete)
+    except Exception as exc:
+        logger.warning("org_values: other-language mission lookup failed for %r: %s", name, exc)
+    return result
+
+
+def _extract_published_values(
     name: str,
     *websites: str | None,
     pages: list[ValuesPage] | None = None,

@@ -258,8 +258,10 @@ def test_statements_kept_when_no_values_list():
     out = extract_published_values("X", "https://x.org", pages=[page], fetch_direct=lambda u: None,
                                    complete=model)
     assert out.status == "absent"
+    # The page could not be refetched for its language: the values step's own.
     assert out.statements == [{"kind": "mission", "heading": "Our Mission",
-                               "text": "To plant trees in the city.", "url": page.url}]
+                               "text": "To plant trees in the city.", "url": page.url,
+                               "lang": "en"}]
 
 
 def test_mission_inside_a_sentence_is_not_a_statement_heading():
@@ -735,3 +737,129 @@ def test_direct_fetch_discards_a_body_that_outlasts_the_deadline(monkeypatch):
     assert ov.http_page_fetcher("https://slow.example/") is None
     monkeypatch.setattr(ov.time, "monotonic", lambda: 0.0)  # control: finishes in time
     assert "Our values" in ov.http_page_fetcher("https://slow.example/").text
+
+
+# ── The mission in the site's other language ────────────────────────────────
+
+
+def _html(lang, body, alternate=None):
+    link = f'<link rel="alternate" hreflang="{alternate[0]}" href="{alternate[1]}">' if alternate else ""
+    return f'<html lang="{lang}"><head>{link}</head><body>{body}</body></html>'
+
+
+_EN_ABOUT = _html("en", "<h2>Our Mission</h2><p>To plant trees in every neighbourhood of the city.</p>",
+                  ("fr", "https://x.org/fr/a-propos"))
+_FR_ABOUT = _html("fr", "<h2>Notre mission</h2><p>Planter des arbres dans chaque quartier de la ville.</p>",
+                  ("en", "https://x.org/about"))
+
+
+def _site(pages):
+    from utils.org_values import html_to_page
+
+    return lambda url: html_to_page(url, pages[url]) if url in pages else None
+
+
+def _statement_model(prompt, system):
+    if "Notre mission" in prompt:
+        statement = {"kind": "mission", "heading": "Notre mission",
+                     "text": "Planter des arbres dans chaque quartier de la ville."}
+    else:
+        statement = {"kind": "mission", "heading": "Our Mission",
+                     "text": "To plant trees in every neighbourhood of the city."}
+    return json.dumps({"has_values": False, "values": [], "statements": [statement]})
+
+
+def _with_en_mission():
+    from utils.org_values import ValuesExtraction
+
+    return ValuesExtraction("absent", statements=[{
+        "kind": "mission", "heading": "Our Mission", "url": "https://x.org/about",
+        "text": "To plant trees in every neighbourhood of the city."}])
+
+
+def test_the_mission_is_also_read_from_the_linked_french_page():
+    from utils.org_values import add_other_language_mission
+
+    result = _with_en_mission()
+    add_other_language_mission(
+        "X", result, complete=_statement_model,
+        fetch_direct=_site({"https://x.org/about": _EN_ABOUT, "https://x.org/fr/a-propos": _FR_ABOUT}))
+
+    assert [(s["lang"], s["text"]) for s in result.statements] == [
+        ("en", "To plant trees in every neighbourhood of the city."),
+        ("fr", "Planter des arbres dans chaque quartier de la ville."),
+    ]
+    assert result.statements[1]["url"] == "https://x.org/fr/a-propos"
+
+
+def test_a_french_text_not_on_the_linked_page_is_not_kept():
+    from utils.org_values import add_other_language_mission
+
+    def invents(prompt, system):
+        return json.dumps({"has_values": False, "values": [], "statements": [
+            {"kind": "mission", "heading": "Notre mission", "text": "Verdir la ville pour tous."}]})
+
+    result = _with_en_mission()
+    add_other_language_mission(
+        "X", result, complete=invents,
+        fetch_direct=_site({"https://x.org/about": _EN_ABOUT, "https://x.org/fr/a-propos": _FR_ABOUT}))
+
+    assert [s["lang"] for s in result.statements] == ["en"]
+
+
+def test_no_language_link_means_one_language():
+    from utils.org_values import add_other_language_mission
+
+    calls = []
+    result = _with_en_mission()
+    add_other_language_mission(
+        "X", result, complete=lambda p, s: calls.append(p) or "{}",
+        fetch_direct=_site({"https://x.org/about": _html(
+            "en", "<h2>Our Mission</h2><p>To plant trees in every neighbourhood of the city.</p>")}))
+
+    assert [s["lang"] for s in result.statements] == ["en"]
+    assert calls == []  # no model call without another-language page
+
+
+def test_a_language_link_to_another_site_is_not_followed():
+    from utils.org_values import add_other_language_mission
+
+    fetched = []
+    pages = {"https://x.org/about": _html(
+        "en", "<h2>Our Mission</h2><p>To plant trees in every neighbourhood of the city.</p>",
+        ("fr", "https://translate.example.com/x.org/about"))}
+
+    def fetch(url):
+        fetched.append(url)
+        return _site(pages)(url)
+
+    result = _with_en_mission()
+    add_other_language_mission("X", result, complete=_statement_model, fetch_direct=fetch)
+
+    assert fetched == ["https://x.org/about"]
+    assert [s["lang"] for s in result.statements] == ["en"]
+
+
+def test_no_mission_statement_means_no_fetch():
+    from utils.org_values import ValuesExtraction, add_other_language_mission
+
+    fetched = []
+    result = ValuesExtraction("absent", statements=[{
+        "kind": "vision", "heading": "Vision", "url": "https://x.org", "text": "A greener city."}])
+    add_other_language_mission("X", result, complete=_statement_model,
+                               fetch_direct=lambda u: fetched.append(u))
+
+    assert fetched == []
+    assert "lang" not in result.statements[0]
+
+
+def test_a_french_mission_on_an_english_page_is_french():
+    from utils.org_values import ValuesExtraction, add_other_language_mission
+
+    text = ("Notre mission est d'offrir aux familles du quartier un milieu de vie "
+            "chaleureux et des services adaptés à leurs besoins.")
+    result = ValuesExtraction("absent", language="en", statements=[
+        {"kind": "mission", "heading": "Mission", "url": "https://x.org/about", "text": text}])
+    add_other_language_mission("X", result, complete=_statement_model, fetch_direct=lambda u: None)
+
+    assert result.statements[0]["lang"] == "fr"

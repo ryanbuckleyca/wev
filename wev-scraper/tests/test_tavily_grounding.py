@@ -240,3 +240,116 @@ def test_sources_out_leaves_out_snippets_cut_by_the_length_cap():
     # Each block is ~130 chars, so only the first two start inside 250 chars.
     assert [s["url"] for s in sources] == ["https://site0.org/p", "https://site1.org/p"]
     assert all(s["url"] in text for s in sources)
+
+
+def _fetch(results, **kwargs):
+    """fetch_tavily_context over a mocked client; returns (text, sources, client)."""
+    mock_client = MagicMock()
+    if isinstance(results, list):
+        mock_client.search.side_effect = results
+    else:
+        mock_client.search.return_value = results
+    sources: list[dict] = []
+    with patch("llm.tavily_grounding.is_tavily_available", return_value=True), \
+         patch("llm.tavily_grounding._client", return_value=mock_client), \
+         patch("llm.tavily_grounding.time.sleep"):
+        text = fetch_tavily_context("q", max_chars=100_000, sources_out=sources, **kwargs)
+    return text, sources, mock_client
+
+
+def _hit(url, content="words", title="t"):
+    return {"title": title, "url": url, "content": content}
+
+
+def test_a_long_snippet_is_shortened_so_it_cannot_fill_the_evidence():
+    long = "word " * 1000
+    text, _, _ = _fetch({"results": [
+        _hit("https://facebook.com/post", long),
+        _hit("https://parkpeople.ca/about", long),
+    ]}, prefer_hosts=["parkpeople.ca"])
+
+    own, other = text.split("\n\n")
+    # The employer's own page keeps more (it is where a mission is stated).
+    assert 1500 < len(own) < 2000
+    assert 800 < len(other) < 1000
+    assert other.endswith("…")
+
+
+def test_a_title_that_is_a_whole_post_becomes_one_short_line():
+    _, sources, _ = _fetch({"results": [
+        _hit("https://facebook.com/post", title="Since 1956,\nIDS has " + "x " * 200),
+    ]})
+
+    assert "\n" not in sources[0]["title"]
+    assert len(sources[0]["title"]) <= 120
+
+
+def test_one_site_supplies_at_most_two_results_and_the_employer_four():
+    results = {"results": [
+        *[_hit(f"https://facebook.com/p{i}") for i in range(4)],
+        *[_hit(f"https://parkpeople.ca/p{i}") for i in range(6)],
+        _hit("https://211.ca/listing"),
+    ]}
+    _, sources, _ = _fetch(results, prefer_hosts=["parkpeople.ca"])
+
+    hosts = [s["url"].split("/")[2] for s in sources]
+    assert hosts.count("parkpeople.ca") == 4
+    assert hosts.count("facebook.com") == 2
+    assert hosts.count("211.ca") == 1
+
+
+def test_tavilys_own_generated_profiles_are_not_sources():
+    text, sources, _ = _fetch({"results": [
+        _hit("https://tavily.com/knowledge/company/abc", "Company type: Nonprofit"),
+        _hit("https://ccira.ca/about", "CCIRA supports Nations"),
+    ]})
+
+    assert [s["url"] for s in sources] == ["https://ccira.ca/about"]
+    assert "Company type" not in text
+
+
+def test_without_any_employer_page_it_searches_the_employer_site_once_more():
+    open_search = {"results": [_hit("https://facebook.com/ids", "IDS posts")]}
+    own_site = {"results": [_hit("https://idsbc.org/about", "Our Mission: we help")]}
+    text, sources, client = _fetch([open_search, own_site], prefer_hosts=["idsbc.org"])
+
+    assert client.search.call_count == 2
+    assert client.search.call_args_list[1].kwargs["include_domains"] == ["idsbc.org"]
+    assert "include_domains" not in client.search.call_args_list[0].kwargs
+    # The employer's own page is read first.
+    assert [s["url"] for s in sources] == ["https://idsbc.org/about", "https://facebook.com/ids"]
+    assert sources[0]["preferred"] is True
+    assert text.index("Our Mission") < text.index("IDS posts")
+
+
+def test_no_second_search_when_the_employer_site_is_already_found():
+    _, _, client = _fetch({"results": [
+        _hit("https://www.idsbc.org/about"),
+        _hit("https://facebook.com/ids"),
+    ]}, prefer_hosts=["idsbc.org"])
+
+    assert client.search.call_count == 1
+
+
+def test_no_second_search_without_a_known_employer_site():
+    _, _, client = _fetch({"results": [_hit("https://facebook.com/ids")]})
+
+    assert client.search.call_count == 1
+
+
+def test_a_failed_employer_site_search_keeps_the_open_search_results():
+    open_search = {"results": [_hit("https://facebook.com/ids", "IDS posts")]}
+    failures = [TimeoutError("timed out")] * 3
+    text, sources, client = _fetch([open_search, *failures], prefer_hosts=["idsbc.org"])
+
+    assert client.search.call_count == 4  # open search + 3 tries within the site
+    assert [s["url"] for s in sources] == ["https://facebook.com/ids"]
+    assert "IDS posts" in text
+
+
+def test_a_snippet_with_no_spaces_still_fits_its_cap():
+    from llm.tavily_grounding import _shorten
+
+    assert len(_shorten("x" * 1000, 900)) == 900
+    assert _shorten("x" * 1000, 900).endswith("…")
+    assert len(_shorten("word " * 300, 900)) <= 900
