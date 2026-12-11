@@ -210,13 +210,12 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
 
     def _build_unified_prompt(self, jobs: List[Dict], include_sse: bool = False) -> str:
         """Build comprehensive prompt for unified processing."""
-        from utils.job_values_prompts import _get_formatted_taxonomy, format_job_chunks
+        from utils.job_values_prompts import format_job_chunks
 
         prompt_parts = [
             get_unified_prompt_instructions(include_sse),
             "IMPORTANT: Detect the primary language of each job posting. If the job explicitly requires or highlights proficiency in both English and French (e.g., in qualifications or responsibilities), set the language as 'bilingual'. "
             "Otherwise, if predominantly French, set as 'fr'; if predominantly English, set as 'en'.",
-            f"\n\nWORK VALUES TAXONOMY:\n{_get_formatted_taxonomy()}\n",
         ]
 
         job_chunks = format_job_chunks(jobs, max_desc_chars=self.max_desc_chars)
@@ -224,15 +223,15 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
             prompt_parts.append(f"\n{chunk}")
 
         fields = (
-            "index, summary, language, values, skills_raw, benefits, qualifications, is_sse, sse_confidence"
+            "index, summary, language, skills_raw, benefits, qualifications, is_sse, sse_confidence"
             if include_sse
-            else "index, summary, language, values, skills_raw, benefits, qualifications"
+            else "index, summary, language, skills_raw, benefits, qualifications"
         )
         prompt_parts.append(f"\n\nOutput JSON array with objects containing: {fields}")
 
         return "".join(prompt_parts)
 
-    def _parse_unified_response(self, response: str, expected_jobs: int, max_values: int = 5) -> Dict[str, Any]:
+    def _parse_unified_response(self, response: str, expected_jobs: int) -> Dict[str, Any]:
         """Parse the unified response into structured results.
 
         Handles all LLM output styles:
@@ -243,7 +242,6 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
         import json
         import re
 
-        from utils.job_values_prompts import get_work_values_set
 
         VALID_LANGUAGES = frozenset({"en", "fr", "bilingual"})
 
@@ -268,21 +266,13 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
             return None
 
         def enforce_limits(items: list) -> list:
-            """Validate against taxonomy, deduplicate, cap to max_values, and add confidence scores."""
+            """Validate language and drop fields this pass no longer owns."""
             for item in items:
-                if isinstance(item, dict) and isinstance(item.get("values"), list):
-                    seen: set = set()
-                    deduped: list = []
-                    for raw in item["values"]:
-                        v = str(raw).strip()
-                        if v in get_work_values_set() and v not in seen:
-                            seen.add(v)
-                            deduped.append(v)
-                    values = deduped[:max_values]
-                    item["values"] = values
-                    item["values_rated"] = [
-                        {"value": v, "rank": i + 1} for i, v in enumerate(values)
-                    ]
+                # A job's work values are its employer's (organization assessment),
+                # never read from the posting: discard any the model volunteers.
+                if isinstance(item, dict):
+                    item.pop("values", None)
+                    item.pop("values_rated", None)
                 if isinstance(item, dict) and "language" in item:
                     raw_lang = item.get("language")
                     if not isinstance(raw_lang, str):

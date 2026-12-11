@@ -41,7 +41,8 @@ def test_build_update_data():
     # Task all
     data = _build_update_data("all", job_result, sse_org_job)
     assert data["summary"] == "Job summary"
-    assert data["values"] == ["Ambition"]
+    # A job's values are its employer's: never written from the posting pass.
+    assert "values" not in data and "values_rated" not in data
     assert data["is_sse"] is True
     assert "Reasoning" in data["sse_details"]
 
@@ -196,8 +197,9 @@ def test_touches_match_relevant_recognises_only_match_columns():
     assert _touches_match_relevant({"summary": "S"}) is False
     assert _touches_match_relevant({"language": "en"}) is False
     assert _touches_match_relevant({"sse_details": "{}"}) is False
-    assert _touches_match_relevant({"values": ["Ambition"]}) is True
-    assert _touches_match_relevant({"values_rated": []}) is True
+    # Job values are no longer read: they come from the employer.
+    assert _touches_match_relevant({"values": ["Ambition"]}) is False
+    assert _touches_match_relevant({"values_rated": []}) is False
     assert _touches_match_relevant({"skills": ["S1"]}) is True
     assert _touches_match_relevant({"work_type": "Remote"}) is True
     assert _touches_match_relevant({"lat": 45.5}) is True
@@ -592,3 +594,25 @@ def test_empty_terms_only_fill_columns_still_null_in_the_database():
     _try_db_write({"id": "j1"}, {"summary": "s", "benefits": [], "qualifications": [{"kind": "education"}]}, db)
     assert calls[0] == ({"summary": "s", "qualifications": [{"kind": "education"}]}, [("eq", "id")])
     assert calls[1] == ({"benefits": []}, [("eq", "id"), ("is", "benefits")])
+
+
+def test_unified_prompt_does_not_ask_for_work_values():
+    """A job's values are its employer's, so the posting prompt never asks for them."""
+    from llm.prompts import get_unified_prompt_instructions, get_unified_system_prompt
+    from llm.unified_provider import UnifiedJobProcessor
+
+    proc = UnifiedJobProcessor.__new__(UnifiedJobProcessor)
+    proc.max_desc_chars = 1000
+    prompt = proc._build_unified_prompt([{"job_title": "Cook", "description": "Cook meals."}])
+    for text in (prompt, get_unified_system_prompt(True), get_unified_prompt_instructions(True)):
+        assert "values" not in text.lower()
+
+
+def test_parser_discards_values_the_model_volunteers():
+    from llm.unified_provider import UnifiedJobProcessor
+
+    proc = UnifiedJobProcessor.__new__(UnifiedJobProcessor)
+    response = '[{"index": 1, "summary": "S", "language": "en", "values": ["Ambition"]}]'
+    parsed = proc._parse_unified_response(response, expected_jobs=1)
+    items = parsed.get("results") or parsed.get("items") or parsed
+    assert "Ambition" not in str(items)

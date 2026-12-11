@@ -36,12 +36,14 @@ from utils.db import fetch_all_rows, supabase
 
 
 def _row_quality_score(job: dict) -> tuple:
-    """Higher score = more data. Used to pick the best row to keep."""
-    values = job.get("values")
-    has_values = isinstance(values, list) and len(values) > 0
+    """Higher score = more data. Used to pick the best row to keep.
+
+    jobs.values is not scored: a job's values are its employer's, and new rows
+    never get them, so ranking on it would keep an older, emptier duplicate.
+    """
     has_summary = bool((job.get("summary") or "").strip())
     has_description = bool((job.get("description") or "").strip())
-    return (has_values, has_summary, has_description, job.get("scraped_at", ""))
+    return (has_summary, has_description, job.get("scraped_at", ""))
 
 
 def cleanup_job_duplicates(dry_run: bool = False):

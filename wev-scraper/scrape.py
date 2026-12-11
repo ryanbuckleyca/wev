@@ -193,7 +193,6 @@ class ScraperOrchestrator:
         _log("--- Environment Status ---")
         self._log_feature_status("SHOULD_OVERRIDE_EXISTING", "Overriding existing entries")
         self._log_tagging_status("SHOULD_TAG_SKILLS", "Skills tagging", "SHOULD_RE_TAG_SKILLS")
-        self._log_tagging_status("SHOULD_TAG_VALUES", "Values tagging", "SHOULD_RE_TAG_VALUES")
         if self.dry_run:
             mode = " (COMPARE ONLY)" if self.compare_only else ""
             _log(f"MODE: DRY RUN{mode}")
@@ -475,8 +474,9 @@ class ScraperOrchestrator:
     def _run_post_scrape_tasks(self):
         _log(f"\nRunning post-scrape tasks for {len(self.results.all_job_ids)} jobs...")
 
-        # Unified Post-Processor (Classifier, Values, Summary)
-        if any(is_truthy_env(f) for f in ["SHOULD_CLASSIFY", "SHOULD_TAG_VALUES", "SHOULD_SUMMARIZE"]):
+        # Unified Post-Processor (Classifier, Summary). Work values are not
+        # tagged per job: a job's values are its employer's.
+        if any(is_truthy_env(f) for f in ["SHOULD_CLASSIFY", "SHOULD_SUMMARIZE"]):
             try:
                 from scripts.unified_post_processor import ProcessingOptions, process_jobs_unified
                 result = process_jobs_unified(ProcessingOptions(job_ids=self.results.all_job_ids))
@@ -720,7 +720,7 @@ def main():
     if args.dry_run or args.compare:
         os.environ["DRY_RUN"] = "1"
         # Disable LLM expensive steps in dry run by default
-        for flag in ["SHOULD_SUMMARIZE", "SHOULD_CLASSIFY", "SHOULD_TAG_VALUES", "SHOULD_TAG_SKILLS"]:
+        for flag in ["SHOULD_SUMMARIZE", "SHOULD_CLASSIFY", "SHOULD_TAG_SKILLS"]:
             if os.environ.get(flag) is None:
                 os.environ[flag] = "0"
     if args.compare:

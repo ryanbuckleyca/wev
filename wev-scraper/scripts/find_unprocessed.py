@@ -34,8 +34,8 @@ print("=" * 70)
 print("UNPROCESSED JOBS")
 print("=" * 70)
 
-# Jobs: unprocessed = missing summary OR missing values OR is_sse IS NULL OR language NOT IN (en,fr,bilingual) OR organization_id IS NULL OR skills IS NULL
-job_resp = supabase.table("jobs").select("id, job_title, organization, listing_url, summary, values, is_sse, language, organization_id, skills, scraped_at").execute()
+# Jobs: unprocessed = missing summary OR is_sse IS NULL OR language NOT IN (en,fr,bilingual) OR organization_id IS NULL OR skills IS NULL
+job_resp = supabase.table("jobs").select("id, job_title, organization, listing_url, summary, is_sse, language, organization_id, skills, scraped_at").execute()
 all_jobs = job_resp.data or []
 print(f"Total jobs in DB: {len(all_jobs)}")
 
@@ -44,8 +44,6 @@ for j in all_jobs:
     reasons = []
     if not (j.get("summary") or "").strip():
         reasons.append("no_summary")
-    if not j.get("values"):
-        reasons.append("no_values")
     if j.get("is_sse") is None:
         reasons.append("no_sse")
     lang = j.get("language")

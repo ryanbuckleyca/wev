@@ -237,18 +237,18 @@ _SKILLS_RAW_RULES_BY_VARIANT = {
 
 _SKILLS_BIT_BY_VARIANT = {
     "v3": (
-        "3) Skills (explicit competencies / tools / licenses from requirements AND "
+        "2) Skills (explicit competencies / tools / licenses from requirements AND "
         "duties — short skill-label phrases; never invent from personality vibes or "
         "thin teasers; include named software/licenses and core domain skills stated "
         "in the posting; omit degrees and years-of-experience lines)"
     ),
     "v5": (
-        "3) Skills (two-pass tools/occupational-certs then domain skills; classify and "
+        "2) Skills (two-pass tools/occupational-certs then domain skills; classify and "
         "omit eligibility/screening, legal-instrument titles, and formal education "
         "credentials — matcher is ESCO skills not qualifications; thin → [])"
     ),
     "v11": (
-        "3) Skills (explicit asks only — each phrase must be supportable by a verbatim "
+        "2) Skills (explicit asks only — each phrase must be supportable by a verbatim "
         "quote in the posting; tools/quals/languages included; no taxonomy hallucination; "
         "thin → []; ~8–12 after merging)"
     ),
@@ -281,7 +281,6 @@ def get_unified_system_prompt(include_sse: bool = False) -> str:
         "You are an expert job analyst. For each job, provide:",
         "- summary: 1 sentence describing the work and its impact",
         "- language: string - 'en', 'fr', or 'bilingual' (if the job explicitly requires or mentions proficiency in both English and French, especially in qualifications or responsibilities)",
-        "- values: array of the top 5 most relevant values from the provided taxonomy — rank by strength of evidence in the job text and return only the 5 best matches",
         f"- skills_raw: {get_skills_raw_extraction_rules()}",
         "- benefits: array of benefits the posting explicitly offers. Each item is "
         '{"label": short name, "quote": verbatim words from the posting}. '
@@ -316,14 +315,12 @@ def get_unified_prompt_instructions(include_sse: bool = False) -> str:
     if include_sse:
         return (
             "For each job, extract: 1) Summary (1 sentence), "
-            "2) Work values (top 5 most relevant from taxonomy — rank by strength of evidence and return only the 5 best), "
             f"{skills_bit}, "
-            "4) SSE classification."
+            "3) SSE classification."
         )
     else:
         return (
             "For each job, extract: 1) Summary (1 sentence), "
-            "2) Work values (top 5 most relevant from taxonomy — rank by strength of evidence and return only the 5 best), "
             f"{skills_bit}. "
             "Skip SSE classification."
         )

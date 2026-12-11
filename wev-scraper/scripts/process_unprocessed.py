@@ -49,7 +49,7 @@ _log(f"DB URL: {config.url}")
 
 
 def fetch_unprocessed_jobs():
-    """Fetch all jobs that lack summary/values/sse/language/skills OR organization_id."""
+    """Fetch all jobs that lack summary/sse/language/skills OR organization_id."""
     _log("Fetching jobs from DB...")
     all_jobs = []
     page = 0
@@ -59,7 +59,7 @@ def fetch_unprocessed_jobs():
         resp = (
             supabase.table("jobs")
             .select(
-                "id, listing_url, summary, values, is_sse, language, "
+                "id, listing_url, summary, is_sse, language, "
                 "organization_id, skills, skills_raw, description, job_title, organization, "
                 "municipality, province, location, scraped_at"
             )
@@ -84,8 +84,6 @@ def fetch_unprocessed_jobs():
         if not (j.get("summary") or "").strip():
             needs.append("summary")
 
-        if not j.get("values"):
-            needs.append("values")
 
         if j.get("is_sse") is None:
             needs.append("sse")

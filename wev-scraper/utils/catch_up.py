@@ -1,7 +1,7 @@
 """Find and process unprocessed orgs and jobs.
 
 Reusable helpers used by scrape.py and by ad-hoc scripts like process_unprocessed.py.
-- An "unprocessed job" lacks any of: summary, values, is_sse, valid language, skills,
+- An "unprocessed job" lacks any of: summary, is_sse, valid language, skills,
   or organization_id. Skills uses the skills_raw / jobs.skills contract — see
   job_needs_skills. organization_id is resolved here, not left for a separate backfill.
 - An "unprocessed organization" lacks any of: sector_id, governance_subtype,
@@ -119,7 +119,7 @@ def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
     """Return (job, needs[]) tuples for every job that is missing post-processing fields."""
     jobs: List[dict] = fetch_all_rows(
         "jobs",
-        "id, listing_url, summary, values, is_sse, language, skills, skills_raw, "
+        "id, listing_url, summary, is_sse, language, skills, skills_raw, "
         "description, organization_id, job_title, organization, municipality, province, "
         "location, scraped_at",
         order_by="scraped_at",
@@ -130,8 +130,6 @@ def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
         needs: List[str] = []
         if not (j.get("summary") or "").strip():
             needs.append("summary")
-        if not j.get("values"):
-            needs.append("values")
         if j.get("is_sse") is None:
             needs.append("sse")
         if j.get("language") not in VALID_LANGUAGES:
@@ -482,7 +480,7 @@ def org_batch_limit() -> int:
 # ---------------------------------------------------------------------------
 
 _LLM_ID_CHUNK = 100
-_NON_SKILLS_NEEDS = frozenset({"summary", "values", "sse", "language"})
+_NON_SKILLS_NEEDS = frozenset({"summary", "sse", "language"})
 
 
 class OrgPassResult(NamedTuple):
@@ -745,7 +743,7 @@ def process_unprocessed_jobs(
     """Link organizations, then run the unified post-processor and ESCO tagger.
 
     Jobs that only lack organization_id are linked here. They are not sent to
-    the LLM. Jobs that need summary, values, SSE, or language go through
+    the LLM. Jobs that need summary, SSE, or language go through
     task="all". Jobs that only need skills_raw go through task="skills".
     """
     outcome = JobCatchUpResult()

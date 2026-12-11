@@ -668,3 +668,16 @@ def test_board_listing_id_from_canonical_and_search_urls():
         == "324389"
     )
 
+
+
+def test_keeper_ignores_legacy_job_values():
+    """A job's values are its employer's: an older row holding legacy job values
+    must not win over a newer row with a summary."""
+    from scripts.cleanup_job_duplicates import _row_quality_score
+    from utils.job_near_dupes import job_quality_score
+
+    desc = "Coordinate community programs and volunteers. " * 20
+    older = {"values": ["Community"], "summary": "", "description": desc, "scraped_at": "2026-01-01"}
+    newer = {"values": [], "summary": "Runs programs.", "description": desc, "scraped_at": "2026-06-01"}
+    assert job_quality_score(newer) > job_quality_score(older)
+    assert _row_quality_score(newer) > _row_quality_score(older)
