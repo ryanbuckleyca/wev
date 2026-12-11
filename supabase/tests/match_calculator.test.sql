@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(20);
+select plan(29);
 
 -- ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -174,7 +174,7 @@ select ok(
 \set test_job_id_2 '''00000000-0000-0000-0000-000000000004'''
 \set test_org_id 900004
 
--- Match enqueue requires jobs.is_sse = true, which needs an SSE org.
+-- An SSE job needs an SSE org (job_sse_org_gate).
 insert into public.organizations (id, name, slug, is_sse, values_list)
 values (:test_org_id, 'pgTAP SSE Org', 'pgtap-sse-org-900004', true, array['community'])
 on conflict (id) do update
@@ -345,17 +345,141 @@ select ok(
   'employer values: changing an organization''s values enqueues its SSE jobs'
 );
 
--- A value-only job whose employer clears its values stops qualifying: the
--- next recalculation deletes its old match instead of leaving a stale score.
+-- A value-only SSE job whose employer clears its values stops qualifying. The
+-- employer trigger queues it, and the worker's pass deletes its old match
+-- instead of leaving a stale score.
+\set sse_value_org_id 900007
+\set sse_value_job_id '''00000000-0000-0000-0000-000000000009'''
+insert into public.organizations (id, name, slug, is_sse, values_list)
+values (:sse_value_org_id, 'pgTAP SSE Value Org', 'pgtap-sse-value-org-900007', true, array['community'])
+on conflict (id) do update
+set is_sse = excluded.is_sse, values_list = excluded.values_list;
+
+insert into public.jobs (
+  id, source_id, job_title, organization, organization_id, listing_url, is_sse
+) values (
+  :sse_value_job_id, :test_source_id, 'pgTAP SSE Value-Only Job', 'pgTAP SSE Value Org',
+  :sse_value_org_id, 'https://example.com/pgtap-sse-value-only-job', true
+) on conflict (id) do nothing;
+
+select process_job_match_recalc_queue(p_batch_size => 1000, p_claim_owner => 'pgtap');
+
+select ok(
+  exists(
+    select 1 from public.job_matches
+     where user_id = :weighted_user_id and job_id = :sse_value_job_id
+  ),
+  'employer values: value-only SSE job is matched on its employer''s values'
+);
+
+update public.organizations set values_list = '{}' where id = :sse_value_org_id;
+
+select ok(
+  exists(
+    select 1 from public.job_match_recalc_queue
+     where job_id = :sse_value_job_id and processed_at is null
+  ),
+  'employer values: clearing an employer''s values queues its SSE job'
+);
+
+select process_job_match_recalc_queue(p_batch_size => 1000, p_claim_owner => 'pgtap');
+
+select ok(
+  not exists(
+    select 1 from public.job_matches
+     where user_id = :weighted_user_id and job_id = :sse_value_job_id
+  ),
+  'employer values: a job that no longer qualifies loses its old match'
+);
+
+-- Non-SSE jobs are scored and shown too, so their employer's value changes
+-- queue them as well (value_only_org is not SSE).
+delete from public.job_match_recalc_queue where job_id = :value_only_job_id;
 update public.organizations set values_list = '{}' where id = :value_only_org_id;
-select recalculate_matches_for_user(:weighted_user_id);
+
+select ok(
+  exists(
+    select 1 from public.job_match_recalc_queue
+     where job_id = :value_only_job_id and processed_at is null
+  ),
+  'employer values: changing an employer''s values queues its non-SSE jobs'
+);
+
+select process_job_match_recalc_queue(p_batch_size => 1000, p_claim_owner => 'pgtap');
 
 select ok(
   not exists(
     select 1 from public.job_matches
      where user_id = :weighted_user_id and job_id = :value_only_job_id
   ),
-  'employer values: a job that no longer qualifies loses its old match'
+  'employer values: a non-SSE job whose employer clears its values loses its match'
+);
+
+-- A non-SSE job moving to another employer is queued.
+delete from public.job_match_recalc_queue where job_id = :value_only_job_id;
+update public.jobs set organization_id = :values_org_id where id = :value_only_job_id;
+
+select ok(
+  exists(
+    select 1 from public.job_match_recalc_queue
+     where job_id = :value_only_job_id and processed_at is null
+  ),
+  'employer values: a non-SSE job changing employer is queued'
+);
+
+-- Insert/values race: a job insert is queued whenever it has an employer, even
+-- one with no values yet, so it never depends on reading the employer.
+\set race_job_id '''00000000-0000-0000-0000-00000000000a'''
+insert into public.jobs (
+  id, source_id, job_title, organization, organization_id, listing_url, is_sse
+) values (
+  :race_job_id, :test_source_id, 'pgTAP Race Job', 'pgTAP SSE Value Org',
+  :sse_value_org_id, 'https://example.com/pgtap-race-job', true
+) on conflict (id) do nothing;
+
+select ok(
+  exists(
+    select 1 from public.job_match_recalc_queue
+     where job_id = :race_job_id and processed_at is null
+  ),
+  'employer values: a job insert is queued even while its employer has no values'
+);
+
+-- ─── Test 9: the worker runs one pass per claimed batch ───────────────────────
+
+-- Count scoring passes: swap in a stub that logs each call (rolled back with
+-- the rest of this test).
+create temporary table pgtap_pass_log (job_id uuid) on commit drop;
+create or replace function public.recalculate_matches_for_job(p_job_id uuid)
+returns void language plpgsql security definer
+set search_path = public, pg_temp
+as $stub$
+begin
+  insert into pg_temp.pgtap_pass_log values (p_job_id);
+end;
+$stub$;
+
+delete from public.job_match_recalc_queue;
+select public.enqueue_job_match_recalc(j)
+from unnest(array[:test_job_id, :test_job_id_2, :value_only_job_id]::uuid[]) as j;
+
+select is(
+  (select processed_jobs from public.process_job_match_recalc_queue(
+    p_batch_size => 25, p_claim_owner => 'pgtap'
+  )),
+  3,
+  'coalesced worker: one pass reports every claimed job as processed'
+);
+
+select ok(
+  not exists(select 1 from public.job_match_recalc_queue where processed_at is null),
+  'coalesced worker: every claimed queue row is marked processed'
+);
+
+select is(
+  (select count(*) from pg_temp.pgtap_pass_log),
+  1::bigint,
+  'coalesced worker: three queued jobs cost one scoring pass'
 );
 
 -- An employer value is weighted by its rank: 'care' is second of two for the
@@ -376,15 +500,17 @@ select is(
 -- ─── Cleanup ─────────────────────────────────────────────────────────────────
 
 delete from public.job_match_recalc_queue
- where job_id in (:test_job_id, :test_job_id_2, :sse_promote_job_id);
+ where job_id in (:test_job_id, :test_job_id_2, :sse_promote_job_id, :value_only_job_id,
+                  :sse_value_job_id, :race_job_id);
 delete from public.job_matches where user_id in (:test_user_id, :weighted_user_id, :rank_user_id);
 delete from public.profile_skills where user_id in (:test_user_id, :weighted_user_id);
 delete from public.job_skills where job_id in (:test_job_id, :test_job_id_2);
 delete from public.profiles    where id in (:test_user_id, :weighted_user_id, :rank_user_id);
 delete from public.jobs
- where id in (:test_job_id, :test_job_id_2, :value_only_job_id, :sse_promote_job_id);
+ where id in (:test_job_id, :test_job_id_2, :value_only_job_id, :sse_promote_job_id,
+              :sse_value_job_id, :race_job_id);
 delete from public.organizations
- where id in (:test_org_id, :values_org_id, :value_only_org_id);
+ where id in (:test_org_id, :values_org_id, :value_only_org_id, :sse_value_org_id);
 delete from public.sources     where id = :test_source_id;
 delete from public.esco_skills where concept_uri like 'pgtap-%';
 

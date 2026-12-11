@@ -81,64 +81,9 @@ def build_summary_system_prompt() -> str:
     return get_summary_system_prompt_base() + get_language_system_instruction()
 
 
-def get_skills_and_values_extraction_rules() -> str:
-    """Get rules for skills and values extraction in batch processing."""
-    return (
-        "2. Extract and list all key skills, knowledge, or abilities required for this role as a JSON array under the key 'skills'. "
-        "Use standardised ESCO (European Skills, Competences, Qualifications and Occupations) terminology where possible — "
-        "e.g. 'project management', 'community development', 'data analysis' rather than job-ad phrases like 'strong communicator' or 'team player'. "
-        "Prefer concise competency labels (2–4 words) that would appear in a professional skills taxonomy. "
-        "Avoid vague soft-skill filler. Aim for 5–8 skills per job.\n\n"
-        "3. Extract and list the core work values reflected in this role as a JSON array under the key 'values'. "
-    )
 
 
-def get_batch_processing_rules(max_values: int) -> str:
-    """Get rules specific to batch processing."""
-    return (
-        f"Choose 3 to {max_values} values from the ALLOWED VALUES list below. Values must exactly match the labels (case-sensitive).\n\n"
-    )
 
-
-def get_json_output_rules(max_values: int) -> str:
-    """Get JSON output formatting rules."""
-    return (
-        f"Rules:\n"
-        f"- Skills must use ESCO-style terminology: concise competency labels (2–4 words) that would appear in a professional skills taxonomy. Avoid vague phrases like 'strong communicator'.\n"
-        f"- Values must exactly match allowed labels (case-sensitive).\n"
-        f"- No duplicate labels per job. Maximum {max_values} values per job.\n"
-        f"- CRITICAL: Match the language of each job posting exactly. French job titles/descriptions → French summary and French skills. English → English.\n"
-        f"- Return ONLY the JSON array. No text before or after it.\n"
-    )
-
-
-def build_batch_summary_prompt(max_words: int, max_values: int) -> str:
-    """Build the summary portion of a batch processing prompt.
-
-    Composes from the same shared components as build_summary_prompt,
-    prefixed with "1." for numbered batch instructions.
-    """
-    return (
-        f"1. {get_summary_prompt_base(max_words)}"
-        f"{get_language_instruction()}"
-        f"{get_formatting_rules()}\n\n"
-    )
-
-
-def get_json_system_prompt(include_sse: bool = False) -> str:
-    """Get system prompt for JSON output processing."""
-    base_prompt = (
-        "You output only valid JSON. Do not include any text, explanation, or markdown "
-        "before or after the JSON array. Every item must have index, summary, skills, and values fields. "
-        "CRITICAL: Match the language of each job posting exactly. "
-        "French job titles/descriptions → French summary. English → English. "
-        "Look for French words, phrases, and job titles in the posting."
-    )
-
-    if include_sse:
-        base_prompt = base_prompt.replace("index, summary, skills, and values fields", "index, summary, skills, values, and SSE fields")
-
-    return base_prompt
 
 
 # ---------------------------------------------------------------------------

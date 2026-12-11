@@ -33,3 +33,13 @@ export function withEmployerValues<T extends { employer?: EmployerEmbed }>(
     values: employerValues(employer),
   }));
 }
+
+/**
+ * Rows read from `matched_jobs` with `MATCHED_JOB_VALUES_COLUMN`: the view
+ * returns null when the employer publishes no values. Normalize it to [].
+ */
+export function withMatchedJobValues<T extends { values?: string[] | null }>(
+  rows: T[],
+): (Omit<T, 'values'> & { values: string[] })[] {
+  return rows.map((row) => ({ ...row, values: row.values ?? [] }));
+}
