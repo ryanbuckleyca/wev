@@ -16,7 +16,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, List, NotRequired, TypedDict
+from typing import Any, List, TypedDict
 from urllib.parse import urlparse
 
 from llm.base import LLMProviderError
@@ -380,7 +380,14 @@ with exactly these fields:
 """
 
 
-class AssessedOrgResult(TypedDict):
+class _AssessedOrgResultExtras(TypedDict, total=False):
+    # What the model read (not a column): saved to
+    # organization_assessment_evidence by save_assessment_evidence().
+    # (total=False rather than NotRequired: the scraper still supports 3.10.)
+    evidence: dict
+
+
+class AssessedOrgResult(_AssessedOrgResultExtras):
     canonical_name: str
     slug: str
     website: str | None
@@ -413,9 +420,6 @@ class AssessedOrgResult(TypedDict):
     governance_confidence: float | None
     governance_reasoning: str | None
     operational_tags: List[str]
-    # What the model read (not a column): saved to
-    # organization_assessment_evidence by save_assessment_evidence().
-    evidence: NotRequired[dict]
 
 
 # ── Skip reasons written by the assessor ────────────────────────────────────
@@ -2581,10 +2585,14 @@ class OrganizationAssessor(BaseGroundedClassifier):
         )
 
         search = evidence_sink[-1] if evidence_sink else {}
-        model = getattr(self.provider, "current_model", None)
+        # The answering backend's real model id (e.g. Ollama's LOCAL_LLM_MODEL),
+        # not the fallback chain's label; the label only if there was no search.
+        model = search.get("model") or getattr(self.provider, "current_model", None)
         result = AssessedOrgResult(**{**result, "evidence": {
             **(result.get("evidence") or {}),
             "model": model if isinstance(model, str) and model != "none" else None,
+            "backend": search.get("backend"),
+            "prompt_truncated": search.get("prompt_truncated"),
             "search_query": search.get("query"),
             "search_text": search.get("text"),
             "sources": search.get("sources") or [],

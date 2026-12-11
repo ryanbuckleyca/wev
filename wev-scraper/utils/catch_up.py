@@ -414,20 +414,28 @@ def persist_org_assessment_outcome(
 
     if not resp.data:
         return OrgAssessmentWriteResult(filtered, reason, False)
+    def save_evidence(written) -> None:
+        # Only fields still missing are filled, so record which ones this run
+        # set: the rest were written by an earlier assessment with its own evidence.
+        result = getattr(outcome, "result", None)
+        if result and written:
+            from utils.organization_repository import save_assessment_evidence
+
+            save_assessment_evidence(supabase, oid, result.get("evidence"), written)
+
     if values_part:
-        vresp = (supabase.table("organizations").update(values_part).eq("id", oid)
-                 .is_("values_raw", "null").execute())
+        try:
+            vresp = (supabase.table("organizations").update(values_part).eq("id", oid)
+                     .is_("values_raw", "null").execute())
+        except Exception:
+            # The first update is committed: keep the evidence for its fields.
+            save_evidence([k for k in filtered if k not in values_part])
+            raise
         if not vresp.data:
             for key in values_part:  # someone else checked the values meanwhile
                 filtered.pop(key, None)
 
-    # Only fields still missing are filled, so record which ones this run set:
-    # the rest were written by an earlier assessment with its own evidence.
-    result = getattr(outcome, "result", None)
-    if result and filtered:
-        from utils.organization_repository import save_assessment_evidence
-
-        save_assessment_evidence(supabase, oid, result.get("evidence"), filtered.keys())
+    save_evidence(list(filtered))
 
     # Reflect both the admin's concurrent edits and our own write, so callers log
     # what is actually missing now rather than what was missing at selection time.

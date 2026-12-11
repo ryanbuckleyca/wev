@@ -1584,3 +1584,28 @@ def test_persist_does_not_save_evidence_when_the_write_was_skipped():
     org = _complete_org(id=8, sector_id=None)
     save, _ = _persist_with_evidence(org, {"sector_id": "housing"}, update_data=[])
     save.assert_not_called()
+
+
+def test_persist_keeps_evidence_for_committed_fields_when_the_values_write_fails():
+    org = _complete_org(id=8, sector_id=None, values_raw=None)
+    outcome = AssessmentOutcome(
+        {"canonical_name": "X", "evidence": {"search_text": "snippets", "sources": []}}, None)
+    table = MagicMock()
+    table.update.return_value = table
+    table.eq.return_value = table
+    table.is_.return_value = table
+    table.execute.side_effect = [MagicMock(data=[{}]), RuntimeError("values write failed")]
+    db_fields = {"sector_id": "housing", "values_raw": ["Care"], "values_list": ["Help Others"]}
+
+    with patch("utils.catch_up.supabase") as mock_sb, patch(
+        "utils.catch_up._reload_org", return_value=dict(org)
+    ), patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields), patch(
+        "utils.organization_repository.save_assessment_evidence"
+    ) as save, pytest.raises(RuntimeError):
+        mock_sb.table.return_value = table
+        persist_org_assessment_outcome(org, outcome)
+
+    save.assert_called_once()
+    fields = save.call_args[0][3]
+    assert "sector_id" in fields
+    assert not {"values_raw", "values_list"} & set(fields)

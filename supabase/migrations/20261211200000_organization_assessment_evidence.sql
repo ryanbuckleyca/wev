@@ -15,6 +15,10 @@
 --                               given to the model (already capped in length)
 --   sources                     [{url, title, preferred}] for each snippet kept,
 --                               in the order the model saw them
+--   model / backend             the model id that answered (e.g. Ollama's local
+--                               model) and the fallback backend it ran on
+--   prompt_truncated            the prompt was cut to fit the backend's limit, so
+--                               the middle of search_text may not have been read
 --   values_evidence             the values step's own evidence: status, source
 --                               page, heading, items dropped as not verbatim,
 --                               review flags, the page text around the first
@@ -30,6 +34,8 @@ create table if not exists public.organization_assessment_evidence (
   created_at timestamptz not null default now(),
   fields_written text[] not null default '{}'::text[],
   model text,
+  backend text,
+  prompt_truncated boolean,
   search_query text,
   search_text text,
   sources jsonb not null default '[]'::jsonb,

@@ -50,6 +50,8 @@ def save_assessment_evidence(
         "organization_id": org_id,
         "fields_written": fields,
         "model": evidence.get("model"),
+        "backend": evidence.get("backend"),
+        "prompt_truncated": evidence.get("prompt_truncated"),
         "search_query": evidence.get("search_query"),
         "search_text": evidence.get("search_text"),
         "sources": evidence.get("sources") or [],

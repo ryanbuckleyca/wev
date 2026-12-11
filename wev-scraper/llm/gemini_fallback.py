@@ -131,6 +131,18 @@ def _model_for_backend(name: str, model: str | None) -> str | None:
     return None
 
 
+def _effective_model_id(name: str, provider: BaseLLMProvider, model: str | None) -> str:
+    """The model a backend actually ran: an override, its own setting, else its name."""
+    for candidate in (
+        _model_for_backend(name, model),
+        getattr(provider, "model", None),
+        getattr(provider, "_model", None),
+    ):
+        if isinstance(candidate, str) and candidate:
+            return candidate
+    return name
+
+
 def _backend_permission_key(name: str, provider: BaseLLMProvider, model: str | None) -> str:
     return permission_key(_model_for_backend(name, model) or name, provider)
 
@@ -243,6 +255,7 @@ class SSEFallbackProvider(ProviderCooldownMixin, BaseLLMProvider):
         self._raise_if_all_providers_disabled(model)
 
         evidence = ""
+        evidence_record: dict | None = None
         if want_grounding:
             search_query = kwargs.get("search_query") or prompt[:200]
             sources: list[dict] = []
@@ -258,9 +271,10 @@ class SSEFallbackProvider(ProviderCooldownMixin, BaseLLMProvider):
                 sources_out=sources,
             )
             if evidence_sink is not None:
-                evidence_sink.append(
-                    {"query": str(search_query), "text": evidence, "sources": sources}
-                )
+                # Filled in by _try_grounded_complete with what the answering
+                # backend was given (Ollama gets a shorter excerpt).
+                evidence_record = {"query": str(search_query), "text": evidence, "sources": sources}
+                evidence_sink.append(evidence_record)
             # Default for the chain: Tavily-only. Per-backend overrides in
             # _try_grounded_complete force non-Gemini off and strip search_query.
             provider_kwargs["use_grounding"] = _resolve_backend_grounding(
@@ -286,6 +300,7 @@ class SSEFallbackProvider(ProviderCooldownMixin, BaseLLMProvider):
             evidence=evidence,
             model=model,
             system=system,
+            evidence_record=evidence_record,
             **provider_kwargs,
         )
 
@@ -322,6 +337,7 @@ class SSEFallbackProvider(ProviderCooldownMixin, BaseLLMProvider):
         evidence: str,
         model: str | None = None,
         system: str | None = None,
+        evidence_record: dict | None = None,
         **kwargs,
     ) -> str:
         if not self._providers:
@@ -345,6 +361,7 @@ class SSEFallbackProvider(ProviderCooldownMixin, BaseLLMProvider):
                 # OLLAMA_MAX_PROMPT_CHARS.
                 ev = trim_evidence(evidence, max_chars=ollama_evidence_budget())
             call_prompt = inject_grounding_evidence(prompt, ev)
+            prompt_truncated = False
             if name != "ollama":
                 # Cloud path: cap combined prompt+evidence (head+tail) so
                 # oversized job text cannot blow past provider limits.
@@ -357,6 +374,7 @@ class SSEFallbackProvider(ProviderCooldownMixin, BaseLLMProvider):
                         limit,
                     )
                     call_prompt = truncate_keep_ends(call_prompt, limit)
+                    prompt_truncated = True
             call_kwargs = _backend_complete_kwargs(
                 name, evidence=evidence, kwargs=kwargs,
             )
@@ -380,6 +398,16 @@ class SSEFallbackProvider(ProviderCooldownMixin, BaseLLMProvider):
                         name,
                     )
                 self._last_successful = name
+                if evidence_record is not None:
+                    evidence_record.update(
+                        text=ev,
+                        # Snippets cut by a shorter budget were not read.
+                        sources=[s for s in evidence_record["sources"]
+                                 if s.get("url") and s["url"] in ev],
+                        backend=name,
+                        model=_effective_model_id(name, provider, model),
+                        prompt_truncated=prompt_truncated,
+                    )
                 return result
             except Exception as exc:
                 last_error = exc

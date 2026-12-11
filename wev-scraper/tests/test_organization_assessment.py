@@ -2093,3 +2093,13 @@ def test_apply_values_extraction_keeps_the_values_evidence():
     assert values["statements"][0]["text"] == "Protect parks."
     assert values["page_excerpt"] == "Our values ..."
     json.dumps(values)  # stored as jsonb
+
+
+def test_assessed_org_result_evidence_key_is_optional_on_python_310():
+    """The scraper supports Python 3.10, which has no typing.NotRequired."""
+    import utils.organization_assessment as oa
+    from utils.organization_assessment import AssessedOrgResult
+
+    assert "evidence" in AssessedOrgResult.__optional_keys__
+    assert "canonical_name" in AssessedOrgResult.__required_keys__
+    assert "NotRequired" not in vars(oa)

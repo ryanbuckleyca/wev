@@ -295,6 +295,8 @@ def test_save_assessment_evidence_writes_one_row():
         "organization_id": 7,
         "fields_written": ["is_sse", "sse_rating"],
         "model": "gemini-test",
+        "backend": None,
+        "prompt_truncated": None,
         "search_query": '"Park People" Toronto',
         "search_text": _EVIDENCE["search_text"],
         "sources": _EVIDENCE["sources"],
