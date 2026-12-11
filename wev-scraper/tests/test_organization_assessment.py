@@ -2300,3 +2300,79 @@ def test_a_mission_found_in_both_languages_is_not_flagged_translated():
         "Our mission: to support families. Notre mission : soutenir les familles.",
     )
     assert not any(f.startswith("mission_translated") for f in result["flags"])
+
+
+def test_the_models_counterpart_is_not_kept_when_it_is_a_vision():
+    from utils.organization_assessment import verify_mission
+
+    official = {"kind": "mission", "heading": "Our Mission", "url": "https://x.org/about", "lang": "en",
+                "text": "To support families in the neighbourhood."}
+    with patch("utils.organization_assessment._translate_text",
+               return_value="Soutenir les familles du quartier.") as translate:
+        result = verify_mission(
+            _with_mission(en="To support families in the neighbourhood.",
+                          fr="Notre vision est un quartier solidaire.", statements=[official]), "")
+    translate.assert_called_once_with(official["text"], "fr")
+    assert result["mission_statement_fr"] == "Soutenir les familles du quartier."
+    assert "mission_translated=fr" in result["flags"]
+
+
+def test_the_models_counterpart_found_in_the_evidence_is_not_flagged_translated():
+    from utils.organization_assessment import verify_mission
+
+    official = {"kind": "mission", "heading": "Our Mission", "url": "https://x.org/about", "lang": "en",
+                "text": "To support families in the neighbourhood."}
+    with patch("utils.organization_assessment._translate_text") as translate:
+        result = verify_mission(
+            _with_mission(en="To support families in the neighbourhood.",
+                          fr="Soutenir les familles du quartier.", statements=[official]),
+            "Notre mission : soutenir les familles du quartier.")
+    translate.assert_not_called()
+    assert result["mission_statement_fr"] == "Soutenir les familles du quartier."
+    assert not any(f.startswith("mission_translated") for f in result["flags"])
+
+
+def test_a_vision_in_one_language_does_not_drop_a_verified_mission_in_the_other():
+    from utils.organization_assessment import verify_mission
+
+    with patch("utils.organization_assessment._translate_text",
+               return_value="To support families in the neighbourhood.") as translate:
+        result = verify_mission(
+            _with_mission(en="Our Vision is a greener city.", fr="Soutenir les familles du quartier."),
+            "Notre mission : soutenir les familles du quartier.")
+    translate.assert_called_once_with("Soutenir les familles du quartier.", "en")
+    assert result["mission_statement_fr"] == "Soutenir les familles du quartier."
+    assert result["mission_statement_en"] == "To support families in the neighbourhood."
+    assert _mission_flags(result) == [
+        "mission via=extracted", "mission_source=search", "mission_translated=en"]
+
+
+def test_reassessment_clears_a_rejected_mission_instead_of_keeping_the_old_one():
+    assessor = _assessor_with_provider(MagicMock())
+    rejected = _parse_response(_assessment_json(), "Riverside Housing Co-op")
+    rejected = {**rejected, "mission_statement_en": None, "mission_statement_fr": None,
+                "flags": [*rejected["flags"], "mission_unverified"]}
+    org = {"id": 1, "name": "Riverside Housing Co-op", "mission_statement": "Old invented mission.",
+           "mission_statement_en": "Old invented mission.", "mission_statement_fr": "Ancienne mission."}
+
+    with patch.object(assessor, "assess", return_value=rejected), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+
+    assert update["mission_statement"] is None
+    assert update["mission_statement_en"] is None
+    assert update["mission_statement_fr"] is None
+
+
+def test_reassessment_keeps_the_stored_mission_when_only_a_translation_is_missing():
+    assessor = _assessor_with_provider(MagicMock())
+    kept = _parse_response(_assessment_json(), "Riverside Housing Co-op")
+    kept = {**kept, "mission_statement_en": "Affordable member-owned housing.", "mission_statement_fr": None}
+    org = {"id": 1, "name": "Riverside Housing Co-op", "mission_statement_fr": "Logement abordable."}
+
+    with patch.object(assessor, "assess", return_value=kept), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+
+    assert "mission_statement_fr" not in update  # the stored French stays
+    assert update["mission_statement_en"] == "Affordable member-owned housing."

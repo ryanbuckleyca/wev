@@ -345,3 +345,11 @@ def test_a_failed_employer_site_search_keeps_the_open_search_results():
     assert client.search.call_count == 4  # open search + 3 tries within the site
     assert [s["url"] for s in sources] == ["https://facebook.com/ids"]
     assert "IDS posts" in text
+
+
+def test_a_snippet_with_no_spaces_still_fits_its_cap():
+    from llm.tavily_grounding import _shorten
+
+    assert len(_shorten("x" * 1000, 900)) == 900
+    assert _shorten("x" * 1000, 900).endswith("…")
+    assert len(_shorten("word " * 300, 900)) <= 900

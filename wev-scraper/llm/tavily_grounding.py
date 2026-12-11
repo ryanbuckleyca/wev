@@ -177,9 +177,11 @@ def _max_results_per_host(preferred: bool) -> int:
 
 
 def _shorten(text: str, max_chars: int) -> str:
+    """At most *max_chars* characters, the "…" included, cut at a word if possible."""
     if max_chars <= 0 or len(text) <= max_chars:
         return text
-    return text[:max_chars].rsplit(" ", 1)[0] + "…"
+    cut = text[: max_chars - 1]
+    return (cut.rsplit(" ", 1)[0] or cut) + "…"
 
 
 def _search_with_retries(q: str, search_kwargs: dict, *, required: bool) -> dict | None:

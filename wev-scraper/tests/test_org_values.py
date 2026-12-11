@@ -851,3 +851,15 @@ def test_no_mission_statement_means_no_fetch():
 
     assert fetched == []
     assert "lang" not in result.statements[0]
+
+
+def test_a_french_mission_on_an_english_page_is_french():
+    from utils.org_values import ValuesExtraction, add_other_language_mission
+
+    text = ("Notre mission est d'offrir aux familles du quartier un milieu de vie "
+            "chaleureux et des services adaptés à leurs besoins.")
+    result = ValuesExtraction("absent", language="en", statements=[
+        {"kind": "mission", "heading": "Mission", "url": "https://x.org/about", "text": text}])
+    add_other_language_mission("X", result, complete=_statement_model, fetch_direct=lambda u: None)
+
+    assert result.statements[0]["lang"] == "fr"

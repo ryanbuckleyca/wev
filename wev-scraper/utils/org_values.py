@@ -1237,14 +1237,17 @@ LONG_ITEM_CHARS = 50
 MISSION_KINDS = ("mission", "purpose", "mandate")
 
 
-def _statement_lang(text: str, page_lang: str | None) -> str | None:
-    """"en" / "fr" for a statement: the page's declared language, else its words."""
-    if page_lang in ("en", "fr"):
-        return page_lang
+def _statement_lang(text: str, *fallbacks: str | None) -> str | None:
+    """"en" / "fr" for a statement: its own words when they are clear, else the
+    first known *fallbacks* (the page's declared language, then the values
+    step's). A page's language can differ from a statement copied from it."""
     from utils.organization_language import _detect_text_language
 
-    lang = _detect_text_language(text).language
-    return lang if lang in ("en", "fr") else None
+    detected = _detect_text_language(text).language
+    for lang in (detected, *fallbacks):
+        if lang in ("en", "fr"):
+            return lang
+    return None
 
 
 def add_other_language_mission(
@@ -1274,7 +1277,7 @@ def add_other_language_mission(
     except Exception as exc:  # pragma: no cover - fetchers return None on failure
         logger.info("org_values: could not refetch %s: %s", first.get("url"), exc)
         page = None
-    first["lang"] = _statement_lang(first["text"], (page.lang if page else None) or result.language)
+    first["lang"] = _statement_lang(first["text"], page.lang if page else None, result.language)
     if page is None or first["lang"] is None:
         return
     other = "fr" if first["lang"] == "en" else "en"
@@ -1293,7 +1296,7 @@ def add_other_language_mission(
     match = next((s for s in found.statements if s.get("kind") == first["kind"]), None)
     if match is None:
         return
-    match["lang"] = _statement_lang(match["text"], alt.lang or other)
+    match["lang"] = _statement_lang(match["text"], alt.lang, other)
     if match["lang"] == other and normalize_for_match(match["text"]) != normalize_for_match(first["text"]):
         result.statements.append(match)
 

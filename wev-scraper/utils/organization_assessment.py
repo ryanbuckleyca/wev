@@ -853,6 +853,15 @@ def _set_mission_flags(flags: list, via: str, *extra: str) -> list:
     return [*kept, f"mission via={via}", *extra]
 
 
+def _in_read_text(mission: str, read_text: str) -> bool:
+    """*mission* appears word for word in *read_text* (case, accents and
+    punctuation aside; a trailing "…" or "." is ignored)."""
+    from utils.org_values import normalize_for_match
+
+    needle = normalize_for_match(mission.strip().rstrip("…").rstrip("."))
+    return bool(needle) and f" {needle} " in f" {normalize_for_match(read_text or '')} "
+
+
 def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResult:
     """Keep a mission only if the organization's own words back it.
 
@@ -894,29 +903,40 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
         if published:
             other_text = published
         else:
-            # The model's other-language copy is a translation of the same
-            # statement when its own copy matches the site; else translate.
+            # The model's other-language copy is a version of the same
+            # statement when its own copy matches the site (never a vision);
+            # it was read, not translated, when the evidence contains it.
             same = normalize_for_match(current[lang] or "") == normalize_for_match(text)
-            other_text = (current[other] if same else None) or _translate_text(text, other)
-            if other_text:
+            counterpart = current[other] if same and current[other] else None
+            if counterpart and _VISION_LEAD.match(counterpart):
+                counterpart = None
+            other_text = counterpart or _translate_text(text, other)
+            if other_text and not (counterpart and _in_read_text(counterpart, read_text)):
                 extra.append(f"mission_translated={other}")
         updates = {f"mission_statement_{lang}": text, f"mission_statement_{other}": other_text or None}
         return AssessedOrgResult(**{**result, **updates, "flags": _set_mission_flags(
             flags, "extracted", *extra)})
 
-    haystack = f" {normalize_for_match(read_text or '')} "
     candidates = {lang: m for lang, m in current.items() if isinstance(m, str) and m.strip()}
     if not candidates:
         return result
 
-    def in_evidence(mission: str) -> bool:
-        needle = normalize_for_match(mission.strip().rstrip("…").rstrip("."))
-        return bool(needle) and f" {needle} " in haystack
-
-    found = {lang for lang, m in candidates.items() if in_evidence(m)}
-    if found and not any(_VISION_LEAD.match(m) for m in candidates.values()):
-        translated = [f"mission_translated={lang}" for lang in sorted(candidates) if lang not in found]
-        return AssessedOrgResult(**{**result, "flags": _set_mission_flags(
+    # A vision is never kept; a mission in the other language still may be.
+    missions = {lang: m for lang, m in candidates.items() if not _VISION_LEAD.match(m)}
+    found = {lang for lang, m in missions.items() if _in_read_text(m, read_text)}
+    if found:
+        updates: dict = {}
+        source_lang = min(found)
+        for lang in ("en", "fr"):
+            if lang not in candidates or lang in missions:
+                continue
+            # This language held a vision: translate the verified mission.
+            updates[f"mission_statement_{lang}"] = _translate_text(missions[source_lang], lang)
+        translated = [
+            f"mission_translated={lang}" for lang in ("en", "fr")
+            if lang not in found and (updates.get(f"mission_statement_{lang}") or lang in missions)
+        ]
+        return AssessedOrgResult(**{**result, **updates, "flags": _set_mission_flags(
             flags, "extracted", "mission_source=search", *translated)})
 
     logger.info("Dropped mission not found word for word in the evidence for %s",
@@ -2875,6 +2895,11 @@ class OrganizationAssessor(BaseGroundedClassifier):
 
         updates = _result_to_db_fields(result)
         updates = _omit_null_locale_fields_from_update(updates)
+        # A mission the check rejected is cleared, not kept from the old row
+        # (a missing translation, by contrast, keeps the stored one).
+        mission_rejected = "mission_unverified" in (result.get("flags") or [])
+        if mission_rejected:
+            updates.update(mission_statement_en=None, mission_statement_fr=None, mission_statement=None)
         updates = _merge_sse_details_preserving_reasoning(updates, org.get("sse_details"))
         website = result.get("website")
         # Accept ANY website returned by LLM (location validation already done)
@@ -2896,7 +2921,8 @@ class OrganizationAssessor(BaseGroundedClassifier):
                 **updates,
                 "description": updates.get("description") or org.get("description"),
                 "mission_statement": (
-                    updates.get("mission_statement") or org.get("mission_statement")
+                    None if mission_rejected
+                    else updates.get("mission_statement") or org.get("mission_statement")
                 ),
                 "website": updates.get("website") or org.get("website"),
             },
