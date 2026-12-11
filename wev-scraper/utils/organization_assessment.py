@@ -841,9 +841,7 @@ def apply_values_extraction(result: AssessedOrgResult, extraction: Any) -> Asses
     return AssessedOrgResult(**{**result, **updates, "flags": flags})
 
 
-# Statement kinds the values step verifies that count as a mission, best first
-# (a vision is where an organization wants the world to be, not what it does).
-_MISSION_KINDS = ("mission", "purpose", "mandate")
+# A vision is where an organization wants the world to be, not what it does.
 _VISION_LEAD = re.compile(r"^\s*(?:our|notre)\s+vision\b", re.IGNORECASE)
 
 
@@ -859,41 +857,55 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
     """Keep a mission only if the organization's own words back it.
 
     1. A mission (or purpose / mandate) the values step found word for word
-       under its own heading on the employer's site wins: it replaces the
-       model's, and the other language is translated from it.
+       under its own heading on the employer's site wins over the model's.
+       When the site has it in both languages, both are kept as published.
     2. Otherwise the model's mission (English or French) must appear word for
        word in *read_text*, the evidence the model read.
     3. Otherwise it is dropped (``mission via=absent``, ``mission_unverified``).
-    A "vision" is never stored as the mission.
+    A "vision" is never stored as the mission. A language whose text was not
+    found on the site or in the evidence (the model's translation, or one made
+    here) is flagged ``mission_translated=<lang>``.
     """
-    from utils.org_values import normalize_for_match
+    from utils.org_values import MISSION_KINDS, normalize_for_match
 
     values_step = (result.get("evidence") or {}).get("values") or {}
-    statements = values_step.get("statements") or []
-    by_kind = {st.get("kind"): st for st in statements if isinstance(st, dict) and st.get("text")}
-    official = next((by_kind[k] for k in _MISSION_KINDS if k in by_kind), None)
+    statements = [
+        st for st in values_step.get("statements") or []
+        if isinstance(st, dict) and st.get("text") and st.get("kind") in MISSION_KINDS
+    ]
     flags = list(result.get("flags") or [])
+    current = {"en": result.get("mission_statement_en"), "fr": result.get("mission_statement_fr")}
 
-    if official:
-        text = str(official["text"]).strip()
+    if statements:
+        primary = min(statements, key=lambda st: MISSION_KINDS.index(st["kind"]))
+        text = str(primary["text"]).strip()
         # Short texts are too short to detect: fall back to the language the
         # values step recorded for the employer's pages.
-        lang = _detect_text_language(text).language
+        lang = primary.get("lang") or _detect_text_language(text).language
         if lang not in ("en", "fr"):
             lang = values_step.get("language") if values_step.get("language") in ("en", "fr") else "en"
         other = "fr" if lang == "en" else "en"
-        current = {"en": result.get("mission_statement_en"), "fr": result.get("mission_statement_fr")}
-        same = normalize_for_match(current[lang] or "") == normalize_for_match(text)
-        translated = current[other] if same else _translate_text(text, other)
-        updates = {f"mission_statement_{lang}": text, f"mission_statement_{other}": translated or None}
+        published = next(
+            (str(st["text"]).strip() for st in statements
+             if st is not primary and st.get("kind") == primary["kind"] and st.get("lang") == other),
+            None,
+        )
+        extra = [f"mission_source={primary.get('url')}"]
+        if published:
+            other_text = published
+        else:
+            # The model's other-language copy is a translation of the same
+            # statement when its own copy matches the site; else translate.
+            same = normalize_for_match(current[lang] or "") == normalize_for_match(text)
+            other_text = (current[other] if same else None) or _translate_text(text, other)
+            if other_text:
+                extra.append(f"mission_translated={other}")
+        updates = {f"mission_statement_{lang}": text, f"mission_statement_{other}": other_text or None}
         return AssessedOrgResult(**{**result, **updates, "flags": _set_mission_flags(
-            flags, "extracted", f"mission_source={official.get('url')}")})
+            flags, "extracted", *extra)})
 
     haystack = f" {normalize_for_match(read_text or '')} "
-    candidates = [
-        m for m in (result.get("mission_statement_en"), result.get("mission_statement_fr"))
-        if isinstance(m, str) and m.strip()
-    ]
+    candidates = {lang: m for lang, m in current.items() if isinstance(m, str) and m.strip()}
     if not candidates:
         return result
 
@@ -901,9 +913,11 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
         needle = normalize_for_match(mission.strip().rstrip("…").rstrip("."))
         return bool(needle) and f" {needle} " in haystack
 
-    if any(in_evidence(m) for m in candidates) and not any(_VISION_LEAD.match(m) for m in candidates):
+    found = {lang for lang, m in candidates.items() if in_evidence(m)}
+    if found and not any(_VISION_LEAD.match(m) for m in candidates.values()):
+        translated = [f"mission_translated={lang}" for lang in sorted(candidates) if lang not in found]
         return AssessedOrgResult(**{**result, "flags": _set_mission_flags(
-            flags, "extracted", "mission_source=search")})
+            flags, "extracted", "mission_source=search", *translated)})
 
     logger.info("Dropped mission not found word for word in the evidence for %s",
                 result.get("canonical_name"))

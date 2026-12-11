@@ -2197,7 +2197,7 @@ def test_the_mission_found_on_the_employer_site_replaces_the_models():
     assert result["mission_statement_fr"] == "Nous aidons les personnes…"
     translate.assert_called_once_with(official["text"], "fr")
     assert _mission_flags(result) == [
-        "mission via=extracted", "mission_source=https://idsbc.org/about"]
+        "mission via=extracted", "mission_source=https://idsbc.org/about", "mission_translated=fr"]
 
 
 def test_the_site_mission_keeps_the_models_translation_when_it_already_matches():
@@ -2215,6 +2215,8 @@ def test_the_site_mission_keeps_the_models_translation_when_it_already_matches()
     translate.assert_not_called()
     assert result["mission_statement_fr"] == official["text"]
     assert result["mission_statement_en"] == "Our mission aims to facilitate family well-being."
+    # The model's English copy was not found on the site: it is a translation.
+    assert "mission_translated=en" in result["flags"]
 
 
 def test_a_site_purpose_counts_when_there_is_no_mission_heading():
@@ -2261,3 +2263,40 @@ def test_a_short_site_mission_takes_the_language_of_its_page():
     assert result["mission_statement_fr"] == official["text"]
     assert result["mission_statement_en"] == "To offer young people a place to belong."
     translate.assert_called_once_with(official["text"], "en")
+
+
+def test_a_mission_published_in_both_languages_keeps_both_with_no_translation():
+    from utils.organization_assessment import verify_mission
+
+    en = {"kind": "mission", "heading": "Our Mission", "url": "https://x.org/about", "lang": "en",
+          "text": "To plant trees in every neighbourhood of the city."}
+    fr = {"kind": "mission", "heading": "Notre mission", "url": "https://x.org/fr/a-propos", "lang": "fr",
+          "text": "Planter des arbres dans chaque quartier de la ville."}
+    with patch("utils.organization_assessment._translate_text") as translate:
+        result = verify_mission(
+            _with_mission(en="Planting trees.", fr="Planter des arbres.", statements=[en, fr]), "")
+    translate.assert_not_called()
+    assert result["mission_statement_en"] == en["text"]
+    assert result["mission_statement_fr"] == fr["text"]
+    assert _mission_flags(result) == ["mission via=extracted", "mission_source=https://x.org/about"]
+
+
+def test_a_mission_found_in_one_language_flags_the_others_as_translated():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(
+        _with_mission(en="To support families.", fr="Soutenir les familles du quartier."),
+        "Notre mission : soutenir les familles du quartier.",
+    )
+    assert _mission_flags(result) == [
+        "mission via=extracted", "mission_source=search", "mission_translated=en"]
+
+
+def test_a_mission_found_in_both_languages_is_not_flagged_translated():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(
+        _with_mission(en="To support families.", fr="Soutenir les familles."),
+        "Our mission: to support families. Notre mission : soutenir les familles.",
+    )
+    assert not any(f.startswith("mission_translated") for f in result["flags"])
