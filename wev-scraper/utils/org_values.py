@@ -55,6 +55,10 @@ STATEMENT_KINDS = ("mission", "vision", "purpose", "mandate")
 MAX_ITEMS = 12
 MAX_ITEM_CHARS = 200
 MIN_ITEMS = 2
+# A values section whose whole content is one sentence ("Our Values | We respect
+# the individuality and diversity of each person…") is kept as one value when
+# the sentence has at least this many words.
+MIN_LONE_SENTENCE_WORDS = 8
 WINDOW_BEFORE = 200
 WINDOW_AFTER = 2200
 MAX_PROMPT_TEXT_CHARS = 9000
@@ -638,16 +642,19 @@ def _is_other_section_heading(line: str) -> bool:
     return bool(_OTHER_SECTION_RE.match(text) or _STATEMENT_HEADING_RE.match(text))
 
 
-def _under_heading(item: str, page_text: str, *, declarations: bool = True) -> bool:
+def _under_heading(item: str, page_text: str, *, declarations: bool = True,
+                   heading_lines_only: bool = False) -> bool:
     """True when *item* appears below a values/principles heading line (within
     the window shown to the model), inside a "Label: sentence" run, or in a
     sentence that declares the org's values ("X and Y are the values that
-    guide us"). The word "values" inside a sentence is not a heading."""
+    guide us"). The word "values" inside a sentence is not a heading.
+    *heading_lines_only*: only a real heading line counts (no intro lines,
+    label runs or declarations)."""
     needle = normalize_for_match(item)
     last_heading_end: int | None = None
     pos = 0
     for line in (page_text or "").splitlines(keepends=True):
-        if _is_heading_line(line) or _is_intro_line(line):
+        if _is_heading_line(line) or (_is_intro_line(line) and not heading_lines_only):
             last_heading_end = pos + len(line)
         elif last_heading_end is not None and _is_other_section_heading(line):
             last_heading_end = None  # "Our Services" ends the "Our Values" section
@@ -655,6 +662,8 @@ def _under_heading(item: str, page_text: str, *, declarations: bool = True) -> b
                 and needle in normalize_for_match(line)):
             return True
         pos += len(line)
+    if heading_lines_only:
+        return False
     if any(needle in normalize_for_match(page_text[a:b]) for a, b in _label_runs(page_text)):
         return True
     return declarations and _in_values_declaration(item, page_text)
@@ -692,7 +701,8 @@ FLAG_REPORT_PAGE = "source_is_report_or_plan"
 FLAG_PHRASE_ITEMS = "items_are_phrases"  # e.g. "We clean with humility" → "humility"
 FLAG_LONG_ITEMS = "items_are_sentences"
 FLAG_REJECTED = "model_list_rejected"  # the model found a list the checks threw out
-FLAG_HEADING_NO_LIST = "values_heading_but_no_list"  # a page has a values heading, yet nothing was kept
+FLAG_HEADING_NO_LIST = "values_heading_but_no_list"
+FLAG_LONE_SENTENCE = "single_values_sentence"  # the values section is one sentence, kept whole  # a page has a values heading, yet nothing was kept
 
 _REVIEW_REJECTIONS = {ABSENT_UNVERIFIED, ABSENT_TOO_FEW, ABSENT_NOT_UNDER_HEADING}
 
@@ -756,6 +766,20 @@ def finalize_extraction(data: dict | None, pages: list[ValuesPage]) -> ValuesExt
     return ex
 
 
+def _lone_values_sentence(kept: list[str], page: ValuesPage, statements: list[dict]) -> bool:
+    """True when the one verified item is a whole sentence sitting directly
+    under a values heading on the organization's own (non-news) page, and is
+    not the text of a mission, vision or other headed statement."""
+    if len(kept) != 1 or len(kept[0].split()) < MIN_LONE_SENTENCE_WORDS:
+        return False
+    if _is_news_or_report(page.url):
+        return False
+    norm = normalize_for_match(kept[0])
+    if any(norm in normalize_for_match(str(s.get("text") or "")) for s in statements):
+        return False
+    return _under_heading(kept[0], page.text, declarations=False, heading_lines_only=True)
+
+
 def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
     """Turn the model's JSON into a verified extraction (or absent).
 
@@ -800,6 +824,12 @@ def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
         return ValuesExtraction("absent", dropped=dropped, reason=ABSENT_UNVERIFIED,
                                 statements=statements, language=language)
     if len(kept) < MIN_ITEMS:
+        if _lone_values_sentence(kept, page, statements):
+            return ValuesExtraction(
+                "extracted", items=kept, source_url=page.url, heading=heading, dropped=dropped,
+                definitions=[None], kind=kind, language=language, statements=statements,
+                flags=[FLAG_LONE_SENTENCE],
+            )
         return ValuesExtraction("absent", items=[], dropped=dropped, reason=ABSENT_TOO_FEW,
                                 statements=statements, language=language)
     # Values named in ordinary prose ("We value our freedom, our employees…")

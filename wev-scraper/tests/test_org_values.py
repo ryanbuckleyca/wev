@@ -12,6 +12,7 @@ from utils.org_values import (
     ABSENT_NO_HOST,
     ABSENT_TOO_FEW,
     ABSENT_UNVERIFIED,
+    FLAG_LONE_SENTENCE,
     SHORT_PAGE_CHARS,
     ValuesPage,
     build_values_prompt,
@@ -200,6 +201,66 @@ def test_finalize_needs_two_items():
     out = finalize_extraction(data, [ValuesPage(PAGES[1046]["url"], PAGES[1046]["text"])])
     assert out.status == "absent"
     assert out.reason == ABSENT_TOO_FEW
+
+
+_LONE_MISSION = (
+    "We help individuals with intellectual disabilities develop the skills necessary "
+    "for independence and active involvement in our community."
+)
+_LONE_VALUES = (
+    "We respect the individuality and diversity of each person by encouraging the "
+    "understanding and acceptance of individuals with intellectual disabilities."
+)
+# Tabbed "Mission, Vision & Values" block, as idsbc.org's about page reads.
+_LONE_PAGE = ValuesPage(
+    "https://ids.example.org/about",
+    "Mission, Vision & Values\nOur Mission\nOur Vision\nOur Values\n"
+    f"Our Mission\n{_LONE_MISSION}\nOur Vision\nWe envision an inclusive community.\n"
+    f"Our Values\n{_LONE_VALUES}\nLeadership\nJane Doe\nExecutive Director",
+)
+
+
+def _lone(item, page=_LONE_PAGE):
+    data = {
+        "has_values": True, "source_url": page.url, "heading": "Our Values",
+        "values": [{"label": item, "definition": None}],
+        "statements": [{"kind": "mission", "heading": "Our Mission", "text": _LONE_MISSION}],
+    }
+    return finalize_extraction(data, [page])
+
+
+def test_finalize_keeps_a_values_section_that_is_one_sentence():
+    out = _lone(_LONE_VALUES)
+    assert out.status == "extracted"
+    assert out.items == [_LONE_VALUES.rstrip(".")]
+    assert out.source_url == _LONE_PAGE.url
+    assert FLAG_LONE_SENTENCE in out.flags
+
+
+def test_finalize_lone_sentence_that_is_the_mission_is_not_a_value():
+    out = _lone(_LONE_MISSION)
+    assert out.status == "absent"
+    assert out.reason == ABSENT_TOO_FEW
+
+
+def test_finalize_lone_sentence_not_under_a_values_heading_is_not_kept():
+    page = ValuesPage("https://ids.example.org/about", f"About us\n{_LONE_VALUES}\nOur team")
+    assert _lone(_LONE_VALUES, page).reason == ABSENT_TOO_FEW
+
+
+def test_finalize_lone_sentence_after_a_values_intro_line_is_not_kept():
+    page = ValuesPage("https://ids.example.org/about", f"Our work is guided by these values:\n{_LONE_VALUES}")
+    assert _lone(_LONE_VALUES, page).reason == ABSENT_TOO_FEW
+
+
+def test_finalize_lone_sentence_on_a_news_page_is_not_kept():
+    page = ValuesPage("https://ids.example.org/news/2024/our-anniversary", f"Our Values\n{_LONE_VALUES}")
+    assert _lone(_LONE_VALUES, page).reason == ABSENT_TOO_FEW
+
+
+def test_finalize_lone_short_phrase_is_not_kept():
+    page = ValuesPage("https://ids.example.org/about", "Our Values\nRespect for every person\nOur team")
+    assert _lone("Respect for every person", page).reason == ABSENT_TOO_FEW
 
 
 def test_finalize_falls_back_to_page_that_contains_items():
