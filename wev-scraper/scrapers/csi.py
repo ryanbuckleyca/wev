@@ -37,7 +37,14 @@ class CSIScraper(BaseScraper):
     def get_listing_data(self, item):
         data = {}
         try:
-            parent = item.locator("xpath=ancestor::div[contains(@class, 'elementor-widget-wrap')]").first
+            # The job's own card. Without [1] the xpath matches every ancestor
+            # wrap in document order and .first is the outermost one, which
+            # holds the whole grid: each job then got the last card's details.
+            # [1] on the ancestor axis is the nearest one.
+            card = item.locator("xpath=ancestor::div[contains(@class, 'jet-listing-grid__item')][1]")
+            if card.count() == 0:
+                card = item.locator("xpath=ancestor::div[contains(@class, 'elementor-widget-wrap')][1]")
+            parent = card.first
             icon_items = parent.locator(".elementor-icon-list-item").all()
             for icon_item in icon_items:
                 sr_loc = icon_item.locator(".sr-only-text")
