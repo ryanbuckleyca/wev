@@ -393,11 +393,19 @@ class ScraperOrchestrator:
 
         results = []
         job_ids = []
+        held = []
         for job in jobs:
             try:
                 result, job_id = save_job(job, source["id"], resolver=self.resolver)
                 results.append(result)
-                if result not in ["skipped", "error"]:
+                if result == "held":
+                    held.append({
+                        "url": job.get("listing_url"),
+                        "title": job.get("job_title"),
+                        "organization": job.get("organization"),
+                        "attachments": (job.get("extra") or {}).get("attachments") or [],
+                    })
+                if result not in ["skipped", "held", "error"]:
                     add_url_dedup_variants(job.get("listing_url"), self.existing_urls)
                     if job_id:
                         job_ids.append(job_id)
@@ -415,6 +423,7 @@ class ScraperOrchestrator:
             "jobs_added": added,
             "jobs_updated": updated,
             "job_ids": job_ids,
+            "held": held,
         }
 
     def _run_simple_dry_run(self, jobs: List[Dict[str, Any]], source: Dict[str, Any]) -> Dict[str, Any]:
@@ -554,10 +563,24 @@ class ScraperOrchestrator:
                     f"{warn_suffix}"
                 )
             else:
+                held_suffix = f", Held {len(s['held'])}" if s.get("held") else ""
                 _log(
                     f"- {source}: Added {s['jobs_added']}, Updated {s['jobs_updated']}"
-                    f"{warn_suffix}"
+                    f"{held_suffix}{warn_suffix}"
                 )
+        held = [(s["source"], h) for s in self.results.summary for h in s.get("held") or []]
+        if held:
+            _log("-" * 40)
+            _log(f"NEEDS MANUAL REVIEW: {len(held)} new posting(s) held, not saved")
+            _log("  Too little posting text to use (an empty page, a file name, or only")
+            _log("  the board's details block). Check each link: the description may be")
+            _log("  in an attached file, or missing.")
+            for source, h in held:
+                _log(f"  - [{source}] {h.get('title') or '?'} | {h.get('organization') or '?'}")
+                _log(f"    {h.get('url')}")
+                for a in h.get("attachments") or []:
+                    where = a.get("r2") or a.get("local") or "not kept"
+                    _log(f"    attachment ({a.get('status')}): {a.get('url')} -> {where}")
 
     def _handle_source_error(self, e: Exception, scraper, source_name: str):
         _log(f"❌ Error scraping {source_name}: {e}")

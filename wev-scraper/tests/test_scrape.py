@@ -217,6 +217,48 @@ def test_save_or_compare_jobs_live(mock_log, mock_save):
     assert res["job_ids"] == ["job-1"]
     mock_log.assert_called_with("s1", 1, 1)
 
+@patch("scrape.save_job")
+@patch("scrape.log_scrape_run")
+def test_save_or_compare_jobs_lists_held_postings(mock_log, mock_save):
+    mock_save.side_effect = [("held", None), ("added", "job-2")]
+    orchestrator = ScraperOrchestrator()
+    source = {"id": "s1", "name": "S1"}
+    jobs = [
+        {"listing_url": "url1", "job_title": "Intervenant(e)", "organization": "Org A"},
+        {"listing_url": "url2"},
+    ]
+
+    res = orchestrator._save_or_compare_jobs(jobs, source)
+    assert res["jobs_added"] == 1
+    assert res["job_ids"] == ["job-2"]
+    assert res["held"] == [
+        {"url": "url1", "title": "Intervenant(e)", "organization": "Org A", "attachments": []}
+    ]
+    assert "url1" not in orchestrator.existing_urls
+
+
+@patch("scrape._log")
+def test_final_summary_lists_held_postings(mock_log):
+    orchestrator = ScraperOrchestrator()
+    orchestrator.results.summary = [{
+        "source": "Ma Communauté",
+        "jobs_found": 2,
+        "jobs_added": 1,
+        "jobs_updated": 0,
+        "held": [{
+            "url": "https://x/1", "title": "Intervenant(e)", "organization": "Org A",
+            "attachments": [{"url": "https://x/a.jpg", "status": "kept", "r2": "b/k/a.jpg"}],
+        }],
+    }]
+    orchestrator._print_final_summary()
+    out = "\n".join(str(c.args[0]) for c in mock_log.call_args_list)
+    assert "- Ma Communauté: Added 1, Updated 0, Held 1" in out
+    assert "NEEDS MANUAL REVIEW: 1 new posting(s) held" in out
+    assert "[Ma Communauté] Intervenant(e) | Org A" in out
+    assert "https://x/1" in out
+    assert "attachment (kept): https://x/a.jpg -> b/k/a.jpg" in out
+
+
 def test_compare_fields():
     orchestrator = ScraperOrchestrator()
     job = {"job_title": "New Title", "location": "Montreal"}

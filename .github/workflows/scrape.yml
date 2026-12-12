@@ -58,6 +58,10 @@ jobs:
           SHOULD_RE_GEOCODE: ${{ vars.SHOULD_RE_GEOCODE }}
           SHOULD_RE_TAG_SKILLS: ${{ vars.SHOULD_RE_TAG_SKILLS }}
           JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+          # Keep copies of job-posting attachments in R2 (skipped when unset).
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         shell: bash
         run: |
           set -o pipefail
@@ -68,7 +72,7 @@ jobs:
         if: always()
         run: |
           run_url="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          summary=$(awk '/^Scrape Summary:/,0' /tmp/scrape_output.txt 2>/dev/null || true)
+          summary=$(awk '/^FINAL SUMMARY$/,0' /tmp/scrape_output.txt 2>/dev/null || true)
           delim="EMAIL_DELIM_${{ github.run_id }}"
           {
             echo "EMAIL_BODY<<${delim}"

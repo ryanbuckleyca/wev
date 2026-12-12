@@ -344,8 +344,12 @@ def save_job(job, source_id, *, resolver=None):
             is resolved and written to the row. Callers that omit resolver
             continue to work unchanged.
 
-    Returns a tuple (status, job_id) where status is "added", "updated", "skipped", or "error",
-    and job_id is the DB uuid (or None if skipped/error).
+    New inserts whose posting text is too thin to use are not saved but
+    "held" for a person to check (utils.job_quality.review_hold_reason).
+
+    Returns a tuple (status, job_id) where status is "added", "updated",
+    "skipped", "held", or "error", and job_id is the DB uuid (or None if
+    skipped/held/error).
     """
     if not job.get("organization") or not job.get("job_title") or not job.get("listing_url"):
         listing = job.get("listing_url")
@@ -382,13 +386,17 @@ def save_job(job, source_id, *, resolver=None):
             )
             return "skipped", None
     else:
-        from utils.job_quality import insert_completeness_issues
+        from utils.job_quality import insert_completeness_issues, review_hold_reason
         quality_issues = insert_completeness_issues(job)
         if quality_issues:
             scraper_log(
                 f"Skipping incomplete job ({', '.join(quality_issues)}): {short_url}"
             )
             return "skipped", None
+        hold = review_hold_reason(job)
+        if hold:
+            scraper_log(f"Holding job for manual review ({hold}): {short_url}")
+            return "held", None
 
     # Resolve organization — we're about to write (insert or update)
     organization_id = None
