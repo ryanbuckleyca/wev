@@ -288,7 +288,6 @@ export type Database = {
           has_compensation: boolean | null;
           hours_per_week: number | null;
           id: string;
-          is_remote: boolean | null;
           is_sse: boolean | null;
           job_title: string;
           language: string;
@@ -337,7 +336,6 @@ export type Database = {
           has_compensation?: boolean | null;
           hours_per_week?: number | null;
           id?: string;
-          is_remote?: boolean | null;
           is_sse?: boolean | null;
           job_title: string;
           language?: string;
@@ -386,7 +384,6 @@ export type Database = {
           has_compensation?: boolean | null;
           hours_per_week?: number | null;
           id?: string;
-          is_remote?: boolean | null;
           is_sse?: boolean | null;
           job_title?: string;
           language?: string;
@@ -848,7 +845,6 @@ export type Database = {
           has_compensation: boolean | null;
           hours_per_week: number | null;
           id: string | null;
-          is_remote: boolean | null;
           is_sse: boolean | null;
           job_title: string | null;
           language: string | null;

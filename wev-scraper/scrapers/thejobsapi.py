@@ -350,14 +350,11 @@ class TheJobsApiScraper(BaseApiScraper):
         }
         arrangement = detail.get("work_arrangement")
         if detail.get("remote") is True:
-            fields["is_remote"] = True
             fields["work_type"] = "remote"
         elif isinstance(arrangement, str) and arrangement.strip():
             work_type = arrangement.strip().lower()
             fields["work_type"] = work_type
-            fields["is_remote"] = work_type == "remote"
         elif detail.get("remote") is False:
-            fields["is_remote"] = False
             fields["work_type"] = "onsite"
         return fields
 

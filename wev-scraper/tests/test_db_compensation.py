@@ -129,21 +129,20 @@ def test_job_row_graceful_degradation_on_extraction_error(mock_extract):
     assert row["wage"] == "$60,000 / year"
 
 
-# ── work_type / is_remote: NOT NULL + Python .get(None) pitfall ───────────────
+# ── work_type: NOT NULL + Python .get(None) pitfall ─────────────────────────
 
 
 @patch("utils.db.extract_and_guard")
-def test_job_row_coerces_null_work_type_and_is_remote(mock_extract):
+def test_job_row_coerces_null_work_type(mock_extract):
     """dict.get('work_type', 'office') returns None when key exists with value None."""
     mock_extract.return_value = _make_extraction()
     from utils.db import _job_row
 
     j = _base_job()
     j["work_type"] = None
-    j["is_remote"] = None
     row = _job_row(j, "src-1")
     assert row["work_type"] == "office"
-    assert row["is_remote"] is False
+    assert "is_remote" not in row
 
 
 @patch("utils.db.extract_and_guard")
@@ -153,7 +152,6 @@ def test_job_row_preserves_valid_work_type(mock_extract):
 
     j = _base_job()
     j["work_type"] = "hybrid"
-    j["is_remote"] = False
     row = _job_row(j, "src-1")
     assert row["work_type"] == "hybrid"
 

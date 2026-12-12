@@ -368,32 +368,26 @@ class HeadcountLabsScraper(BaseApiScraper):
             "date_posted": date_posted,
             "website": website,
         }
-        work_type, is_remote = self._work_arrangement(record)
+        work_type = self._work_arrangement(record)
         if work_type is not None:
             fields["work_type"] = work_type
-            fields["is_remote"] = is_remote
         return fields
 
-    def _work_arrangement(
-        self, record: dict[str, Any]
-    ) -> tuple[str | None, bool | None]:
-        """Map Headcount ``work_arrangement`` to work_type / is_remote when known."""
+    def _work_arrangement(self, record: dict[str, Any]) -> str | None:
+        """Map Headcount ``work_arrangement`` to work_type when known."""
         raw = _state_value(record.get("work_arrangement"))
         if not isinstance(raw, str) or not raw.strip():
-            return None, None
+            return None
         key = raw.strip().lower().replace("-", "_").replace(" ", "_")
         mapping = {
-            "remote": ("remote", True),
-            "hybrid": ("hybrid", False),
-            "in_person": ("onsite", False),
-            "onsite": ("onsite", False),
-            "on_site": ("onsite", False),
-            "office": ("onsite", False),
+            "remote": "remote",
+            "hybrid": "hybrid",
+            "in_person": "onsite",
+            "onsite": "onsite",
+            "on_site": "onsite",
+            "office": "onsite",
         }
-        hit = mapping.get(key)
-        if not hit:
-            return None, None
-        return hit
+        return mapping.get(key)
 
     def _organization_name(self, record: dict[str, Any]) -> str | None:
         """Prefer company.name, then employer_name state field."""

@@ -101,7 +101,6 @@ class Jobs(BaseModel):
     close_date: Optional[date] = None
     municipality: Optional[str] = None
     province: Optional[str] = None
-    is_remote: Optional[bool] = None
     summary: Optional[str] = None
     sse_rating: Optional[str] = None
     sse_details: Optional[Any] = None
@@ -216,7 +215,6 @@ class MatchedJobs(BaseModel):
     close_date: Optional[date] = None
     municipality: Optional[str] = None
     province: Optional[str] = None
-    is_remote: Optional[bool] = None
     summary: Optional[str] = None
     sse_rating: Optional[str] = None
     sse_details: Optional[Any] = None

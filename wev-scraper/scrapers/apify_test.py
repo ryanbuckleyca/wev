@@ -101,10 +101,9 @@ def test_parse_job_requires_core_fields():
 
 
 def test_parse_job_omits_workplace_when_unset():
-    """No workplace signal → leave is_remote/work_type for location inference."""
+    """No workplace signal → leave work_type for location inference."""
     fields = _scraper().parse_job(_sample_record())
     assert fields is not None
-    assert "is_remote" not in fields
     assert "work_type" not in fields
 
 
@@ -112,7 +111,6 @@ def test_parse_job_classifies_explicit_remote_workplace():
     """Cover parse job classifies explicit remote workplace."""
     fields = _scraper().parse_job(_sample_record(workplace_type="Remote / telework"))
     assert fields is not None
-    assert fields["is_remote"] is True
     assert fields["work_type"] == "remote"
 
 

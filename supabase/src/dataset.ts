@@ -253,7 +253,6 @@ function createSkillUris(index: number): string[] {
 type JobLocation = Pick<
   JobInsert,
   | "geocode_accuracy_type"
-  | "is_remote"
   | "lat"
   | "lng"
   | "location"
@@ -273,7 +272,6 @@ function createJobLocation(
   if (workType === "remote") {
     return {
       geocode_accuracy_type: null,
-      is_remote: true,
       lat: null,
       lng: null,
       location: "Remote, Canada",
@@ -287,7 +285,6 @@ function createJobLocation(
     const isToronto = index % 4 === 0;
     return {
       geocode_accuracy_type: "city",
-      is_remote: false,
       lat: isToronto ? 43.6532 : 45.4215,
       lng: isToronto ? -79.3832 : -75.6972,
       location: isToronto ? "Toronto, ON" : "Ottawa, ON",
@@ -299,7 +296,6 @@ function createJobLocation(
   const isMontreal = index % 4 === 1;
   return {
     geocode_accuracy_type: "city",
-    is_remote: false,
     lat: isMontreal ? 45.5017 : 46.8139,
     lng: isMontreal ? -73.5673 : -71.208,
     location: isMontreal ? "Montreal, QC" : "Quebec City, QC",
@@ -382,7 +378,6 @@ function createJobFixture(
     geocode_accuracy_type: location.geocode_accuracy_type,
     hours_per_week: 35,
     id: buildUuid(1_000 + index),
-    is_remote: location.is_remote,
     // The bulletin defaults to the SSE-only filter, so the first SSE rows shape
     // the default landing state and the trailing non-SSE rows exercise that toggle.
     is_sse: isSseJob,
@@ -633,8 +628,10 @@ export const SEEDED_JOB_BOARD_EXPECTATIONS = (() => {
     }
     if (job.organization === "WEV Partner 2") governanceCounts.gov1++;
 
-    if (!job.is_remote && job.province === "ON") provinceCounts.on++;
-    if (!job.is_remote && job.province === "QC") provinceCounts.qc++;
+    if (job.work_type !== "remote" && job.province === "ON")
+      provinceCounts.on++;
+    if (job.work_type !== "remote" && job.province === "QC")
+      provinceCounts.qc++;
 
     const sourceIndex = sourceIds.indexOf(job.source_id);
     if (sourceIndex >= 0 && sourceIndex < 7) {

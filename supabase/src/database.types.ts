@@ -71,7 +71,6 @@ export interface Database {
           geocode_accuracy_type: string | null;
           hours_per_week: number | null;
           id: string;
-          is_remote: boolean | null;
           is_sse: boolean;
           job_title: string;
           language: string;
@@ -107,7 +106,6 @@ export interface Database {
           geocode_accuracy_type?: string | null;
           hours_per_week?: number | null;
           id: string;
-          is_remote?: boolean | null;
           is_sse?: boolean;
           job_title: string;
           language?: string;

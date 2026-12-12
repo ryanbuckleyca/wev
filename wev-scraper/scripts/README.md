@@ -77,7 +77,7 @@ SHOULD_RE_CLASSIFY=1 python scripts/classify_existing_jobs.py
 
 ## geocode_existing_jobs.py
 
-Re-parses location strings using LLM to populate `municipality`, `province`, `is_remote`, and `work_type`. Requires `SHOULD_GEOCODE=1`.
+Re-parses location strings using LLM to populate `municipality`, `province`, and `work_type`. Requires `SHOULD_GEOCODE=1`.
 
 ```bash
 SHOULD_GEOCODE=1 python scripts/geocode_existing_jobs.py

@@ -376,13 +376,10 @@ class ApifyJobBankScraper(BaseApiScraper):
         if isinstance(workplace_raw, str) and workplace_raw.strip():
             workplace = workplace_raw.lower()
             if "remote" in workplace or "telework" in workplace:
-                fields["is_remote"] = True
                 fields["work_type"] = "remote"
             elif "hybrid" in workplace:
-                fields["is_remote"] = False
                 fields["work_type"] = "hybrid"
             else:
-                fields["is_remote"] = False
                 fields["work_type"] = "onsite"
         return fields
 
