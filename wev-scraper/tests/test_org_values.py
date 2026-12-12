@@ -269,6 +269,28 @@ def test_finalize_lone_survivor_of_a_longer_list_is_not_kept():
     assert out.reason == ABSENT_TOO_FEW
 
 
+def test_finalize_lone_sentence_wrapped_over_lines_is_kept():
+    head, tail = _LONE_VALUES.split(" encouraging ", 1)
+    page = ValuesPage("https://ids.example.org/about", f"Our Values\n{head}\nencouraging {tail}\nOur team")
+    assert _lone(_LONE_VALUES, page).status == "extracted"
+
+
+def test_finalize_lone_sentence_on_a_news_plan_page_is_not_kept():
+    page = ValuesPage("https://ids.example.org/news/strategic-plan", f"Our Values\n{_LONE_VALUES}")
+    assert _lone(_LONE_VALUES, page).reason == ABSENT_TOO_FEW
+
+
+def test_finalize_lone_sentence_that_is_its_own_heading_is_not_kept():
+    item = "Our values guide everything we do for our community."
+    page = ValuesPage("https://ids.example.org/about", f"About us\n{item}\nOur team")
+    assert _lone(item, page).reason == ABSENT_TOO_FEW
+
+
+def test_finalize_explanation_under_a_value_label_is_not_kept():
+    page = ValuesPage("https://ids.example.org/about", f"Our Values\nRespect\n{_LONE_VALUES}\nOur team")
+    assert _lone(_LONE_VALUES, page).reason == ABSENT_TOO_FEW
+
+
 def test_finalize_lone_short_phrase_is_not_kept():
     page = ValuesPage("https://ids.example.org/about", "Our Values\nRespect for every person\nOur team")
     assert _lone("Respect for every person", page).reason == ABSENT_TOO_FEW

@@ -642,19 +642,16 @@ def _is_other_section_heading(line: str) -> bool:
     return bool(_OTHER_SECTION_RE.match(text) or _STATEMENT_HEADING_RE.match(text))
 
 
-def _under_heading(item: str, page_text: str, *, declarations: bool = True,
-                   heading_lines_only: bool = False) -> bool:
+def _under_heading(item: str, page_text: str, *, declarations: bool = True) -> bool:
     """True when *item* appears below a values/principles heading line (within
     the window shown to the model), inside a "Label: sentence" run, or in a
     sentence that declares the org's values ("X and Y are the values that
-    guide us"). The word "values" inside a sentence is not a heading.
-    *heading_lines_only*: only a real heading line counts (no intro lines,
-    label runs or declarations)."""
+    guide us"). The word "values" inside a sentence is not a heading."""
     needle = normalize_for_match(item)
     last_heading_end: int | None = None
     pos = 0
     for line in (page_text or "").splitlines(keepends=True):
-        if _is_heading_line(line) or (_is_intro_line(line) and not heading_lines_only):
+        if _is_heading_line(line) or _is_intro_line(line):
             last_heading_end = pos + len(line)
         elif last_heading_end is not None and _is_other_section_heading(line):
             last_heading_end = None  # "Our Services" ends the "Our Values" section
@@ -662,8 +659,6 @@ def _under_heading(item: str, page_text: str, *, declarations: bool = True,
                 and needle in normalize_for_match(line)):
             return True
         pos += len(line)
-    if heading_lines_only:
-        return False
     if any(needle in normalize_for_match(page_text[a:b]) for a, b in _label_runs(page_text)):
         return True
     return declarations and _in_values_declaration(item, page_text)
@@ -766,18 +761,43 @@ def finalize_extraction(data: dict | None, pages: list[ValuesPage]) -> ValuesExt
     return ex
 
 
+_NEWS_PATH_RE = re.compile(r"(?i)news|nouvelles|actualite|blog|press|communique")
+
+
+def _opens_values_section(item: str, page_text: str) -> bool:
+    """True when *item* starts on the line right after a values heading line
+    of its own ("Our Values"), possibly wrapping onto the following lines,
+    before any other heading. A label line in between ("Respect") means the
+    item is that label's explanation, not the section's one sentence."""
+    needle = normalize_for_match(item)
+    lines = [ln for ln in (page_text or "").splitlines() if ln.strip()]
+    for i, line in enumerate(lines):
+        if not _is_heading_line(line) or needle in normalize_for_match(line):
+            continue
+        body = ""
+        for nxt in lines[i + 1:]:
+            if _is_heading_line(nxt) or _is_other_section_heading(nxt):
+                break
+            body = normalize_for_match(f"{body} {nxt}")
+            if body.startswith(needle):
+                return True
+            if not needle.startswith(body):
+                break
+    return False
+
+
 def _lone_values_sentence(kept: list[str], page: ValuesPage, statements: list[dict]) -> bool:
-    """True when the one verified item is a whole sentence sitting directly
-    under a values heading on the organization's own (non-news) page, and is
-    not the text of a mission, vision or other headed statement."""
+    """True when the one verified item is a whole sentence that opens a values
+    section on the organization's own (non-news) page, and is not the text of
+    a mission, vision or other headed statement."""
     if len(kept) != 1 or len(kept[0].split()) < MIN_LONE_SENTENCE_WORDS:
         return False
-    if _is_news_or_report(page.url):
+    if _is_news_or_report(page.url) or _NEWS_PATH_RE.search(_rank_path(page.url)):
         return False
     norm = normalize_for_match(kept[0])
     if any(norm in normalize_for_match(str(s.get("text") or "")) for s in statements):
         return False
-    return _under_heading(kept[0], page.text, declarations=False, heading_lines_only=True)
+    return _opens_values_section(kept[0], page.text)
 
 
 def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
