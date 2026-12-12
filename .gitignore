@@ -90,3 +90,6 @@ wev-ig/
 
 # Values review decisions (per database; local working data)
 wev-scraper/data/org_values_review_decisions.*.jsonl
+
+# Change lists written by scripts/backfill_work_type.py
+backfill_work_type_*.csv

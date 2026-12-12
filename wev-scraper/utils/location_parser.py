@@ -431,12 +431,12 @@ def is_hybrid_location(location: Optional[str]) -> bool:
 # "Remote" as an adjective for places or tools is not about the job's setup.
 _REMOTE_NOT_WORK = (
     r"(?:communit(?:y|ies)|locations?|areas?|regions?|sites?|villages?|"
-    r"northern|first nations?|indigenous|parts?|islands?|field|camps?|"
+    r"northern|first\s+nations?|indigenous|parts?|islands?|field|camps?|"
     r"sensing|monitoring|control|cameras?|access|support|desktop|devices?|"
     r"terrain|wilderness|coastal|rural|settings?|environments? of)"
 )
 _TEXT_HYBRID = [
-    r"\bhybrid\b(?!\s+(?:vehicles?|cars?|engines?|systems?|models?|approach))",
+    r"\bhybrid\b(?!\s+(?:vehicles?|cars?|engines?|systems?|approach))",
     r"\bhybride\b(?!\s+(?:véhicules?|voitures?))",
     r"\b\d\s*(?:days?|jours?)\s+(?:per|a|par|/)\s*(?:week|semaine)\s+"
     r"(?:in|at|on|au|en|sur)\s+(?:the\s+)?(?:office|bureau|site|présentiel)",
@@ -444,38 +444,27 @@ _TEXT_HYBRID = [
     r"\bpartially\s+remote\b|\bpartly\s+remote\b|\bpartial\s+remote\b",
     r"\bremote\s+(?:and|or|/)\s+(?:in[- ]person|on[- ]?site|in[- ]office)\b",
     r"\b(?:in[- ]person|on[- ]?site|in[- ]office)\s+(?:and|or|/)\s+remote\b",
-]
-# Remote work offered as an option or perk, alongside a regular workplace.
-_TEXT_HYBRID += [
+    # Remote work offered as an option or perk, alongside a regular workplace.
     r"\b(?:flexibility|option|ability|possibility|opportunity)\s+to\s+work\s+"
     r"(?:from\s+home|remotely)",
-    r"\bremote\s+work(?:ing)?\s+(?:arrangements?|options?)\s+(?:are|is|may\s+be)\s+"
-    r"(?:available|offered|possible)",
-]
-# Remote some of the time: occasional, allowed, partial or flexible.
-_TEXT_HYBRID += [
+    r"\bremote\s+work(?:ing)?\s+(?:arrangements?|options?|days?|policy)\b",
+    r"\b(?:offer|allow|permit)\w*\s+(?:\w+\s+){0,3}remote\s+work\b",
+    # Remote some of the time: occasional, allowed, partial or flexible.
     r"\boccasional(?:ly)?\s+(?:remote|work(?:ing)?\s+(?:from\s+home|remotely))",
     r"\b(?:eligible|allowed|permitted|able)\s+to\s+work\s+(?:from\s+home|remotely)",
     r"\bwork(?:ing)?\s+from\s+home\s+(?:is\s+)?(?:allowed|permitted|possible|available)",
     r"\bflexible\s+remote\b",
-    r"\b(?:part|some)\s+of\s+the\s+(?:time|week)\b.{0,40}\b(?:remote|home)\b",
-    r"\b(?:remote|home)\b.{0,40}\b(?:part|some)\s+of\s+the\s+(?:time|week)\b",
-]
-# "This role does not qualify for hybrid or remote work": no text signal.
-_TEXT_NEGATED = [
-    r"\b(?:not|no|never|\w+n't)\s+(?:\w+\s+){0,3}(?:eligible|qualify|available|offered|possible)?"
-    r"\s*(?:for\s+)?(?:a\s+)?(?:hybrid|remote|work\s+from\s+home|telework)",
-    r"\b(?:hybrid|remote)\s+(?:work\s+)?(?:is\s+|are\s+)?not\s+(?:available|possible|offered|an\s+option)",
-    r"\b(?:aucun|pas\s+de|sans)\s+t[ée]l[ée]travail\b",
-    r"\bt[ée]l[ée]travail\s+(?:n'est\s+pas|non)\s+(?:possible|offert|admissible)",
+    r"\b(?:part|some)\s+of\s+the\s+(?:time|week)\b.{0,40}\b(?:remotely|from\s+home)\b",
+    r"\b(?:remotely|from\s+home)\b.{0,40}\b(?:part|some)\s+of\s+the\s+(?:time|week)\b",
 ]
 # Statements that the job itself is remote.
 _TEXT_REMOTE = [
     r"\b(?:fully|100\s*%|completely|entirely|primarily|mostly)\s+remote\b",
-    r"\bremote[- ](?:first|only)\b",
+    r"\bremote-first\b|\bremote[- ]only\b",
     r"\b(?:is|as)\s+an?\s+(?:\w+\s+){0,3}remote\s+(?:position|role|job|opportunity)\b",
     r"\bremote\s+(?:position|role|job)\b",
-    r"\b(?:\(|-\s*)remote\s*(?:\)|$)",
+    r"\(\s*remote\s*\)",
+    rf"(?:^|\s)[-–|]\s*remote\b(?!\s+{_REMOTE_NOT_WORK}\b)",
     r"\bwork\s+remotely\s+from\s+(?:a|the|your|any)\b",
     r"\b(?:primarily|fully|entirely)\s+work\s+from\s+home\b",
     r"\bdistributed\s+team\b",
@@ -486,7 +475,6 @@ _TEXT_REMOTE = [
 # or part of the week. Counted as hybrid.
 _TEXT_REMOTE_SOME = [
     r"\bwork(?:ing)?\s+remotely\b",
-    r"\bremote\s+work\b",
     r"\bwork\s+from\s+(?:home|anywhere)\b",
     r"\b(?:meetings?|held|meets?)\s+(?:online|virtually)\b",
     rf"\bremote(?!\s+{_REMOTE_NOT_WORK}\b)(?=\s+(?:for|during|on|from)\b)",
@@ -499,32 +487,67 @@ _TEXT_ON_SITE = [
     r"\ben\s+pr[ée]sentiel\b",
     r"\bsur\s+place\b",
 ]
+# A sentence that rules remote or hybrid work out ("This role does not
+# qualify for hybrid or remote work", "Le télétravail n'est pas possible")
+# says nothing about the setup it offers, so it is ignored.
+_REMOTE_WORDS = r"(?:hybrid|hybride|remote|work(?:ing)?\s+from\s+home|telework|t[ée]l[ée]travail)"
+_NEGATED_SENTENCE = [
+    rf"\b(?:not|no|never|\w+n't)\s+(?:\w+\s+){{0,4}}{_REMOTE_WORDS}",
+    rf"{_REMOTE_WORDS}\s+(?:\w+\s+){{0,3}}(?:is|are)\s+not\b",
+    rf"\b(?:aucun|pas\s+de|sans)\s+(?:\w+\s+){{0,2}}{_REMOTE_WORDS}",
+    rf"{_REMOTE_WORDS}\s+(?:\w+\s+){{0,2}}(?:n'est|ne\s+sera|n'y\s+a)\s+pas\b",
+    rf"\bne\s+(?:\w+\s+){{0,2}}pas\s+(?:\w+\s+){{0,3}}{_REMOTE_WORDS}",
+]
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?;•●])\s+|\s+[•●]\s+|\n")
 
 
-def _any(patterns: list[str], text: str) -> bool:
-    return any(re.search(p, text, re.IGNORECASE) for p in patterns)
+def _first_match(patterns: list[str], text: str) -> Optional[re.Match]:
+    for p in patterns:
+        m = re.search(p, text, re.IGNORECASE)
+        if m:
+            return m
+    return None
 
 
-def work_type_from_text(text: Optional[str]) -> Optional[str]:
-    """"hybrid" or "remote" when the posting clearly says so, else None.
+def _posting_sentences(text: str) -> str:
+    """Posting text as plain sentences, without those that rule remote work out."""
+    plain = re.sub(r"<[^>]+>", "\n", text).replace("’", "'").replace("&nbsp;", " ")
+    kept = []
+    for sentence in _SENTENCE_SPLIT_RE.split(plain):
+        sentence = re.sub(r"\s+", " ", sentence).strip()
+        if sentence and not _first_match(_NEGATED_SENTENCE, sentence):
+            kept.append(sentence)
+    return " \n".join(kept)
+
+
+def work_type_evidence(text: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+    """(work type, the words that decided it), or (None, None).
 
     A job stated to be remote is "remote", unless the posting also requires
     on-site or in-person work. Remote work mentioned as an option, a perk or
     part of the week is "hybrid".
     """
     if not text:
-        return None
-    plain = re.sub(r"<[^>]+>", " ", text)
-    plain = re.sub(r"\s+", " ", plain)
-    if _any(_TEXT_NEGATED, plain):
-        return None
-    if _any(_TEXT_HYBRID, plain):
-        return "hybrid"
-    if _any(_TEXT_REMOTE, plain):
-        return "hybrid" if _any(_TEXT_ON_SITE, plain) else "remote"
-    if _any(_TEXT_REMOTE_SOME, plain):
-        return "hybrid"
-    return None
+        return None, None
+    plain = _posting_sentences(text)
+    m = _first_match(_TEXT_HYBRID, plain)
+    if m:
+        return "hybrid", m.group(0)
+    m = _first_match(_TEXT_REMOTE, plain)
+    if m:
+        on_site = _first_match(_TEXT_ON_SITE, plain)
+        if on_site:
+            return "hybrid", f"{m.group(0)} … {on_site.group(0)}"
+        return "remote", m.group(0)
+    m = _first_match(_TEXT_REMOTE_SOME, plain)
+    if m:
+        return "hybrid", m.group(0)
+    return None, None
+
+
+def work_type_from_text(text: Optional[str]) -> Optional[str]:
+    """"hybrid" or "remote" when the posting clearly says so, else None."""
+    return work_type_evidence(text)[0]
 
 
 def determine_work_type(location: Optional[str], municipality: Optional[str] = None, province: Optional[str] = None) -> str:

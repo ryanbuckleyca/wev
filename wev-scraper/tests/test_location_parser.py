@@ -889,4 +889,44 @@ def test_backfill_work_type_changes_only_office_jobs():
         {"id": "b", "work_type": "office", "is_sse": False, "description": "On site in Laval"},
         {"id": "c", "work_type": "remote", "is_sse": True, "description": "Hybrid model"},
     ]
-    assert planned_changes(jobs) == [{"id": "a", "work_type": "hybrid", "is_sse": True}]
+    [change] = planned_changes(jobs)
+    assert (change["id"], change["work_type"], change["is_sse"]) == ("a", "hybrid", True)
+    assert change["evidence"] == "Hybrid"
+
+
+def test_work_type_from_text_review_round_one():
+    """Cases from the REVIEW.md pass on this change."""
+    for text in [
+        "Coordinate the program from our office; travel to remote First Nations communities.",
+        "Work from home is not permitted for this role.",
+        "Remote work is not supported for this position.",
+        "This role doesn’t qualify for remote work.",
+        "Le télétravail n’est pas possible pour ce poste.",
+        "Ce poste ne permet pas le télétravail.",
+        "Remote work experience is an asset.",
+        "Familiarity with tools that support remote work (Zoom, Slack).",
+        "Some of the week will involve home visits to clients.",
+    ]:
+        assert work_type_from_text(text) is None, text
+    assert work_type_from_text("This is a hybrid role. Fully remote work is not available.") == "hybrid"
+    assert work_type_from_text(
+        "Hybrid: 3 days per week in office. This is not a fully remote position."
+    ) == "hybrid"
+    assert work_type_from_text("We follow a hybrid model with 2 days in the office.") == "hybrid"
+    assert work_type_from_text("Analyst (Remote)") == "remote"
+    assert work_type_from_text("Program Coordinator - Remote") == "remote"
+
+
+def test_backfill_work_type_writes_every_change_to_csv(tmp_path):
+    import csv
+
+    from scripts.backfill_work_type import planned_changes, write_csv
+
+    changes = planned_changes([
+        {"id": "a", "work_type": "office", "job_title": "Analyst", "description": "This is a remote position."},
+    ])
+    path = tmp_path / "changes.csv"
+    write_csv(changes, path)
+    [row] = list(csv.DictReader(path.open()))
+    assert row == {"id": "a", "job_title": "Analyst", "organization": "", "old_work_type": "office",
+                   "work_type": "remote", "evidence": "is a remote position"}
