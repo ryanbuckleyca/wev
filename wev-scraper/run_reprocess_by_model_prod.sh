@@ -5,7 +5,17 @@ set -e
 
 cd "$(dirname "$0")"
 
-# Load production environment first
+# Load .env first for keys like TAVILY_API_KEY; .env.production is sourced
+# after it so its database settings win over the local ones.
+if [[ -f "../.env" ]]; then
+	set -a
+	# shellcheck disable=SC1091
+	source ../.env || exit 1
+	set +a
+	echo "✓ Loaded .env for API keys"
+fi
+
+# Then the production environment (overrides .env)
 if [[ -f "../.env.production" ]]; then
 	set -a
 	# shellcheck disable=SC1091
@@ -15,15 +25,6 @@ if [[ -f "../.env.production" ]]; then
 else
 	echo "⚠️  No .env.production found"
 	exit 1
-fi
-
-# Also load .env for keys like TAVILY_API_KEY
-if [[ -f "../.env" ]]; then
-	set -a
-	# shellcheck disable=SC1091
-	source ../.env || exit 1
-	set +a
-	echo "✓ Loaded .env for API keys"
 fi
 
 # Enable production database

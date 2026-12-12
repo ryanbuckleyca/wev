@@ -65,12 +65,12 @@ SSE classification only. Each job gets its own Gemini API call with Google Searc
 Requires `GEMINI_API_KEY`.
 
 ```bash
-python scripts/classify_existing_jobs.py
-python scripts/classify_existing_jobs.py --limit 50
-python scripts/classify_existing_jobs.py --job-id <uuid>
-python scripts/classify_existing_jobs.py --delay 1.0
-python scripts/classify_existing_jobs.py --quiet
-SHOULD_RE_CLASSIFY=1 python scripts/classify_existing_jobs.py
+python -m scripts.classify_existing_jobs
+python -m scripts.classify_existing_jobs --limit 50
+python -m scripts.classify_existing_jobs --job-id <uuid>
+python -m scripts.classify_existing_jobs --delay 1.0
+python -m scripts.classify_existing_jobs --quiet
+SHOULD_RE_CLASSIFY=1 python -m scripts.classify_existing_jobs
 ```
 
 ---
@@ -80,9 +80,9 @@ SHOULD_RE_CLASSIFY=1 python scripts/classify_existing_jobs.py
 Re-parses location strings using LLM to populate `municipality`, `province`, `is_remote`, and `work_type`. Requires `SHOULD_GEOCODE=1`.
 
 ```bash
-SHOULD_GEOCODE=1 python scripts/geocode_existing_jobs.py
-SHOULD_GEOCODE=1 python scripts/geocode_existing_jobs.py --limit 50
-SHOULD_GEOCODE=1 python scripts/geocode_existing_jobs.py --prod
+SHOULD_GEOCODE=1 python -m scripts.geocode_existing_jobs
+SHOULD_GEOCODE=1 python -m scripts.geocode_existing_jobs --limit 50
+SHOULD_GEOCODE=1 python -m scripts.geocode_existing_jobs --prod
 ```
 
 ---
@@ -102,10 +102,10 @@ Calls **`recalculate_matches_for_user` / `recalculate_matches_for_job`** over th
 - `--all` — RPC per profile (expensive); optional **`--limit`** caps how many profiles are processed.
 
 ```bash
-python scripts/calculate_matches.py --user-id <uuid>
-python scripts/calculate_matches.py --job-id <uuid>
-python scripts/calculate_matches.py --all
-python scripts/calculate_matches.py --all --limit 500
+python -m scripts.calculate_matches --user-id <uuid>
+python -m scripts.calculate_matches --job-id <uuid>
+python -m scripts.calculate_matches --all
+python -m scripts.calculate_matches --all --limit 500
 ```
 
 ### match_recent_jobs.py
@@ -201,10 +201,10 @@ Keys: `1..N` keep that row, `k 1 2` keep several and delete the rest,
 Finds duplicate jobs by `listing_url` and deletes all but the row with the most data.
 
 ```bash
-python scripts/cleanup_job_duplicates.py --dry-run
-python scripts/cleanup_job_duplicates.py
-python scripts/cleanup_job_duplicates.py --prod --dry-run
-python scripts/cleanup_job_duplicates.py --prod
+python -m scripts.cleanup_job_duplicates --dry-run
+python -m scripts.cleanup_job_duplicates
+python -m scripts.cleanup_job_duplicates --prod --dry-run
+python -m scripts.cleanup_job_duplicates --prod
 ```
 
 ---

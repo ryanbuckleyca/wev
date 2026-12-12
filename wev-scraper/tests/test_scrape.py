@@ -501,6 +501,10 @@ def test_main_vpn_does_not_force_headed_mode(mock_orch_class, mock_init, monkeyp
 def test_main_prod_confirmation_propagates_to_child_scripts(mock_orch_class, mock_init, monkeypatch):
     monkeypatch.setenv("PROD_CONFIRMED", "1")
     monkeypatch.delenv("CONFIRM_PROD_RUN", raising=False)
+    # main() sets these; registering them here makes monkeypatch undo that,
+    # so later tests don't build a "production" client from the local .env.
+    monkeypatch.delenv("USE_PROD_DB", raising=False)
+    monkeypatch.delenv("ENV_MODE", raising=False)
     mock_orch = mock_orch_class.return_value
     mock_orch.post_scrape_errors = 0
     mock_orch.had_failures.return_value = False
@@ -535,6 +539,8 @@ def test_main_prod_confirmation_propagates_to_child_scripts(mock_orch_class, moc
 def test_main_prod_noninteractive_requires_confirmation(mock_orch_class, mock_init, monkeypatch):
     monkeypatch.delenv("PROD_CONFIRMED", raising=False)
     monkeypatch.delenv("CONFIRM_PROD_RUN", raising=False)
+    monkeypatch.delenv("USE_PROD_DB", raising=False)
+    monkeypatch.delenv("ENV_MODE", raising=False)
 
     with patch("scrape.parse_args") as mock_args, patch("sys.stdin.isatty", return_value=False):
         args = MagicMock()

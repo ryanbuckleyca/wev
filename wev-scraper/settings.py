@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 from dotenv import dotenv_values, find_dotenv, load_dotenv
 
@@ -134,6 +135,11 @@ def _strip_trailing_slash(value: str | None) -> str:
     return ((value or "").rstrip("/") + "/") if value else ""
 
 
+def _is_local_url(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host in ("localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal") or host.endswith(".localhost")
+
+
 def get_supabase_settings() -> SupabaseSettings:
     """Return the active Supabase credentials for the current runtime mode.
 
@@ -154,6 +160,15 @@ def get_supabase_settings() -> SupabaseSettings:
     else:
         url = _strip_trailing_slash(raw_url)
         secret_key = raw_key or ""
+
+    if use_prod and url and _is_local_url(url):
+        # --prod that never loaded .env.production would otherwise run on the
+        # local database while saying it is production.
+        raise ValueError(
+            f"USE_PROD_DB=1 but the database URL is local ({url}). Load "
+            ".env.production (utils.prod_env.bootstrap_prod_from_argv) before "
+            "importing utils.db."
+        )
 
     if not url or not secret_key:
         if use_prod:

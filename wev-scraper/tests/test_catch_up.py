@@ -1027,11 +1027,28 @@ def test_find_unprocessed_jobs_respects_skills_raw_contract(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
+def _import_process_unprocessed_jobs():
+    """Import the script without keeping what it does to os.environ.
+
+    The script targets production at import time (USE_PROD_DB=1 and the values
+    in .env.production); kept, that would leak into every later test.
+    """
+    import os
+
+    # It also reads the DB settings on import; a non-local placeholder keeps
+    # the "production URL can't be local" check happy where no
+    # .env.production exists (CI). Nothing here connects to it.
+    with patch.dict(os.environ, {"SUPABASE_URL": "https://db.test.invalid",
+                                 "SUPABASE_SECRET_KEY": "test"}):
+        from scripts.process_unprocessed import process_unprocessed_jobs
+    return process_unprocessed_jobs
+
+
 def test_process_unprocessed_jobs_routes_skills_only_to_skills_task():
     """A job with skills_raw=None and all other fields done must be routed via
     task='skills', not task='all'. With task='all' and no force flag the skills
     gate is bypassed and the job loops forever in the catch-up queue."""
-    from scripts.process_unprocessed import process_unprocessed_jobs
+    process_unprocessed_jobs = _import_process_unprocessed_jobs()
 
     skills_only_job = {
         "id": "skills-only-1",
@@ -1073,7 +1090,7 @@ def test_process_unprocessed_jobs_routes_skills_only_to_skills_task():
 
 def test_process_unprocessed_jobs_runs_skills_when_sse_deferred_for_missing_org():
     """Unresolved SSE (no organization_id) must not block skills extraction."""
-    from scripts.process_unprocessed import process_unprocessed_jobs
+    process_unprocessed_jobs = _import_process_unprocessed_jobs()
 
     job = {
         "id": "skills-sse-1",
