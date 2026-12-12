@@ -6,6 +6,9 @@ fields with empty scrape output), layout preflight, and post-scrape warnings.
 
 from __future__ import annotations
 
+import html
+import re
+
 # Titles scrapers invent when selectors miss — treat as missing for inserts.
 _PLACEHOLDER_TITLES = frozenset({"unknown", "n/a", "na", "none", "untitled"})
 
@@ -26,6 +29,39 @@ def is_usable_job_title(title) -> bool:
 def is_usable_description(description) -> bool:
     """True when description has non-whitespace content."""
     return bool((description or "").strip())
+
+
+# A new posting with less text than this is held for a person to check, not
+# saved: an empty page, a file name, or only the job board's details block.
+# Short real postings (Eco Canada summaries, ~230 characters) stay above it.
+MIN_POSTING_CHARS = 150
+HOLD_THIN_POSTING = "posting_text_too_short"
+
+# Ma Communauté ends every posting with its details block ("Domaine: … 35
+# heures / semaine Jour, Temps plein Emploi Permanent En présentiel"), which is
+# not posting text. Only a short block at the very end is removed.
+_DETAILS_BLOCK_RE = re.compile(r"\bDomaine\s*:")
+_DETAILS_BLOCK_MAX_CHARS = 400
+
+
+def posting_text(description) -> str:
+    """The posting's own words: tags, the board's details block and extra
+    whitespace removed."""
+    text = html.unescape(re.sub(r"<[^>]+>", " ", description or ""))
+    starts = [m.start() for m in _DETAILS_BLOCK_RE.finditer(text)]
+    if starts and len(text) - starts[-1] <= _DETAILS_BLOCK_MAX_CHARS:
+        text = text[: starts[-1]]
+    return " ".join(text.split())
+
+
+def review_hold_reason(job: dict) -> str | None:
+    """Why a new posting must be checked by a person before it is saved, or
+    None. An empty description is handled by ``insert_completeness_issues``."""
+    if not is_usable_description(job.get("description")):
+        return None
+    if len(posting_text(job.get("description"))) < MIN_POSTING_CHARS:
+        return HOLD_THIN_POSTING
+    return None
 
 
 def insert_completeness_issues(job: dict) -> list[str]:

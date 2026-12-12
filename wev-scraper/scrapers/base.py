@@ -1080,6 +1080,8 @@ class BaseScraper:
             "wage": kwargs.get("wage"),
             "website": kwargs.get("website"),
             "language": kwargs.get("language", "en"),
+            # Board-specific facts kept off the public row (e.g. attachments).
+            "extra": kwargs.get("extra"),
             # Province every posting from this source belongs to (None for most
             # boards). Qualifies a bare city name so geocoding stays in-region.
             "default_province": getattr(self, "default_province", None),

@@ -9,7 +9,11 @@ def _make_job():
         "job_title": "Test Job",
         "organization": "Test Org",
         "listing_url": "https://example.com/jobs/test-job",
-        "description": "A job description.",
+        "description": (
+            "The coordinator plans weekly youth programs, supervises volunteers, "
+            "tracks the budget with the director, reports to funders each quarter "
+            "and welcomes new families to the centre."
+        ),
         "date_posted": "2026-03-01",
         "close_date": None,
         "location": "Montreal, QC",
@@ -157,6 +161,24 @@ def test_save_job_skips_empty_description_on_insert(mock_sb, mock_find, mock_env
     job["description"] = ""
     status, job_id = save_job(job, "source-id")
     assert status == "skipped"
+    assert job_id is None
+    mock_sb.table.return_value.insert.assert_not_called()
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db.supabase")
+def test_save_job_holds_thin_posting_on_insert(mock_sb, mock_find, mock_env):
+    """A new posting that is only the board's details block is held, not saved."""
+    from utils.db import save_job
+
+    job = _make_job()
+    job["description"] = (
+        "Domaine: Santé et services sociaux 35h semaine heures / semaine "
+        "Jour, Temps plein Emploi Permanent En présentiel"
+    )
+    status, job_id = save_job(job, "source-id")
+    assert status == "held"
     assert job_id is None
     mock_sb.table.return_value.insert.assert_not_called()
 

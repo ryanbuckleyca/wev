@@ -2,6 +2,7 @@ import re
 from urllib.parse import urljoin, urlparse
 
 from scrapers.base import BaseScraper
+from utils.attachments import bounded_pdf_text
 from utils.extractors import extract_salary_from_text
 from utils.log import scraper_log
 
@@ -159,30 +160,7 @@ def _read_pdf_response(resp) -> bytes | None:
 
 
 def _extract_bounded_pdf_text(reader) -> str | None:
-    parts = []
-    total = 0
-    truncated = False
-    for page in reader.pages[:_PDF_MAX_PAGES]:
-        page_text = page.extract_text() or ""
-        if not page_text:
-            continue
-        remaining = _PDF_MAX_CHARS - total
-        if len(page_text) > remaining:
-            parts.append(page_text[:remaining])
-            truncated = True
-            break
-        parts.append(page_text)
-        total += len(page_text)
-        if total >= _PDF_MAX_CHARS:
-            truncated = True
-            break
-
-    text = "\n".join(parts).strip()
-    if not text:
-        return None
-    if truncated or len(reader.pages) > _PDF_MAX_PAGES:
-        text = f"{text}\n\n[truncated: description exceeded PDF extraction limits]"
-    return text
+    return bounded_pdf_text(reader, _PDF_MAX_PAGES, _PDF_MAX_CHARS)
 
 
 def _extract_text_from_pdf_url(pdf_url: str) -> str | None:

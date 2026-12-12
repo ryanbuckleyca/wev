@@ -1,7 +1,17 @@
 import re
+from urllib.parse import urljoin, urlparse
 
 from scrapers.base import BaseScraper
+from utils.attachments import (
+    MAX_ATTACHMENT_BYTES,
+    attachment_kind,
+    is_pdf_response,
+    keep_attachment,
+    pdf_text,
+    storage_key,
+)
 from utils.extractors import extract_salary_from_text
+from utils.job_quality import MIN_POSTING_CHARS, posting_text
 from utils.log import scraper_log
 
 
@@ -21,6 +31,11 @@ class MaCommunauteScraper(BaseScraper):
     # the province to keep geocoding from drifting out of Québec (e.g. LaSalle, MB).
     default_province = "QC"
     listing_selector = ".card-posts a.card-post"
+    content_selectors = (".post-content", ".entry-content", ".single-content")
+    # Attachments are fetched only from the board itself, through the browser
+    # session (the site sits behind a bot check). Others are listed, not fetched.
+    attachment_hosts = ("macommunaute.ca",)
+    max_attachments = 3
     job_wait_selector = ".entry-content, .single-content, article"
 
     def setup_pagination(self, page):
@@ -111,23 +126,122 @@ class MaCommunauteScraper(BaseScraper):
         return listing_data.get("job_title") or "Unknown"
 
     def extract_description(self, page, listing_data):
-        for sel in [".post-content", ".entry-content", ".single-content"]:
+        self._attachments = []
+        text = None
+        for sel in self.content_selectors:
             try:
                 loc = page.locator(sel).first
                 if loc.count() > 0:
-                    text = loc.inner_text()
-                    if text and text.strip():
-                        text = text.strip()
+                    found = loc.inner_text()
+                    if found and found.strip():
+                        text = found.strip()
                         # Strip the breadcrumb/share bar that appears at the top of
                         # bénévolat pages: "Accueil » … OPPORTUNITÉ DE BÉNÉVOLAT …"
                         for marker in ("OPPORTUNITÉ DE BÉNÉVOLAT", "OFFRE D'EMPLOI", "OPPORTUNITÉ D'EMPLOI"):
                             if marker in text:
                                 text = text.split(marker, 1)[-1].strip()
                                 break
-                        return text
+                        break
             except Exception:
                 continue
-        return None
+
+        # Some employers post the description only as an attached PDF or image;
+        # the page then shows just the file name. Read PDFs into the text.
+        # Images are only kept when the page itself has too little text to use.
+        thin = len(posting_text(text)) < MIN_POSTING_CHARS
+        files_text: list[str] = []
+        for url in self._attachment_urls(page):
+            if attachment_kind(url) == "image" and not thin:
+                continue
+            entry, file_text = self._fetch_attachment(page, url, listing_data)
+            self._attachments.append(entry)
+            if file_text:
+                files_text.append(file_text)
+        # Attachment text goes first: the page ends with the board's details
+        # block ("Domaine: …"), which posting_text() cuts off the end, and
+        # appended PDF text would be cut off with it.
+        return "\n\n".join(files_text + ([text] if text else [])) or None
+
+    def _attachment_urls(self, page) -> list[str]:
+        """Links to attached files (and images) inside the posting, in page order."""
+        urls: list[str] = []
+        for sel in self.content_selectors:
+            try:
+                content = page.locator(sel).first
+                if content.count() == 0:
+                    continue
+                links = [a.get_attribute("href") for a in content.locator("a[href]").all()]
+                images = [i.get_attribute("src") for i in content.locator("img[src]").all()]
+            except Exception:
+                continue
+            for raw in links + images:
+                if not raw:
+                    continue
+                url = urljoin(page.url, raw)
+                if attachment_kind(url) and url not in urls:
+                    urls.append(url)
+            break
+        # Files first: a PDF is far more likely to be the description than an image.
+        order = {"pdf": 0, "document": 1, "image": 2}
+        urls.sort(key=lambda u: order.get(attachment_kind(u) or "", 3))
+        return urls[: self.max_attachments]
+
+    def _fetch_attachment(self, page, url: str, listing_data) -> tuple[dict, str | None]:
+        """Fetch one attachment, keep a copy, and return (record, PDF text)."""
+        entry: dict = {"url": url, "kind": attachment_kind(url)}
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or not any(
+            host == h or host.endswith("." + h) for h in self.attachment_hosts
+        ):
+            entry["status"] = "not_fetched_other_host"
+            return entry, None
+        resp = None
+        try:
+            # No redirects: a redirect could leave the allowed host.
+            resp = page.request.get(url, timeout=20000, max_redirects=0)
+            if not resp.ok:
+                entry["status"] = f"http_{resp.status}"
+                return entry, None
+            content_type = resp.headers.get("content-type")
+            size = int(resp.headers.get("content-length") or 0)
+            if size > MAX_ATTACHMENT_BYTES:
+                entry["status"] = "too_large"
+                return entry, None
+            data = resp.body()
+        except Exception as e:
+            scraper_log(f"MaCommunaute: attachment fetch failed ({url}): {type(e).__name__}: {e}")
+            entry["status"] = "fetch_failed"
+            return entry, None
+        finally:
+            # The browser context outlives the job page; free the body now.
+            if resp is not None:
+                try:
+                    resp.dispose()
+                except Exception:
+                    pass
+        if len(data) > MAX_ATTACHMENT_BYTES:
+            entry["status"] = "too_large"
+            return entry, None
+
+        listing_url = listing_data.get("listing_url") or page.url
+        key = storage_key(self.source.get("name", "") if self.source else "", listing_url, url)
+        entry.update(keep_attachment(data, key, content_type))
+        file_text = pdf_text(data) if is_pdf_response(content_type, data) else None
+        entry["status"] = "read" if file_text else "kept"
+        if file_text:
+            entry["chars"] = len(file_text)
+            scraper_log(f"MaCommunaute: read {len(file_text)} characters from attachment {url}")
+        return entry, file_text
+
+    def create_job_dict(self, **kwargs):
+        attachments = getattr(self, "_attachments", None)
+        self._attachments = []
+        if attachments:
+            extra = dict(kwargs.get("extra") or {})
+            extra["attachments"] = attachments
+            kwargs["extra"] = extra
+        return super().create_job_dict(**kwargs)
 
     def extract_organization(self, page, listing_data):
         # The organization is shown in the listing card; use it if available

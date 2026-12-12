@@ -90,3 +90,5 @@ wev-ig/
 
 # Values review decisions (per database; local working data)
 wev-scraper/data/org_values_review_decisions.*.jsonl
+# Copies of job-posting attachments kept by the scraper
+wev-scraper/data/attachments/
