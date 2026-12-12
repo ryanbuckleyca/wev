@@ -487,18 +487,32 @@ _TEXT_ON_SITE = [
     r"\ben\s+pr[ée]sentiel\b",
     r"\bsur\s+place\b",
 ]
-# A sentence that rules remote or hybrid work out ("This role does not
-# qualify for hybrid or remote work", "Le télétravail n'est pas possible")
-# says nothing about the setup it offers, so it is ignored.
-_REMOTE_WORDS = r"(?:hybrid|hybride|remote|work(?:ing)?\s+from\s+home|telework|t[ée]l[ée]travail)"
-_NEGATED_SENTENCE = [
-    rf"\b(?:not|no|never|\w+n't)\s+(?:\w+\s+){{0,4}}{_REMOTE_WORDS}",
-    rf"{_REMOTE_WORDS}\s+(?:\w+\s+){{0,3}}(?:is|are)\s+not\b",
-    rf"\b(?:aucun|pas\s+de|sans)\s+(?:\w+\s+){{0,2}}{_REMOTE_WORDS}",
-    rf"{_REMOTE_WORDS}\s+(?:\w+\s+){{0,2}}(?:n'est|ne\s+sera|n'y\s+a)\s+pas\b",
-    rf"\bne\s+(?:\w+\s+){{0,2}}pas\s+(?:\w+\s+){{0,3}}{_REMOTE_WORDS}",
+# Phrases that rule remote or hybrid work out ("This role does not qualify
+# for hybrid or remote work", "Le télétravail n'est pas possible", "No on-site
+# work is required") or only ask for experience with it ("experience working
+# remotely") say nothing about the setup offered. They are blanked out before
+# matching, leaving the rest of the text (a hybrid statement in the same
+# sentence or paragraph) to count.
+_REMOTE_WORD = r"(?:hybrid|hybride|remote|work(?:ing)?[ \t]+from[ \t]+home|telework|t[ée]l[ée]travail)"
+_REMOTE_WORDS = rf"{_REMOTE_WORD}(?:[ \t]*(?:,|or|and|/|ou|et)[ \t]*{_REMOTE_WORD})*(?:[ \t]+work)?"
+_ON_SITE_WORDS = r"(?:on[- ]?site|in[- ]person|in[ \t]+the[ \t]+office|en[ \t]+pr[ée]sentiel|sur[ \t]+place)"
+# Applied in order, within a line: "Remote work is not available" is taken
+# out before "not … hybrid" could reach a hybrid statement that follows it.
+_BLANKED = [
+    rf"{_REMOTE_WORDS}[ \t]+(?:\w+[ \t]+){{0,3}}(?:is|are)[ \t]+not\b(?:[ \t]+(?:available|possible|permitted|allowed|supported|offered|an[ \t]+option))?",
+    rf"{_REMOTE_WORDS}[ \t]+(?:\w+[ \t]+){{0,2}}(?:n'est|ne[ \t]+sera|n'y[ \t]+a)[ \t]+pas\b(?:[ \t]+(?:possible|offert|permis))?",
+    rf"\b(?:not|no|never|\w+n't)[ \t]+(?:\w+[ \t]+){{0,3}}{_REMOTE_WORDS}",
+    rf"\b(?:aucun|pas[ \t]+de|sans)[ \t]+(?:\w+[ \t]+){{0,2}}{_REMOTE_WORDS}",
+    rf"\bne[ \t]+(?:\w+[ \t]+){{0,2}}pas[ \t]+(?:\w+[ \t]+){{0,3}}{_REMOTE_WORDS}",
+    rf"\b(?:not|no|never|without|\w+n't)[ \t]+(?:\w+[ \t]+){{0,2}}{_ON_SITE_WORDS}",
+    r"\b(?:experience|familiar\w*|comfortable|proficien\w*|skills?)[ \t]+(?:\w+[ \t]+){0,3}"
+    r"(?:working[ \t]+remotely|remote[ \t]+work\w*|work(?:ing)?[ \t]+from[ \t]+home|t[ée]l[ée]travail)",
 ]
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?;•●])\s+|\s+[•●]\s+|\n")
+# Inline tags join text; block tags separate it.
+_INLINE_TAG_RE = re.compile(
+    r"</?(?:a|b|i|u|em|strong|span|font|small|sup|sub|mark|abbr)\b[^>]*>", re.IGNORECASE
+)
+_TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _first_match(patterns: list[str], text: str) -> Optional[re.Match]:
@@ -509,15 +523,14 @@ def _first_match(patterns: list[str], text: str) -> Optional[re.Match]:
     return None
 
 
-def _posting_sentences(text: str) -> str:
-    """Posting text as plain sentences, without those that rule remote work out."""
-    plain = re.sub(r"<[^>]+>", "\n", text).replace("’", "'").replace("&nbsp;", " ")
-    kept = []
-    for sentence in _SENTENCE_SPLIT_RE.split(plain):
-        sentence = re.sub(r"\s+", " ", sentence).strip()
-        if sentence and not _first_match(_NEGATED_SENTENCE, sentence):
-            kept.append(sentence)
-    return " \n".join(kept)
+def _work_type_text(text: str) -> str:
+    """Posting text as plain text, with phrases that rule remote work out blanked."""
+    plain = _INLINE_TAG_RE.sub("", text)
+    plain = _TAG_RE.sub("\n", plain).replace("\u2019", "'").replace("&nbsp;", " ")
+    plain = re.sub(r"[ \t]+", " ", plain)
+    for pattern in _BLANKED:
+        plain = re.sub(pattern, " | ", plain, flags=re.IGNORECASE)
+    return plain
 
 
 def work_type_evidence(text: Optional[str]) -> tuple[Optional[str], Optional[str]]:
@@ -529,7 +542,7 @@ def work_type_evidence(text: Optional[str]) -> tuple[Optional[str], Optional[str
     """
     if not text:
         return None, None
-    plain = _posting_sentences(text)
+    plain = _work_type_text(text)
     m = _first_match(_TEXT_HYBRID, plain)
     if m:
         return "hybrid", m.group(0)

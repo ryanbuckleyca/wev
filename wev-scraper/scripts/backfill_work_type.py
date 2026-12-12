@@ -10,7 +10,9 @@ Dry run by default. Every planned change (job id, title, new type and the
 words that decided it) is written to a CSV, and the first few are printed, so
 a person can check them before ``--write``. ``--write`` saves the changes,
 queues match recalculation for changed SSE jobs, and keeps the same CSV as the
-record of what changed: to undo, set those ids back to "office".
+record of what changed. A second CSV, ``*_applied.csv``, lists only the rows
+actually updated with their previous work_type and is_remote: to undo, set
+each listed id back to those two values.
 
 Usage:
     python -m scripts.backfill_work_type                  # test DB, dry run
@@ -37,7 +39,8 @@ if "--prod" in sys.argv[1:]:
 from utils.db import fetch_all_rows, supabase  # noqa: E402
 from utils.location_parser import work_type_evidence  # noqa: E402
 
-CSV_FIELDS = ["id", "job_title", "organization", "old_work_type", "work_type", "evidence"]
+CSV_FIELDS = ["id", "job_title", "organization", "old_work_type", "old_is_remote",
+              "work_type", "evidence"]
 PRINT_LIMIT = 40
 
 
@@ -54,6 +57,7 @@ def planned_changes(jobs: list[dict]) -> list[dict]:
                 "job_title": job.get("job_title") or "",
                 "organization": job.get("organization") or "",
                 "old_work_type": "office",
+                "old_is_remote": job.get("is_remote"),
                 "work_type": new,
                 "evidence": evidence,
                 "is_sse": job.get("is_sse"),
@@ -76,7 +80,7 @@ def main() -> None:
     args = parser.parse_args()
 
     jobs = fetch_all_rows(
-        "jobs", "id,work_type,is_sse,job_title,organization,description"
+        "jobs", "id,work_type,is_remote,is_sse,job_title,organization,description"
     )
     changes = planned_changes(jobs)
     office = sum(1 for j in jobs if j.get("work_type") == "office")
@@ -96,21 +100,30 @@ def main() -> None:
         print("Dry run: nothing saved. Re-run with --write to save.")
         return
 
-    saved = 0
-    for change in changes:
-        supabase.table("jobs").update({
+    applied: list[dict] = []
+    skipped = 0
+    for n, change in enumerate(changes, 1):
+        resp = supabase.table("jobs").update({
             "work_type": change["work_type"],
             "is_remote": change["work_type"] == "remote",
         }).eq("id", change["id"]).eq("work_type", "office").execute()
-        saved += 1
+        # The update returns the rows it changed; none means another writer
+        # changed this job since it was read.
+        if not resp.data:
+            skipped += 1
+            continue
+        applied.append(change)
         if change.get("is_sse"):
             try:
                 supabase.rpc("enqueue_job_match_recalc", {"p_job_id": change["id"]}).execute()
             except Exception as e:  # noqa: BLE001 - recalculation catches up later
                 print(f"  ! could not queue match recalc for {change['id'][:8]}: {e}")
-        if saved % 200 == 0:
-            print(f"  {saved}/{len(changes)} saved")
-    print(f"Saved {saved} changes. The CSV above lists them; to undo, set those ids back to office.")
+        if n % 200 == 0:
+            print(f"  {n}/{len(changes)} done")
+    applied_path = path.with_name(f"{path.stem}_applied.csv")
+    write_csv(applied, applied_path)
+    print(f"Saved {len(applied)} changes; skipped {skipped} changed by someone else since reading.")
+    print(f"Rows actually changed, with their previous values (for undo): {applied_path.resolve()}")
 
 
 if __name__ == "__main__":

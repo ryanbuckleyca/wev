@@ -8,6 +8,17 @@ from utils.db import supabase
 from utils.normalize import normalize_job_data
 
 
+def _work_type_fields(stored: str | None, normalized: str) -> dict:
+    """work_type and is_remote to write, always agreeing with each other.
+
+    A stored hybrid or remote value (e.g. given by a job-board API) is kept;
+    a stored office or missing value takes the re-normalized one, which also
+    reads the posting text.
+    """
+    work_type = stored if stored in ("hybrid", "remote") else normalized
+    return {"work_type": work_type, "is_remote": work_type == "remote"}
+
+
 def update_jobs_data(job_ids=None, force_update=False):
     """
     Re-normalize data for jobs in the database.
@@ -21,7 +32,7 @@ def update_jobs_data(job_ids=None, force_update=False):
         dict with counts: {"updated": int, "failed": int, "skipped": int}
     """
     # Fetch jobs that need updating
-    query = supabase.table("jobs").select("id, job_title, organization, location, date_posted, close_date, employment_type, wage, description, listing_url")
+    query = supabase.table("jobs").select("id, job_title, organization, location, date_posted, close_date, employment_type, wage, description, listing_url, work_type")
     
     if job_ids:
         query = query.in_("id", job_ids)
@@ -50,7 +61,10 @@ def update_jobs_data(job_ids=None, force_update=False):
         job_id = job["id"]
         
         try:
-            # Normalize all fields (includes Geocodio call with rate limiting)
+            # Normalize all fields (includes Geocodio call with rate limiting).
+            # The stored work type is left out so normalization re-reads the
+            # location and posting text; see stored_work_type below.
+            stored_work_type = job.pop("work_type", None)
             normalized = normalize_job_data(job)
             if normalized is None:
                 print(f"⊘ Job {job_id} skipped (US-only location)")
@@ -64,7 +78,7 @@ def update_jobs_data(job_ids=None, force_update=False):
                 "location": normalized["location"],
                 "municipality": normalized["municipality"],
                 "province": normalized["province"],
-                "is_remote": normalized["is_remote"],
+                **_work_type_fields(stored_work_type, normalized["work_type"]),
                 "date_posted": normalized["date_posted"],
                 "close_date": normalized["close_date"],
                 "employment_type": normalized["employment_type"],

@@ -923,10 +923,49 @@ def test_backfill_work_type_writes_every_change_to_csv(tmp_path):
     from scripts.backfill_work_type import planned_changes, write_csv
 
     changes = planned_changes([
-        {"id": "a", "work_type": "office", "job_title": "Analyst", "description": "This is a remote position."},
+        {"id": "a", "work_type": "office", "is_remote": False, "job_title": "Analyst",
+         "description": "This is a remote position."},
     ])
     path = tmp_path / "changes.csv"
     write_csv(changes, path)
     [row] = list(csv.DictReader(path.open()))
     assert row == {"id": "a", "job_title": "Analyst", "organization": "", "old_work_type": "office",
-                   "work_type": "remote", "evidence": "is a remote position"}
+                   "old_is_remote": "False", "work_type": "remote", "evidence": "is a remote position"}
+
+
+def test_work_type_from_text_coderabbit_round_one():
+    """Cases from CodeRabbit's review of this change."""
+    assert work_type_from_text("Experience working remotely is required.") is None
+    assert work_type_from_text(
+        "<p>This role does <strong>not</strong> qualify for <em>hybrid or remote work</em>.</p>"
+    ) is None
+    # Saved descriptions have their line breaks flattened.
+    assert work_type_from_text("Remote work is not available Hybrid schedule: 2 days") == "hybrid"
+    assert work_type_from_text("Remote work is not available\nHybrid schedule: 2 days") == "hybrid"
+    assert work_type_from_text("This position is fully remote. No on-site work is required.") == "remote"
+    assert work_type_from_text("Not eligible for hybrid or work from home.") is None
+
+
+def test_backfill_work_type_records_only_applied_rows(tmp_path, monkeypatch):
+    import csv
+    from unittest.mock import MagicMock
+
+    import scripts.backfill_work_type as bf
+
+    jobs = [
+        {"id": "a", "work_type": "office", "is_remote": False, "is_sse": False,
+         "description": "This is a remote position."},
+        {"id": "b", "work_type": "office", "is_remote": False, "is_sse": False,
+         "description": "Hybrid, 2 days in office."},
+    ]
+    monkeypatch.setattr(bf, "fetch_all_rows", lambda *_a, **_k: jobs)
+    db = MagicMock()
+    chain = db.table.return_value.update.return_value.eq.return_value.eq.return_value
+    chain.execute.side_effect = [MagicMock(data=[{"id": "a"}]), MagicMock(data=[])]
+    monkeypatch.setattr(bf, "supabase", db)
+    monkeypatch.setattr("sys.argv", ["x", "--write", "--csv", str(tmp_path / "c.csv")])
+
+    bf.main()
+
+    rows = list(csv.DictReader((tmp_path / "c_applied.csv").open()))
+    assert [(r["id"], r["old_work_type"], r["old_is_remote"]) for r in rows] == [("a", "office", "False")]
