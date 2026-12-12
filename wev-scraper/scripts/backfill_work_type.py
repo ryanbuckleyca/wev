@@ -102,28 +102,32 @@ def main() -> None:
 
     applied: list[dict] = []
     skipped = 0
-    for n, change in enumerate(changes, 1):
-        resp = supabase.table("jobs").update({
-            "work_type": change["work_type"],
-            "is_remote": change["work_type"] == "remote",
-        }).eq("id", change["id"]).eq("work_type", "office").execute()
-        # The update returns the rows it changed; none means another writer
-        # changed this job since it was read.
-        if not resp.data:
-            skipped += 1
-            continue
-        applied.append(change)
-        if change.get("is_sse"):
-            try:
-                supabase.rpc("enqueue_job_match_recalc", {"p_job_id": change["id"]}).execute()
-            except Exception as e:  # noqa: BLE001 - recalculation catches up later
-                print(f"  ! could not queue match recalc for {change['id'][:8]}: {e}")
-        if n % 200 == 0:
-            print(f"  {n}/{len(changes)} done")
     applied_path = path.with_name(f"{path.stem}_applied.csv")
-    write_csv(applied, applied_path)
-    print(f"Saved {len(applied)} changes; skipped {skipped} changed by someone else since reading.")
-    print(f"Rows actually changed, with their previous values (for undo): {applied_path.resolve()}")
+    # Written even if an update fails partway: rows already changed are no
+    # longer office jobs, so a re-run can't find them again.
+    try:
+        for n, change in enumerate(changes, 1):
+            resp = supabase.table("jobs").update({
+                "work_type": change["work_type"],
+                "is_remote": change["work_type"] == "remote",
+            }).eq("id", change["id"]).eq("work_type", "office").execute()
+            # The update returns the rows it changed; none means another writer
+            # changed this job since it was read.
+            if not resp.data:
+                skipped += 1
+                continue
+            applied.append(change)
+            if change.get("is_sse"):
+                try:
+                    supabase.rpc("enqueue_job_match_recalc", {"p_job_id": change["id"]}).execute()
+                except Exception as e:  # noqa: BLE001 - recalculation catches up later
+                    print(f"  ! could not queue match recalc for {change['id'][:8]}: {e}")
+            if n % 200 == 0:
+                print(f"  {n}/{len(changes)} done")
+    finally:
+        write_csv(applied, applied_path)
+        print(f"Saved {len(applied)} changes; skipped {skipped} changed by someone else since reading.")
+        print(f"Rows actually changed, with their previous values (for undo): {applied_path.resolve()}")
 
 
 if __name__ == "__main__":

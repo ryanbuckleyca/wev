@@ -969,3 +969,31 @@ def test_backfill_work_type_records_only_applied_rows(tmp_path, monkeypatch):
 
     rows = list(csv.DictReader((tmp_path / "c_applied.csv").open()))
     assert [(r["id"], r["old_work_type"], r["old_is_remote"]) for r in rows] == [("a", "office", "False")]
+
+
+def test_backfill_work_type_keeps_applied_rows_when_an_update_fails(tmp_path, monkeypatch):
+    import csv
+    from unittest.mock import MagicMock
+
+    import pytest
+
+    import scripts.backfill_work_type as bf
+
+    jobs = [
+        {"id": "a", "work_type": "office", "is_remote": False, "is_sse": False,
+         "description": "This is a remote position."},
+        {"id": "b", "work_type": "office", "is_remote": False, "is_sse": False,
+         "description": "Hybrid, 2 days in office."},
+    ]
+    monkeypatch.setattr(bf, "fetch_all_rows", lambda *_a, **_k: jobs)
+    db = MagicMock()
+    chain = db.table.return_value.update.return_value.eq.return_value.eq.return_value
+    chain.execute.side_effect = [MagicMock(data=[{"id": "a"}]), RuntimeError("connection lost")]
+    monkeypatch.setattr(bf, "supabase", db)
+    monkeypatch.setattr("sys.argv", ["x", "--write", "--csv", str(tmp_path / "c.csv")])
+
+    with pytest.raises(RuntimeError):
+        bf.main()
+
+    rows = list(csv.DictReader((tmp_path / "c_applied.csv").open()))
+    assert [r["id"] for r in rows] == ["a"]
