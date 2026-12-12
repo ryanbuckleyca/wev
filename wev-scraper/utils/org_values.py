@@ -263,7 +263,7 @@ def _is_document_url(url: str) -> bool:
 
 _ABOUT_SEGMENT_RE = re.compile(
     r"(?i)^(?:about|about-us|a-propos|apropos|qui-sommes-nous|who-we-are|notre-organisme"
-    r"|mission|mission-vision-values|values|nos-valeurs|our-values)$"
+    r"|mission|mission-vision-values|values|nos-valeurs|our-values|vision|mandate|mandat)$"
 )
 # Path segments that can sit before an About page without naming a sub-unit.
 _NEUTRAL_SEGMENT_RE = re.compile(
@@ -1416,7 +1416,9 @@ def add_missing_mission(
     shown = statement_pages(pages, hosts)
     if not shown:
         return
-    found = _ask_model(name, prompt_pages(shown), complete)
+    # Not prompt_pages: its preference for pages with a values heading would
+    # drop a mission-only page when the homepage also lists values.
+    found = _ask_model(name, shown[:PROMPT_PAGES], complete)
     have = {s.get("kind") for s in result.statements}
     result.statements.extend(s for s in found.statements if s.get("kind") not in have)
 

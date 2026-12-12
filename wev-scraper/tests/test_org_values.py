@@ -716,6 +716,17 @@ def test_values_sentence_in_agm_news_post_does_not_count():
     assert out.status == "absent"
 
 
+def test_subunit_vision_and_mandate_pages_are_skipped():
+    pages = [
+        ValuesPage("https://www.kidsability.ca/kidsability-school/vision/", "Our Values | A | B"),
+        ValuesPage("https://www.kidsability.ca/kidsability-school/mandate", "Our Values | A | B"),
+        ValuesPage("https://www.kidsability.ca/vision/", "Our Values | A | B"),
+    ]
+    assert [p.url for p in candidate_pages(pages, {"kidsability.ca"})] == [
+        "https://www.kidsability.ca/vision/",
+    ]
+
+
 def test_committee_page_is_a_subunit():
     pages = [ValuesPage("https://www.ltqhm.org/comites/comite-itinerance", "Valeurs:\nSolidarité\nTransparence")]
     assert candidate_pages(pages, {"ltqhm.org"}) == []
@@ -1028,6 +1039,27 @@ def test_mission_is_read_from_the_vision_page_when_values_had_none():
         ("vision", "Healthy waters.", "https://cc.example.ca/vision/"),
     ]
     assert result.items == ["Respect", "Balance"]
+
+
+def test_mission_page_is_shown_even_when_the_homepage_lists_values():
+    from utils.org_values import add_missing_mission
+
+    home = _html("en", "<h1>CC</h1><h2>Our Vision</h2><p>Healthy waters for all.</p>"
+                       "<h2>Our Values</h2><p>Respect</p><p>Balance</p>"
+                       '<a href="/vision/">Vision</a>')
+    seen = []
+
+    def model(prompt, system):
+        seen.append(prompt)
+        return _cc_model(prompt, system)
+
+    result = _values_only()
+    add_missing_mission("CC", result, "https://cc.example.ca", complete=model,
+                        fetch_direct=_site({"https://cc.example.ca": home,
+                                            "https://cc.example.ca/vision/": _CC_VISION}))
+
+    assert "https://cc.example.ca/vision/" in seen[0]
+    assert ("mission", _CC_MISSION) in [(s["kind"], s["text"]) for s in result.statements]
 
 
 def test_mission_lookup_skipped_when_a_mission_is_known():
