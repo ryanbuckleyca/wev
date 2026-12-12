@@ -166,3 +166,32 @@ def test_normalize_job_data_keeps_canada_us_hybrid_remote(monkeypatch):
     )
     assert result is not None
     assert "Canada" in result["location"]
+
+
+def test_normalize_job_data_reads_work_type_from_posting_text(monkeypatch):
+    _no_geocode(monkeypatch)
+    base = {
+        "job_title": "Community Support Worker",
+        "organization": "NABORS",
+        "location": "192 Spadina Ave, Toronto, ON",
+        "listing_url": "https://example.com/nabors",
+    }
+    hybrid = normalize_job_data({**base, "description": "This will be a hybrid support position."})
+    assert hybrid["work_type"] == "hybrid" and hybrid["is_remote"] is False
+    remote = normalize_job_data({**base, "description": "This position is fully remote."})
+    assert remote["work_type"] == "remote" and remote["is_remote"] is True
+    office = normalize_job_data({**base, "description": "Weekly programs at our Toronto centre."})
+    assert office["work_type"] == "office"
+
+
+def test_normalize_job_data_keeps_a_given_work_type(monkeypatch):
+    _no_geocode(monkeypatch)
+    result = normalize_job_data({
+        "job_title": "Analyst",
+        "organization": "Org",
+        "location": "Toronto, ON",
+        "listing_url": "https://example.com/a",
+        "work_type": "office",
+        "description": "This position is fully remote.",
+    })
+    assert result["work_type"] == "office"
