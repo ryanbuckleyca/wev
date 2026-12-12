@@ -223,3 +223,19 @@ python scripts/cleanup_job_duplicates.py --prod
 | `SHOULD_RE_TAG_SKILLS=1`     | Retag jobs that already have skills        |
 | `SHOULD_OVERRIDE_EXISTING=1` | Overwrite existing jobs on scrape          |
 | `CONFIRM_PROD_RUN=YES`       | Skip interactive prompt for `--prod` in CI |
+
+---
+
+## report_thin_postings.py
+
+Read-only. Lists saved jobs with too little posting text to use (under
+`MIN_POSTING_CHARS` in `utils/job_quality.py`, after removing the job board's
+details block), with their links, so a person can check each one. New postings
+like these are held at scrape time and listed under "NEEDS MANUAL REVIEW" in the
+scrape summary instead of being saved.
+
+```bash
+python -m scripts.report_thin_postings              # test database
+python -m scripts.report_thin_postings --csv thin.csv
+python -m scripts.report_thin_postings --prod
+```

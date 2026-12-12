@@ -19,6 +19,7 @@ dependencies = [
   "google-genai",
   "tenacity",
   "pypdf==6.19.0",
+  "boto3==1.44.23",
 ]
 
 [tool.setuptools]
