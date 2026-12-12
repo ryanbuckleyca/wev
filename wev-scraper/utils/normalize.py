@@ -13,6 +13,7 @@ from utils.location_parser import (
     looks_like_us_location,
     normalize_messy_location,
     parse_address_with_geocodio,
+    work_type_from_text,
 )
 from utils.log import scraper_log
 from utils.municipality_canonical import canonicalize_municipality
@@ -183,6 +184,11 @@ def normalize_job_data(job_data: dict) -> dict | None:
             normalized["municipality"],
             normalized["province"],
         )
+        # The location field rarely says hybrid or remote; the posting often does.
+        if normalized["work_type"] == "office":
+            normalized["work_type"] = (
+                work_type_from_text(job_data.get("description")) or "office"
+            )
     
     if reuse_existing_location and existing_is_remote is not None:
         normalized["is_remote"] = existing_is_remote
