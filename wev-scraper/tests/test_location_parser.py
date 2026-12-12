@@ -9,6 +9,7 @@ from utils.location_parser import (
     is_hybrid_location,
     is_remote_location,
     parse_address_with_geocodio,
+    work_type_from_text,
 )
 
 
@@ -815,3 +816,77 @@ def test_geocode_with_geocodio_uncached_non_canadian(mock_get_client):
     from utils.location_parser import _geocode_with_geocodio_uncached
     result = _geocode_with_geocodio_uncached("New York, NY")
     assert result is None
+
+
+# ── Work type from posting text (cases from reviewed postings) ──────────────
+
+def test_work_type_from_text_reviewed_cases():
+    # NABORS: hybrid support position, mostly in person
+    assert work_type_from_text(
+        "NOTE: ** This will be a hybrid support position, but work will mostly be in person"
+    ) == "hybrid"
+    # RCP: remote for meal planning, on-site Mondays
+    assert work_type_from_text(
+        "Remote for meal planning. Mondays: 8-10 hours on-site, covering lunch and dinner"
+    ) == "hybrid"
+    # IDS board: one meeting online, one onsite
+    assert work_type_from_text(
+        "One Finance Committee meeting per month, held online. One Board meeting "
+        "per month, held onsite in North Vancouver."
+    ) == "hybrid"
+    # Distributed team in BC, with travel to remote locations
+    assert work_type_from_text(
+        "Work remotely from a home base in British Columbia as part of a distributed team. "
+        "Extended travel, small-aircraft or boat travel, remote locations."
+    ) == "remote"
+
+
+def test_work_type_from_text_french():
+    assert work_type_from_text("Mode de travail hybride, présence au bureau 3 jours") == "hybrid"
+    assert work_type_from_text("Possibilité de télétravail après la probation") == "hybrid"
+    assert work_type_from_text("Poste en télétravail, partout au Québec") == "remote"
+    assert work_type_from_text("Aucun télétravail possible. En présentiel.") is None
+
+
+def test_work_type_from_text_clear_remote():
+    assert work_type_from_text("This position is fully remote within Canada.") == "remote"
+    assert work_type_from_text("#LI-Remote - This is a remote position") == "remote"
+    assert work_type_from_text("Fully remote, but must work on-site two days a month") == "hybrid"
+
+
+def test_work_type_from_text_remote_as_option_is_hybrid():
+    assert work_type_from_text("Flexible work arrangements including remote work options.") == "hybrid"
+    assert work_type_from_text("Kinetic offers flexibility to work from home.") == "hybrid"
+    assert work_type_from_text("Occasional remote work from home as needed.") == "hybrid"
+
+
+def test_work_type_from_text_ignores_remote_places_and_tools():
+    assert work_type_from_text("Serving remote communities across northern Manitoba.") is None
+    assert work_type_from_text("Experience with remote sensing and GIS.") is None
+    assert work_type_from_text("Fieldwork in remote locations by boat.") is None
+    assert work_type_from_text("Hybrid vehicles in the fleet.") is None
+
+
+def test_work_type_from_text_negations():
+    assert work_type_from_text(
+        "Waterloo, in-person (this role does not qualify for hybrid or remote work)"
+    ) is None
+    assert work_type_from_text("Remote work is not available for this role.") is None
+    assert work_type_from_text("This role doesn't qualify for remote work.") is None
+
+
+def test_work_type_from_text_empty():
+    assert work_type_from_text("") is None
+    assert work_type_from_text(None) is None
+    assert work_type_from_text("Coordinate weekly youth programs in Montréal.") is None
+
+
+def test_backfill_work_type_changes_only_office_jobs():
+    from scripts.backfill_work_type import planned_changes
+
+    jobs = [
+        {"id": "a", "work_type": "office", "is_sse": True, "description": "Hybrid, 2 days in office"},
+        {"id": "b", "work_type": "office", "is_sse": False, "description": "On site in Laval"},
+        {"id": "c", "work_type": "remote", "is_sse": True, "description": "Hybrid model"},
+    ]
+    assert planned_changes(jobs) == [{"id": "a", "work_type": "hybrid", "is_sse": True}]
