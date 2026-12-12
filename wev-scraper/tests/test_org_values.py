@@ -418,7 +418,9 @@ def test_short_tavily_page_is_refetched_directly():
 
     out = extract_published_values("ROHMI", "https://rohmi.ca", fetch_pages=lambda q, h: [snippet],
                                    fetch_direct=direct, complete=fake_model)
-    assert fetched == [snippet.url]
+    # The short page is refetched once; with no mission found, the mission
+    # lookup then tries the homepage.
+    assert fetched == [snippet.url, "https://rohmi.ca"]
     assert out.status == "extracted" and out.items == GOLD[605]["values_raw"]
 
 
@@ -957,3 +959,122 @@ def test_a_french_mission_on_an_english_page_is_french():
     add_other_language_mission("X", result, complete=_statement_model, fetch_direct=lambda u: None)
 
     assert result.statements[0]["lang"] == "fr"
+
+
+def test_discovery_follows_vision_and_mandate_links_only():
+    from utils.org_values import _discovery_urls
+
+    home = ValuesPage("https://ccira.example.ca", "Home", links=(
+        "https://ccira.example.ca/vision/",
+        "https://ccira.example.ca/notre-mandat/",
+        "https://ccira.example.ca/divisions/",
+        "https://ccira.example.ca/supervision-program/",
+        "https://ccira.example.ca/television/",
+    ))
+    urls = _discovery_urls(home, ["https://ccira.example.ca"], {"ccira.example.ca"})
+    assert "https://ccira.example.ca/vision/" in urls
+    assert "https://ccira.example.ca/notre-mandat/" in urls
+    assert not any(w in u for u in urls for w in ("divisions", "supervision", "television"))
+
+
+# ── The mission when the values step found none ─────────────────────────────
+
+_CC_MISSION = "To foster a strong working relationship with our Nations and ensure our ecosystems thrive."
+
+
+def _cc_home(*paths):
+    links = "".join(f'<a href="{p}">{p}</a>' for p in paths)
+    return f'<html lang="en"><body><h1>CC</h1>{links}</body></html>'
+
+
+_CC_VISION = _html("en", f"<h2>Our Mission</h2><p>{_CC_MISSION}</p><h2>Our Vision</h2><p>Healthy waters.</p>")
+
+
+def _cc_model(prompt, system):
+    return json.dumps({"has_values": False, "values": [], "statements": [
+        {"kind": "mission", "heading": "Our Mission", "text": _CC_MISSION},
+        {"kind": "vision", "heading": "Our Vision", "text": "Healthy waters."}]})
+
+
+def _values_only():
+    from utils.org_values import ValuesExtraction
+
+    return ValuesExtraction("extracted", items=["Respect", "Balance"], source_url="https://cc.example.ca/about")
+
+
+def _recording(pages):
+    fetched = []
+
+    def fetch(url):
+        fetched.append(url)
+        return _site(pages)(url)
+
+    return fetch, fetched
+
+
+def test_mission_is_read_from_the_vision_page_when_values_had_none():
+    from utils.org_values import add_missing_mission
+
+    fetch, fetched = _recording({
+        "https://cc.example.ca": _cc_home("/vision/", "/fisheries/"),
+        "https://cc.example.ca/vision/": _CC_VISION,
+    })
+    result = _values_only()
+    add_missing_mission("CC", result, "https://cc.example.ca", fetch_direct=fetch, complete=_cc_model)
+
+    assert fetched == ["https://cc.example.ca", "https://cc.example.ca/vision/"]
+    assert [(s["kind"], s["text"], s["url"]) for s in result.statements] == [
+        ("mission", _CC_MISSION, "https://cc.example.ca/vision/"),
+        ("vision", "Healthy waters.", "https://cc.example.ca/vision/"),
+    ]
+    assert result.items == ["Respect", "Balance"]
+
+
+def test_mission_lookup_skipped_when_a_mission_is_known():
+    from utils.org_values import add_missing_mission
+
+    fetch, fetched = _recording({})
+    result = _with_en_mission()
+    add_missing_mission("X", result, "https://x.org", fetch_direct=fetch, complete=_cc_model)
+    assert fetched == []
+
+
+def test_mission_lookup_skipped_when_the_values_step_failed():
+    from utils.org_values import ValuesExtraction, add_missing_mission
+
+    fetch, fetched = _recording({})
+    add_missing_mission("X", ValuesExtraction("error"), "https://x.org", fetch_direct=fetch, complete=_cc_model)
+    assert fetched == []
+
+
+def test_mission_not_on_the_page_is_not_kept():
+    from utils.org_values import add_missing_mission
+
+    def invents(prompt, system):
+        return json.dumps({"has_values": False, "values": [], "statements": [
+            {"kind": "mission", "heading": "Our Mission", "text": "To protect every river on the coast."}]})
+
+    fetch, _ = _recording({
+        "https://cc.example.ca": _cc_home("/vision/"),
+        "https://cc.example.ca/vision/": _CC_VISION,
+    })
+    result = _values_only()
+    add_missing_mission("CC", result, "https://cc.example.ca", fetch_direct=fetch, complete=invents)
+    assert result.statements == []
+
+
+def test_mission_lookup_stays_on_the_employers_site_and_caps_fetches():
+    from utils.org_values import MAX_MISSION_FETCHES, add_missing_mission
+
+    fetch, fetched = _recording({
+        "https://cc.example.ca": _cc_home(
+            "https://other.example.com/mission/", "/about/", "/a-propos/", "/vision/", "/mandat/", "/purpose/"),
+    })
+    add_missing_mission("CC", _values_only(), "https://cc.example.ca", fetch_direct=fetch, complete=_cc_model)
+
+    assert fetched[0] == "https://cc.example.ca"
+    assert len(fetched) == 1 + MAX_MISSION_FETCHES
+    assert not any("other.example.com" in u for u in fetched)
+    # mission/vision/mandate pages before about pages
+    assert fetched[1:] == ["https://cc.example.ca/vision/", "https://cc.example.ca/mandat/",
+                           "https://cc.example.ca/purpose/"]

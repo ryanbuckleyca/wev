@@ -1151,6 +1151,9 @@ def http_page_fetcher(url: str) -> ValuesPage | None:
 _NAV_LINK_RE = re.compile(
     r"(?i)valeur|value|principe|principle|mission|about|propos|qui-sommes|who-we"
     r"|purpose|raison|notre-organisme|our-story|company-profile"
+    # A mission is often published on a "vision" or "mandate" page
+    # (ccira.ca/vision). Not "division", "supervision", "television".
+    r"|(?<![a-z])vision|mandat"
 )
 _COMMON_PATHS = ("/about", "/about-us", "/a-propos", "/mission", "/values", "/our-values")
 
@@ -1353,6 +1356,71 @@ def add_other_language_mission(
         result.statements.append(match)
 
 
+# Pages a mission is published on, by homepage link: mission/vision/mandate
+# pages first, then about pages (the homepage itself is read too).
+_MISSION_LINK_RE = re.compile(r"(?i)mission|(?<![a-z])vision|mandat|purpose|raison")
+_MISSION_ABOUT_LINK_RE = re.compile(r"(?i)about|propos|qui-sommes|who-we|our-story|notre-organisme")
+MAX_MISSION_FETCHES = 3
+
+
+def add_missing_mission(
+    name: str,
+    result: ValuesExtraction,
+    *websites: str | None,
+    fetch_direct: DirectFetcher | None = None,
+    complete: Completer | None = None,
+) -> None:
+    """Look for the mission when the values step kept none.
+
+    The values step stops at the first page with a values list, so a mission
+    on another page ("/vision", "/mandat") is never read. Here the homepage
+    is fetched, with up to ``MAX_MISSION_FETCHES`` of its mission, vision,
+    mandate or about links on the employer's own hosts, and the model is asked
+    for headed statements on those pages. Statements are kept only when found
+    word for word there (as in the values step); kinds already present are not
+    replaced. Best effort: any failure leaves the result as it was.
+    """
+    if result.status == "error" or any(s.get("kind") in MISSION_KINDS for s in result.statements):
+        return
+    hosts = employer_hosts(*websites)
+    roots = [w if "://" in w else "https://" + w for w in websites if w]
+    complete = complete or default_completer()
+    if not hosts or not roots or complete is None:
+        return
+    direct = fetch_direct or http_page_fetcher
+    home = direct(roots[0])
+    if home is None:
+        return
+    final_host = evidence_domain(home.url)
+    if final_host:
+        hosts = hosts | {final_host}
+    if not host_allowed(home.url, hosts):
+        return
+    ranked: list[tuple[int, str]] = []
+    seen = {_url_key(home.url)}
+    for link in home.links:
+        path = _rank_path(link)
+        if (_url_key(link) in seen or not host_allowed(link, hosts)
+                or _is_document_url(link) or _is_subunit_page(link)):
+            continue
+        rank = 0 if _MISSION_LINK_RE.search(path) else (1 if _MISSION_ABOUT_LINK_RE.search(path) else None)
+        if rank is not None:
+            seen.add(_url_key(link))
+            ranked.append((rank, link))
+    ranked.sort(key=lambda pair: pair[0])
+    pages = [home]
+    for _, url in ranked[:MAX_MISSION_FETCHES]:
+        page = direct(url)
+        if page is not None and host_allowed(page.url, hosts):
+            pages.append(page)
+    shown = statement_pages(pages, hosts)
+    if not shown:
+        return
+    found = _ask_model(name, prompt_pages(shown), complete)
+    have = {s.get("kind") for s in result.statements}
+    result.statements.extend(s for s in found.statements if s.get("kind") not in have)
+
+
 def extract_published_values(
     name: str,
     *websites: str | None,
@@ -1361,11 +1429,16 @@ def extract_published_values(
     fetch_direct: DirectFetcher | None = None,
     complete: Completer | None = None,
 ) -> ValuesExtraction:
-    """Run the values step for one organization (see ``_extract_values``), then
-    look for the mission's other-language version (``add_other_language_mission``).
+    """Run the values step for one organization (see ``_extract_values``), look
+    for the mission when it found none (``add_missing_mission``), then for the
+    mission's other-language version (``add_other_language_mission``).
     """
     result = _extract_published_values(name, *websites, pages=pages, fetch_pages=fetch_pages,
                                        fetch_direct=fetch_direct, complete=complete)
+    try:
+        add_missing_mission(name, result, *websites, fetch_direct=fetch_direct, complete=complete)
+    except Exception as exc:
+        logger.warning("org_values: mission lookup failed for %r: %s", name, exc)
     try:
         add_other_language_mission(name, result, fetch_direct=fetch_direct, complete=complete)
     except Exception as exc:
