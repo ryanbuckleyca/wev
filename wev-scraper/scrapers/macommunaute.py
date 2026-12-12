@@ -149,14 +149,18 @@ class MaCommunauteScraper(BaseScraper):
         # the page then shows just the file name. Read PDFs into the text.
         # Images are only kept when the page itself has too little text to use.
         thin = len(posting_text(text)) < MIN_POSTING_CHARS
+        files_text: list[str] = []
         for url in self._attachment_urls(page):
             if attachment_kind(url) == "image" and not thin:
                 continue
             entry, file_text = self._fetch_attachment(page, url, listing_data)
             self._attachments.append(entry)
             if file_text:
-                text = f"{text}\n\n{file_text}" if text else file_text
-        return text
+                files_text.append(file_text)
+        # Attachment text goes first: the page ends with the board's details
+        # block ("Domaine: …"), which posting_text() cuts off the end, and
+        # appended PDF text would be cut off with it.
+        return "\n\n".join(files_text + ([text] if text else [])) or None
 
     def _attachment_urls(self, page) -> list[str]:
         """Links to attached files (and images) inside the posting, in page order."""
@@ -192,6 +196,7 @@ class MaCommunauteScraper(BaseScraper):
         ):
             entry["status"] = "not_fetched_other_host"
             return entry, None
+        resp = None
         try:
             # No redirects: a redirect could leave the allowed host.
             resp = page.request.get(url, timeout=20000, max_redirects=0)
@@ -208,6 +213,13 @@ class MaCommunauteScraper(BaseScraper):
             scraper_log(f"MaCommunaute: attachment fetch failed ({url}): {type(e).__name__}: {e}")
             entry["status"] = "fetch_failed"
             return entry, None
+        finally:
+            # The browser context outlives the job page; free the body now.
+            if resp is not None:
+                try:
+                    resp.dispose()
+                except Exception:
+                    pass
         if len(data) > MAX_ATTACHMENT_BYTES:
             entry["status"] = "too_large"
             return entry, None

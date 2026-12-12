@@ -1,5 +1,6 @@
 """Tests for job-posting attachments: reading PDFs and keeping copies."""
 
+import re
 from unittest.mock import MagicMock
 
 import pytest
@@ -58,7 +59,7 @@ def test_storage_key_is_one_folder_per_posting():
     source, posting, name = key.split("/")
     assert source == "ma-communaut-emplois"
     assert len(posting) == 12
-    assert name == "DP_Adjoint_1_.pdf"
+    assert re.fullmatch(r"[0-9a-f]{8}_DP_Adjoint_1_\.pdf", name)
     other = storage_key("Ma Communauté (emplois)", "https://macommunaute.ca/emplois/x-1", "https://x/a.pdf")
     assert other.split("/")[1] != posting
 
@@ -129,6 +130,10 @@ class _Response:
         self.status = status
         self.headers = {"content-type": ctype}
         self._body = body
+        self.disposed = False
+
+    def dispose(self):
+        self.disposed = True
 
     def body(self):
         return self._body
@@ -160,7 +165,7 @@ def test_macommunaute_reads_attached_pdf_into_description(scraper, monkeypatch):
 
     text = scraper.extract_description(page, {"listing_url": page.url})
 
-    assert text == f"{_DETAILS_ONLY}\n\n{_DESCRIPTION}"
+    assert text == f"{_DESCRIPTION}\n\n{_DETAILS_ONLY}"
     [entry] = scraper._attachments
     assert entry["url"] == pdf and entry["status"] == "read" and "local" in entry
 
@@ -200,3 +205,48 @@ def test_r2_client_needs_all_three_keys(monkeypatch):
     for k in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
         monkeypatch.delenv(k, raising=False)
     assert attachments._r2_client() is None
+
+
+# ── CodeRabbit round 1 ───────────────────────────────────────────────────────
+
+
+def test_pdf_text_survives_parser_limit_errors(monkeypatch):
+    import pypdf
+    from pypdf.errors import LimitReachedError
+
+    def boom(_f):
+        raise LimitReachedError("decompression limit")
+
+    monkeypatch.setattr(pypdf, "PdfReader", boom)
+    assert pdf_text(_PDF) is None
+
+
+def test_storage_key_keeps_two_files_with_the_same_name():
+    a = storage_key("B", "https://x/emplois/1", "https://macommunaute.ca/2026/01/poste.pdf")
+    b = storage_key("B", "https://x/emplois/1", "https://macommunaute.ca/2026/02/poste.pdf")
+    assert a != b and a.endswith("_poste.pdf") and b.endswith("_poste.pdf")
+    assert a == storage_key("B", "https://x/emplois/1", "https://macommunaute.ca/2026/01/poste.pdf")
+
+
+def test_macommunaute_pdf_text_is_not_cut_with_the_details_block(scraper, monkeypatch):
+    from utils.job_quality import review_hold_reason
+
+    pdf_body = "Vous soutiendrez la direction et coordonnerez les dossiers administratifs. " * 2
+    assert 140 < len(pdf_body) < 400
+    monkeypatch.setattr("scrapers.macommunaute.pdf_text", lambda _d: pdf_body.strip())
+    pdf = "https://macommunaute.ca/wp-content/uploads/DP_Adjoint.pdf"
+    page = _JobPage(_Content(_DETAILS_ONLY, hrefs=[pdf]), {pdf: _Response(_PDF)})
+
+    text = scraper.extract_description(page, {"listing_url": page.url})
+    assert review_hold_reason({"description": text}) is None
+
+
+def test_macommunaute_disposes_every_attachment_response(scraper):
+    ok = "https://macommunaute.ca/wp-content/uploads/a.pdf"
+    missing = "https://macommunaute.ca/wp-content/uploads/b.pdf"
+    responses = {ok: _Response(b"not a pdf", ctype="application/octet-stream"),
+                 missing: _Response(b"", status=404)}
+    page = _JobPage(_Content(_DETAILS_ONLY, hrefs=[ok, missing]), responses)
+    scraper.extract_description(page, {})
+    assert [a["status"] for a in scraper._attachments] == ["kept", "http_404"]
+    assert all(r.disposed for r in responses.values())

@@ -82,12 +82,11 @@ def pdf_text(data: bytes) -> str | None:
     if not data or not data.lstrip().startswith(b"%PDF"):
         return None
     from pypdf import PdfReader
-    from pypdf.errors import PdfReadError
 
     try:
         return bounded_pdf_text(PdfReader(io.BytesIO(data)))
-    except (PdfReadError, OSError, ValueError) as e:
-        scraper_log(f"Attachment PDF could not be read: {e}")
+    except Exception as e:  # noqa: BLE001 - best effort; pypdf raises many kinds
+        scraper_log(f"Attachment PDF could not be read: {type(e).__name__}: {e}")
         return None
 
 
@@ -97,12 +96,15 @@ def is_pdf_response(content_type: str | None, data: bytes) -> bool:
 
 
 def storage_key(source_name: str, listing_url: str, file_url: str) -> str:
-    """Where an attachment is kept: one folder per posting, the file's own name."""
+    """Where an attachment is kept: one folder per posting; the file's own
+    name, prefixed with a hash of its URL so two files with the same name
+    (e.g. /2026/01/poste.pdf and /2026/02/poste.pdf) are both kept."""
     source = _SAFE_NAME_RE.sub("-", (source_name or "source").lower()).strip("-") or "source"
     posting = hashlib.sha1((listing_url or "").encode()).hexdigest()[:12]
     name = os.path.basename(unquote(urlparse(file_url or "").path)) or "attachment"
     name = _SAFE_NAME_RE.sub("_", name).strip("_") or "attachment"
-    return f"{source}/{posting}/{name}"
+    file_id = hashlib.sha1((file_url or "").encode()).hexdigest()[:8]
+    return f"{source}/{posting}/{file_id}_{name}"
 
 
 def attachments_dir() -> Path:
