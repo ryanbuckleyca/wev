@@ -55,6 +55,10 @@ STATEMENT_KINDS = ("mission", "vision", "purpose", "mandate")
 MAX_ITEMS = 12
 MAX_ITEM_CHARS = 200
 MIN_ITEMS = 2
+# A values section whose whole content is one sentence ("Our Values | We respect
+# the individuality and diversity of each person…") is kept as one value when
+# the sentence has at least this many words.
+MIN_LONE_SENTENCE_WORDS = 8
 WINDOW_BEFORE = 200
 WINDOW_AFTER = 2200
 MAX_PROMPT_TEXT_CHARS = 9000
@@ -692,7 +696,8 @@ FLAG_REPORT_PAGE = "source_is_report_or_plan"
 FLAG_PHRASE_ITEMS = "items_are_phrases"  # e.g. "We clean with humility" → "humility"
 FLAG_LONG_ITEMS = "items_are_sentences"
 FLAG_REJECTED = "model_list_rejected"  # the model found a list the checks threw out
-FLAG_HEADING_NO_LIST = "values_heading_but_no_list"  # a page has a values heading, yet nothing was kept
+FLAG_HEADING_NO_LIST = "values_heading_but_no_list"
+FLAG_LONE_SENTENCE = "single_values_sentence"  # the values section is one sentence, kept whole  # a page has a values heading, yet nothing was kept
 
 _REVIEW_REJECTIONS = {ABSENT_UNVERIFIED, ABSENT_TOO_FEW, ABSENT_NOT_UNDER_HEADING}
 
@@ -756,6 +761,45 @@ def finalize_extraction(data: dict | None, pages: list[ValuesPage]) -> ValuesExt
     return ex
 
 
+_NEWS_PATH_RE = re.compile(r"(?i)news|nouvelles|actualite|blog|press|communique")
+
+
+def _opens_values_section(item: str, page_text: str) -> bool:
+    """True when *item* starts on the line right after a values heading line
+    of its own ("Our Values"), possibly wrapping onto the following lines,
+    before any other heading. A label line in between ("Respect") means the
+    item is that label's explanation, not the section's one sentence."""
+    needle = normalize_for_match(item)
+    lines = [ln for ln in (page_text or "").splitlines() if ln.strip()]
+    for i, line in enumerate(lines):
+        if not _is_heading_line(line) or needle in normalize_for_match(line):
+            continue
+        body = ""
+        for nxt in lines[i + 1:]:
+            if _is_heading_line(nxt) or _is_other_section_heading(nxt):
+                break
+            body = normalize_for_match(f"{body} {nxt}")
+            if body.startswith(needle):
+                return True
+            if not needle.startswith(body):
+                break
+    return False
+
+
+def _lone_values_sentence(kept: list[str], page: ValuesPage, statements: list[dict]) -> bool:
+    """True when the one verified item is a whole sentence that opens a values
+    section on the organization's own (non-news) page, and is not the text of
+    a mission, vision or other headed statement."""
+    if len(kept) != 1 or len(kept[0].split()) < MIN_LONE_SENTENCE_WORDS:
+        return False
+    if _is_news_or_report(page.url) or _NEWS_PATH_RE.search(_rank_path(page.url)):
+        return False
+    norm = normalize_for_match(kept[0])
+    if any(norm in normalize_for_match(str(s.get("text") or "")) for s in statements):
+        return False
+    return _opens_values_section(kept[0], page.text)
+
+
 def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
     """Turn the model's JSON into a verified extraction (or absent).
 
@@ -800,6 +844,14 @@ def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
         return ValuesExtraction("absent", dropped=dropped, reason=ABSENT_UNVERIFIED,
                                 statements=statements, language=language)
     if len(kept) < MIN_ITEMS:
+        # Only when the model returned that one item: a single survivor of a
+        # longer list (the rest unverified) is a partial list, not a section.
+        if not dropped and _lone_values_sentence(kept, page, statements):
+            return ValuesExtraction(
+                "extracted", items=kept, source_url=page.url, heading=heading, dropped=dropped,
+                definitions=[None], kind=kind, language=language, statements=statements,
+                flags=[FLAG_LONE_SENTENCE],
+            )
         return ValuesExtraction("absent", items=[], dropped=dropped, reason=ABSENT_TOO_FEW,
                                 statements=statements, language=language)
     # Values named in ordinary prose ("We value our freedom, our employees…")
