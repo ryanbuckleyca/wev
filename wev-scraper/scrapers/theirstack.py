@@ -259,13 +259,10 @@ class TheirStackScraper(BaseApiScraper):
         remote_val = record.get("remote") if "remote" in record else None
         hybrid_val = record.get("hybrid") if "hybrid" in record else None
         if remote_val is True:
-            fields["is_remote"] = True
             fields["work_type"] = "remote"
         elif hybrid_val is True:
-            fields["is_remote"] = False
             fields["work_type"] = "hybrid"
         elif remote_val is False or hybrid_val is False:
-            fields["is_remote"] = False
             fields["work_type"] = "onsite"
         return fields
 

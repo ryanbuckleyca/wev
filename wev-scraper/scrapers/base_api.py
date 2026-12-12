@@ -36,7 +36,6 @@ _NORMALIZE_KEYS = (
     "wage",
     "language",
     "website",
-    "is_remote",
     "work_type",
 )
 

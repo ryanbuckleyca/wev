@@ -50,7 +50,7 @@ def geocode_existing_jobs(limit: int = 100, verbose: bool = True) -> dict:
             print("Fetching jobs from Supabase...")
 
         # Fetch jobs with location info
-        columns = "id, location, municipality, province, is_remote, work_type, listing_url"
+        columns = "id, location, municipality, province, work_type, listing_url"
         if limit and limit > 0:
             resp = (
                 supabase.table("jobs")
@@ -114,7 +114,6 @@ def geocode_existing_jobs(limit: int = 100, verbose: bool = True) -> dict:
                     "work_type": job.get("work_type", "office"),
                     "municipality": job.get("municipality"),
                     "province": job.get("province"),
-                    "is_remote": job.get("is_remote", False),
                 }
 
                 supabase.table("jobs").update(update_data).eq("id", job_id).execute()

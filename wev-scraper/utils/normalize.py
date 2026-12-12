@@ -128,7 +128,6 @@ def normalize_job_data(job_data: dict) -> dict | None:
     location = normalized["location"]
     existing_municipality = job_data.get("municipality")
     existing_province = job_data.get("province")
-    existing_is_remote = job_data.get("is_remote")
     existing_work_type = job_data.get("work_type")
     
     should_geocode = is_truthy_env("SHOULD_GEOCODE")
@@ -189,11 +188,6 @@ def normalize_job_data(job_data: dict) -> dict | None:
             normalized["work_type"] = (
                 work_type_from_text(job_data.get("description")) or "office"
             )
-    
-    if reuse_existing_location and existing_is_remote is not None:
-        normalized["is_remote"] = existing_is_remote
-    else:
-        normalized["is_remote"] = (normalized["work_type"] == "remote")
     
     normalized["date_posted"] = normalize_date(job_data.get("date_posted"))
     normalized["close_date"] = normalize_date(job_data.get("close_date"))

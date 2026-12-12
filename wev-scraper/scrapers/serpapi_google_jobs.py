@@ -240,7 +240,7 @@ class SerpApiGoogleJobsScraper(BaseApiScraper):
                     posted = ext
                     break
 
-        is_remote = bool(detected.get("work_from_home")) or (
+        remote = bool(detected.get("work_from_home")) or (
             bool(location) and location.lower() in {"anywhere", "remote", "canada (remote)"}
         )
 
@@ -260,8 +260,7 @@ class SerpApiGoogleJobsScraper(BaseApiScraper):
         }
         # Only set workplace when SerpApi signals remote; otherwise leave unset
         # so location inference can classify onsite/hybrid.
-        if is_remote:
-            fields["is_remote"] = True
+        if remote:
             fields["work_type"] = "remote"
         return fields
 

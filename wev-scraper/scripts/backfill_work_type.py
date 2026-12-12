@@ -11,8 +11,7 @@ words that decided it) is written to a CSV, and the first few are printed, so
 a person can check them before ``--write``. ``--write`` saves the changes,
 queues match recalculation for changed SSE jobs, and keeps the same CSV as the
 record of what changed. A second CSV, ``*_applied.csv``, lists only the rows
-actually updated with their previous work_type and is_remote: to undo, set
-each listed id back to those two values.
+actually updated: to undo, set each listed id back to "office".
 
 Usage:
     python -m scripts.backfill_work_type                  # test DB, dry run
@@ -39,8 +38,7 @@ if "--prod" in sys.argv[1:]:
 from utils.db import fetch_all_rows, supabase  # noqa: E402
 from utils.location_parser import work_type_evidence  # noqa: E402
 
-CSV_FIELDS = ["id", "job_title", "organization", "old_work_type", "old_is_remote",
-              "work_type", "evidence"]
+CSV_FIELDS = ["id", "job_title", "organization", "old_work_type", "work_type", "evidence"]
 PRINT_LIMIT = 40
 
 
@@ -57,7 +55,6 @@ def planned_changes(jobs: list[dict]) -> list[dict]:
                 "job_title": job.get("job_title") or "",
                 "organization": job.get("organization") or "",
                 "old_work_type": "office",
-                "old_is_remote": job.get("is_remote"),
                 "work_type": new,
                 "evidence": evidence,
                 "is_sse": job.get("is_sse"),
@@ -80,7 +77,7 @@ def main() -> None:
     args = parser.parse_args()
 
     jobs = fetch_all_rows(
-        "jobs", "id,work_type,is_remote,is_sse,job_title,organization,description"
+        "jobs", "id,work_type,is_sse,job_title,organization,description"
     )
     changes = planned_changes(jobs)
     office = sum(1 for j in jobs if j.get("work_type") == "office")
@@ -107,10 +104,13 @@ def main() -> None:
     # longer office jobs, so a re-run can't find them again.
     try:
         for n, change in enumerate(changes, 1):
-            resp = supabase.table("jobs").update({
-                "work_type": change["work_type"],
-                "is_remote": change["work_type"] == "remote",
-            }).eq("id", change["id"]).eq("work_type", "office").execute()
+            resp = (
+                supabase.table("jobs")
+                .update({"work_type": change["work_type"]})
+                .eq("id", change["id"])
+                .eq("work_type", "office")
+                .execute()
+            )
             # The update returns the rows it changed; none means another writer
             # changed this job since it was read.
             if not resp.data:

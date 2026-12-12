@@ -85,9 +85,6 @@ def _job_row(job, source_id, *, organization_id=None):
     _wt = job.get("work_type")
     if _wt not in ("remote", "hybrid", "office"):
         _wt = "office"
-    _remote = job.get("is_remote")
-    if _remote is None:
-        _remote = False
 
     row = {
         "source_id": source_id,
@@ -99,7 +96,6 @@ def _job_row(job, source_id, *, organization_id=None):
         "lat": job.get("lat"),
         "lng": job.get("lng"),
         "geocode_accuracy_type": job.get("geocode_accuracy_type"),
-        "is_remote": _remote,
         "work_type": _wt,
         "date_posted": job["date_posted"],
         "close_date": job["close_date"],

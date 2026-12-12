@@ -41,7 +41,6 @@ def extract_locations_for_jobs(
     - municipality: str | None
     - province: str | None
     - work_type: str ("remote" | "hybrid" | "office")
-    - is_remote: bool (deprecated, for backward compatibility)
 
     Args:
         jobs: List of job dicts, each with a 'location' field
@@ -65,10 +64,7 @@ def extract_locations_for_jobs(
         for job, result in zip(batch, results, strict=False):
             job["municipality"] = result.get("municipality")
             job["province"] = result.get("province")
-            work_type = result.get("work_type", "office")
-            job["work_type"] = work_type
-            # Keep is_remote for backward compatibility
-            job["is_remote"] = (work_type == "remote")
+            job["work_type"] = result.get("work_type", "office")
 
         # Rate limiting between batches
         if i + batch_size < len(jobs):

@@ -923,14 +923,14 @@ def test_backfill_work_type_writes_every_change_to_csv(tmp_path):
     from scripts.backfill_work_type import planned_changes, write_csv
 
     changes = planned_changes([
-        {"id": "a", "work_type": "office", "is_remote": False, "job_title": "Analyst",
+        {"id": "a", "work_type": "office", "job_title": "Analyst",
          "description": "This is a remote position."},
     ])
     path = tmp_path / "changes.csv"
     write_csv(changes, path)
     [row] = list(csv.DictReader(path.open()))
     assert row == {"id": "a", "job_title": "Analyst", "organization": "", "old_work_type": "office",
-                   "old_is_remote": "False", "work_type": "remote", "evidence": "is a remote position"}
+                   "work_type": "remote", "evidence": "is a remote position"}
 
 
 def test_work_type_from_text_coderabbit_round_one():
@@ -953,9 +953,9 @@ def test_backfill_work_type_records_only_applied_rows(tmp_path, monkeypatch):
     import scripts.backfill_work_type as bf
 
     jobs = [
-        {"id": "a", "work_type": "office", "is_remote": False, "is_sse": False,
+        {"id": "a", "work_type": "office", "is_sse": False,
          "description": "This is a remote position."},
-        {"id": "b", "work_type": "office", "is_remote": False, "is_sse": False,
+        {"id": "b", "work_type": "office", "is_sse": False,
          "description": "Hybrid, 2 days in office."},
     ]
     monkeypatch.setattr(bf, "fetch_all_rows", lambda *_a, **_k: jobs)
@@ -968,7 +968,7 @@ def test_backfill_work_type_records_only_applied_rows(tmp_path, monkeypatch):
     bf.main()
 
     rows = list(csv.DictReader((tmp_path / "c_applied.csv").open()))
-    assert [(r["id"], r["old_work_type"], r["old_is_remote"]) for r in rows] == [("a", "office", "False")]
+    assert [(r["id"], r["old_work_type"]) for r in rows] == [("a", "office")]
 
 
 def test_backfill_work_type_keeps_applied_rows_when_an_update_fails(tmp_path, monkeypatch):
@@ -980,9 +980,9 @@ def test_backfill_work_type_keeps_applied_rows_when_an_update_fails(tmp_path, mo
     import scripts.backfill_work_type as bf
 
     jobs = [
-        {"id": "a", "work_type": "office", "is_remote": False, "is_sse": False,
+        {"id": "a", "work_type": "office", "is_sse": False,
          "description": "This is a remote position."},
-        {"id": "b", "work_type": "office", "is_remote": False, "is_sse": False,
+        {"id": "b", "work_type": "office", "is_sse": False,
          "description": "Hybrid, 2 days in office."},
     ]
     monkeypatch.setattr(bf, "fetch_all_rows", lambda *_a, **_k: jobs)

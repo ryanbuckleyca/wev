@@ -177,9 +177,9 @@ def test_normalize_job_data_reads_work_type_from_posting_text(monkeypatch):
         "listing_url": "https://example.com/nabors",
     }
     hybrid = normalize_job_data({**base, "description": "This will be a hybrid support position."})
-    assert hybrid["work_type"] == "hybrid" and hybrid["is_remote"] is False
+    assert hybrid["work_type"] == "hybrid"
     remote = normalize_job_data({**base, "description": "This position is fully remote."})
-    assert remote["work_type"] == "remote" and remote["is_remote"] is True
+    assert remote["work_type"] == "remote"
     office = normalize_job_data({**base, "description": "Weekly programs at our Toronto centre."})
     assert office["work_type"] == "office"
 

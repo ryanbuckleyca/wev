@@ -9,14 +9,13 @@ from utils.normalize import normalize_job_data
 
 
 def _work_type_fields(stored: str | None, normalized: str) -> dict:
-    """work_type and is_remote to write, always agreeing with each other.
+    """work_type to write.
 
     A stored hybrid or remote value (e.g. given by a job-board API) is kept;
     a stored office or missing value takes the re-normalized one, which also
     reads the posting text.
     """
-    work_type = stored if stored in ("hybrid", "remote") else normalized
-    return {"work_type": work_type, "is_remote": work_type == "remote"}
+    return {"work_type": stored if stored in ("hybrid", "remote") else normalized}
 
 
 def update_jobs_data(job_ids=None, force_update=False):
@@ -26,7 +25,7 @@ def update_jobs_data(job_ids=None, force_update=False):
     Args:
         job_ids: Optional list of job IDs to update. If None, updates all jobs.
         force_update: If True, re-normalizes all jobs. If False, only updates jobs
-                     where municipality, province, or is_remote are null.
+                     where municipality and province are null (remote jobs excluded).
     
     Returns:
         dict with counts: {"updated": int, "failed": int, "skipped": int}
@@ -37,11 +36,12 @@ def update_jobs_data(job_ids=None, force_update=False):
     if job_ids:
         query = query.in_("id", job_ids)
     elif not force_update:
-        # Only get jobs where municipality, province, or is_remote are null
+        # Only get jobs where municipality and province are null. Remote jobs
+        # have no place to find, so they would be picked up on every run.
         query = (
             query.is_("municipality", "null")
             .is_("province", "null")
-            .is_("is_remote", "null")
+            .neq("work_type", "remote")
         )
     
     response = query.execute()
@@ -108,7 +108,7 @@ if __name__ == "__main__":
     if force_update:
         print("Force updating all jobs (re-normalizing all fields)...")
     else:
-        print("Updating jobs where municipality, province, or is_remote are null...")
+        print("Updating jobs where municipality and province are null...")
     
     result = update_jobs_data(force_update=force_update)
     
