@@ -824,7 +824,9 @@ def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
         return ValuesExtraction("absent", dropped=dropped, reason=ABSENT_UNVERIFIED,
                                 statements=statements, language=language)
     if len(kept) < MIN_ITEMS:
-        if _lone_values_sentence(kept, page, statements):
+        # Only when the model returned that one item: a single survivor of a
+        # longer list (the rest unverified) is a partial list, not a section.
+        if not dropped and _lone_values_sentence(kept, page, statements):
             return ValuesExtraction(
                 "extracted", items=kept, source_url=page.url, heading=heading, dropped=dropped,
                 definitions=[None], kind=kind, language=language, statements=statements,

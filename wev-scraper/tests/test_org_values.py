@@ -258,6 +258,17 @@ def test_finalize_lone_sentence_on_a_news_page_is_not_kept():
     assert _lone(_LONE_VALUES, page).reason == ABSENT_TOO_FEW
 
 
+def test_finalize_lone_survivor_of_a_longer_list_is_not_kept():
+    data = {
+        "has_values": True, "source_url": _LONE_PAGE.url, "heading": "Our Values",
+        "values": [{"label": _LONE_VALUES, "definition": None},
+                   {"label": "We celebrate every member of our community", "definition": None}],
+    }
+    out = finalize_extraction(data, [_LONE_PAGE])
+    assert out.status == "absent"
+    assert out.reason == ABSENT_TOO_FEW
+
+
 def test_finalize_lone_short_phrase_is_not_kept():
     page = ValuesPage("https://ids.example.org/about", "Our Values\nRespect for every person\nOur team")
     assert _lone("Respect for every person", page).reason == ABSENT_TOO_FEW
