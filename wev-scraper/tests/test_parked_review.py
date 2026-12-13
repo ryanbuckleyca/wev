@@ -67,10 +67,25 @@ def test_an_error_on_one_org_does_not_end_the_review(capsys):
         return True
 
     lines = _review([UNIFIRST, ARTELIA], ["retry", "retry"], set_reason=set_reason,
-                    reload=[ARTELIA, {**COMPLETE, "id": 2, "name": "Artelia"}])
+                    # UniFirst's status check, then Artelia before and after.
+                    reload=[UNIFIRST, ARTELIA, {**COMPLETE, "id": 2, "name": "Artelia"}])
 
     assert lines[0].startswith("Could not finish UniFirst Canada")
+    assert "It stays listed." in lines[0]
     assert lines[1].startswith("Filled in Artelia.")
+
+
+def test_a_failed_place_correction_says_whether_it_is_still_listed():
+    with (
+        patch.object(cu, "_correct_parked_place", side_effect=RuntimeError("no provider")),
+        patch.object(cu, "_listing_status",
+                     return_value="It goes back to the normal assessment queue."),
+    ):
+        lines = _review([{**UNIFIRST, "_corrected_place": ("Montreal", "QC")}],
+                        ["correct"], reload=[])
+
+    assert lines[0] == ("Could not finish UniFirst Canada (no provider). "
+                        "It goes back to the normal assessment queue. The review goes on.")
 
 
 def test_a_retry_that_raises_puts_the_org_back_on_the_list():
@@ -115,7 +130,8 @@ def test_crashed_orgs_show_what_is_missing(capsys):
 def test_review_only_does_not_claim_nothing_is_waiting_after_an_error():
     import os
 
-    # The script targets production when imported; keep that out of later tests.
+    # get_supabase_settings() raises when no credentials are set (e.g. in CI);
+    # patch.dict also undoes the production env the import loads.
     with patch.dict(os.environ, {"SUPABASE_URL": "https://db.test.invalid",
                                  "SUPABASE_SECRET_KEY": "test"}):
         from scripts import process_unprocessed as pu

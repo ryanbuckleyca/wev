@@ -1663,8 +1663,8 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
             line = _apply_parked_action(row, action)
         except Exception as exc:  # noqa: BLE001 - one org must not end the review
             line = (
-                f"Could not finish {name} ({exc}). It stays listed; "
-                "the review goes on."
+                f"Could not finish {name} ({exc}). "
+                f"{_listing_status(row['id'])} The review goes on."
             )
         # Shown now, so the result is next to the choice that caused it; also
         # kept for the summary at the end.
