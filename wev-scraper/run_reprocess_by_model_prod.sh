@@ -12,6 +12,9 @@ if [[ -f "../.env.production" ]]; then
 	source ../.env.production || exit 1
 	set +a
 	echo "✓ Loaded production environment"
+	# The evaluated production database settings, quoted by `export -p` so
+	# restoring them below can't re-expand anything .env changes.
+	prod_db_settings=$(export -p | grep -E '^declare -x SUPABASE_[A-Z_]*=')
 else
 	echo "⚠️  No .env.production found"
 	exit 1
@@ -26,14 +29,9 @@ if [[ -f "../.env" ]]; then
 	echo "✓ Loaded .env for API keys"
 fi
 
-# .env's local SUPABASE_* settings must not win: re-apply only the production
+# .env's local SUPABASE_* settings must not win: restore the production
 # database settings, leaving the rest (e.g. ENV_MODE) as .env sets it.
-# (eval, not `source <(...)`: macOS's bash 3.2 can't source a process substitution.)
-# set -e stops the script here if .env.production has no SUPABASE_ settings.
-prod_db_settings=$(grep -E '^(export[[:space:]]+)?SUPABASE_[A-Z_]*=' ../.env.production)
-set -a
 eval "${prod_db_settings}"
-set +a
 
 # Enable production database
 export USE_PROD_DB=1

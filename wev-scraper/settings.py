@@ -6,6 +6,7 @@ Use load_env_file(path) to explicitly load an override file (e.g. .env.staging).
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -137,7 +138,13 @@ def _strip_trailing_slash(value: str | None) -> str:
 
 def _is_local_url(url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
-    return host in ("localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal") or host.endswith(".localhost")
+    if host in ("localhost", "host.docker.internal") or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_unspecified
 
 
 def get_supabase_settings() -> SupabaseSettings:

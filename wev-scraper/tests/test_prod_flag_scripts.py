@@ -50,7 +50,8 @@ def test_production_url_cannot_be_local(monkeypatch):
     monkeypatch.delenv("SUPABASE_PROD_SECRET_KEY", raising=False)
     monkeypatch.setenv("USE_PROD_DB", "1")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "k")
-    for url in ("http://localhost:54321", "http://127.0.0.1:54321", "http://[::1]:54321"):
+    for url in ("http://localhost:54321", "http://127.0.0.1:54321", "http://127.0.0.2:54321",
+                "http://[::1]:54321", "http://0.0.0.0:54321", "http://db.localhost:54321"):
         monkeypatch.setenv("SUPABASE_URL", url)
         with pytest.raises(ValueError, match="local"):
             settings.get_supabase_settings()
@@ -71,10 +72,14 @@ def test_reprocess_prod_shell_script_uses_production_database(tmp_path):
     script = (Path(__file__).resolve().parents[1] / "run_reprocess_by_model_prod.sh").read_text()
     env_part = script[: script.index("# Enable production database")]
     (tmp_path / ".env").write_text(
-        "SUPABASE_URL=http://localhost:54321\nSUPABASE_SECRET_KEY=local\nENV_MODE=local\n"
+        "DB_HOST=localhost:54321\nSUPABASE_URL=http://localhost:54321\n"
+        "SUPABASE_SECRET_KEY=local\nENV_MODE=local\n"
     )
+    # SUPABASE_URL refers to another variable that .env changes: the value
+    # production evaluated to must still win.
     (tmp_path / ".env.production").write_text(
-        "SUPABASE_URL=https://prod.supabase.co\nSUPABASE_SECRET_KEY=prod\nENV_MODE=prod\n"
+        "DB_HOST=prod.supabase.co\nSUPABASE_URL=https://$DB_HOST\n"
+        "SUPABASE_SECRET_KEY=prod\nENV_MODE=prod\n"
     )
     work = tmp_path / "wev-scraper"
     work.mkdir()
