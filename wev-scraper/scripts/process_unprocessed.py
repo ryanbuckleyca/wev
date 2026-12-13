@@ -372,13 +372,18 @@ def _run_manual_review() -> None:
         review_lines.extend(maintain_organization_duplicates(interactive=sys.stdin.isatty()))
     except Exception as exc:
         _log(f"Organization duplicate check failed: {exc}")
+    review_failed = False
     try:
         review_lines.extend(
             review_parked_organizations(interactive=sys.stdin.isatty())
         )
     except Exception as exc:
-        _log(f"Could not list parked organizations: {exc}")
-    if len(review_lines) == 1:
+        review_failed = True
+        review_lines.append(
+            f"Could not list parked organizations ({exc}). They are still "
+            "listed; run the review again."
+        )
+    if len(review_lines) == 1 and not review_failed:
         review_lines.append("Manual review: nothing waiting.")
     for line in review_lines:
         _log(line)
