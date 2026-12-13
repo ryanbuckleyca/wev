@@ -2526,3 +2526,21 @@ def test_a_translation_stays_flagged_when_the_site_has_no_version_of_its_own():
         out = use_published_other_language(result, [("https://x.ca/about", "Our mission: To help.")])
     assert find.call_args.args[2] == "https://x.ca/about"
     assert out is result
+
+
+def test_reassessment_clears_the_stored_mission_when_none_is_found():
+    assessor = _assessor_with_provider(MagicMock())
+    found_none = _parse_response(_assessment_json(), "Environment Funders Canada")
+    found_none = {**found_none, "mission_statement_en": None, "mission_statement_fr": None,
+                  "flags": [f for f in found_none["flags"] if not f.startswith("mission")] + ["mission via=absent"]}
+    org = {"id": 448, "name": "Environment Funders Canada",
+           "mission_statement": "Strengthening the impact of philanthropy.",
+           "mission_statement_en": "Strengthening the impact of philanthropy."}
+
+    with patch.object(assessor, "assess", return_value=found_none), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+
+    assert update["mission_statement"] is None
+    assert update["mission_statement_en"] is None
+    assert update["mission_statement_fr"] is None

@@ -3051,9 +3051,12 @@ class OrganizationAssessor(BaseGroundedClassifier):
 
         updates = _result_to_db_fields(result)
         updates = _omit_null_locale_fields_from_update(updates)
-        # A mission the check rejected is cleared, not kept from the old row
-        # (a missing translation, by contrast, keeps the stored one).
-        mission_rejected = "mission_unverified" in (result.get("flags") or [])
+        # A mission the check rejected, or none found at all, is cleared, not
+        # kept from the old row: a stored one may be an earlier model's
+        # invention. (A missing translation, by contrast, keeps the stored one.)
+        flags = result.get("flags") or []
+        no_mission = not (result.get("mission_statement_en") or result.get("mission_statement_fr"))
+        mission_rejected = "mission_unverified" in flags or (no_mission and "mission via=absent" in flags)
         if mission_rejected:
             updates.update(mission_statement_en=None, mission_statement_fr=None, mission_statement=None)
         # Likewise a description that is not the organization's own words is
