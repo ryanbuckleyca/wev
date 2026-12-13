@@ -8,8 +8,13 @@ unconfirmed`` in ``sse_details.flags`` (see ``verify_membership``). This script
 reads the employers (nothing is written to the database) and writes a review
 list to ``wev-data/membership_check/``:
 
-    review.md   employers to check by hand, with a verdict line for each
-    all.csv     every GOV_4 employer and its membership state
+    review.md      employers to check by hand, with a verdict line for each
+    all.csv        every GOV_4 employer and its membership state
+    verdicts.json  every verdict written so far, including employers no
+                   longer on the list (they come back with it if they return)
+
+A local run writes to ``membership_check/local/`` so its verdicts (keyed by
+organization id) never mix with production's.
 
     # production (reads only)
     venv/bin/python -m scripts.membership_review --prod
@@ -21,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 import re
 import sys
@@ -43,9 +49,11 @@ if DB_TARGET == "prod":
     bootstrap_prod_from_argv(["--prod"], Path(__file__))
 os.environ["USE_PROD_DB"] = "1" if DB_TARGET == "prod" else "0"
 
-OUT = ROOT / "wev-data" / "membership_check"
+# Verdicts are keyed by organization id, which differs between databases.
+OUT = ROOT / "wev-data" / "membership_check" / ("" if DB_TARGET == "prod" else "local")
 REVIEW = OUT / "review.md"
 TABLE = OUT / "all.csv"
+ARCHIVE = OUT / "verdicts.json"
 
 # Review order: a closed membership still classed as member-governed is a
 # contradiction to fix first; then claims the assessor could not confirm.
@@ -115,6 +123,23 @@ def read_verdicts(path: Path) -> dict[int, tuple[str, str]]:
     return verdicts
 
 
+def load_verdicts(review: Path, archive: Path) -> dict[int, tuple[str, str]]:
+    """Every verdict so far: the archive, overridden by what review.md says now."""
+    verdicts: dict[int, tuple[str, str]] = {}
+    if archive.exists():
+        for key, (verdict, note) in json.loads(archive.read_text(encoding="utf-8")).items():
+            verdicts[int(key)] = (verdict, note)
+    verdicts.update(read_verdicts(review))
+    return verdicts
+
+
+def save_verdicts(archive: Path, verdicts: dict[int, tuple[str, str]]) -> None:
+    archive.write_text(
+        json.dumps({str(k): list(v) for k, v in sorted(verdicts.items())}, ensure_ascii=False, indent=1) + "\n",
+        encoding="utf-8",
+    )
+
+
 def build_review(rows: list[dict], verdicts: dict[int, tuple[str, str]]) -> str:
     counts = Counter(r["state"] for r in rows)
     lines = [
@@ -166,7 +191,9 @@ def main() -> int:
         state, source = membership_state(org.get("sse_details"))
         rows.append({**org, "state": state, "source": source})
     OUT.mkdir(parents=True, exist_ok=True)
-    REVIEW.write_text(build_review(rows, read_verdicts(REVIEW)), encoding="utf-8")
+    verdicts = load_verdicts(REVIEW, ARCHIVE)
+    save_verdicts(ARCHIVE, verdicts)
+    REVIEW.write_text(build_review(rows, verdicts), encoding="utf-8")
     with TABLE.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["id", "name", "website", "governance_subtype", "is_sse", "membership", "source"])

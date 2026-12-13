@@ -2699,3 +2699,14 @@ def test_the_prompt_leaves_the_membership_exclusion_to_code():
 
     assert "closed -> EXCLUDED_NON_SSE" not in _MEMBERSHIP_RULES
     assert "Never choose EXCLUDED_NON_SSE because of its board or membership" in _MEMBERSHIP_RULES
+
+
+def test_the_membership_quote_is_stored_with_the_row():
+    from utils.organization_assessment import _result_to_db_fields, verify_membership
+
+    base = _parse_response(_assessment_json(), "Shoresh")
+    result = verify_membership({**base, **_npo("open", "Members vote at our Annual General Meeting")},
+                               [_MEMBERS_PAGE])
+    stored = _result_to_db_fields(result)["sse_details"]["membership"]
+    assert stored == {"state": "open", "quote": "Members vote at our Annual General Meeting",
+                      "source_url": "https://shoresh.ca/membership"}

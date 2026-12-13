@@ -2229,6 +2229,9 @@ def _result_to_db_fields(result: AssessedOrgResult) -> dict:
             "classified_at": datetime.now(timezone.utc).isoformat(),
             "governance_taxonomy": GOVERNANCE_TAXONOMY_VERSION,
             "reviewed": False,
+            # The org's own words behind membership=open|closed (state, quote,
+            # source_url); kept with the row, not only in the search text.
+            "membership": (result.get("evidence") or {}).get("membership"),
         },
     }
     public_language = result.get("public_language")

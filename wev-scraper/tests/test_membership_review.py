@@ -27,3 +27,15 @@ def test_review_lists_closed_and_unconfirmed_and_keeps_verdicts(tmp_path):
     verdicts = read_verdicts(path)
     assert verdicts == {9: ("unsure", "no AGM notice found"), 775: ("open", "https://shoresh.ca/join")}
     assert "- open: membership: https://shoresh.ca/join" in build_review(rows, verdicts)
+
+
+def test_verdicts_survive_when_an_employer_leaves_the_list(tmp_path):
+    from scripts.membership_review import load_verdicts, save_verdicts
+
+    review, archive = tmp_path / "review.md", tmp_path / "verdicts.json"
+    review.write_text(build_review([_row(775, "unconfirmed")], {})
+                      .replace("- ?: membership", "- unsure: membership: no AGM notice"))
+    save_verdicts(archive, load_verdicts(review, archive))
+    # 775 is confirmed open and drops off the list; its verdict stays archived.
+    review.write_text(build_review([_row(9, "unconfirmed", "Other")], load_verdicts(review, archive)))
+    assert load_verdicts(review, archive)[775] == ("unsure", "no AGM notice")

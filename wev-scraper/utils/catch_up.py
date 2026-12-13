@@ -335,6 +335,7 @@ def filter_assessment_update_fields(
             kept = [f for f in stored.get("flags") or []
                     if not (isinstance(f, str) and f.startswith(_MEMBERSHIP_PREFIXES))]
             stored["flags"] = [*kept, *membership]
+            stored["membership"] = (db_fields.get("sse_details") or {}).get("membership")
             filtered["sse_details"] = stored
 
     # Values: replace the whole group when this run checked published values
