@@ -23,7 +23,7 @@ from typing import Any, Dict, List, NamedTuple, Tuple
 
 from utils.db import fetch_all_rows, supabase
 from utils.env import is_truthy_env
-from utils.governance_taxonomy import resolve_governance
+from utils.governance_taxonomy import EXCLUDED_SUBTYPE, resolve_governance
 from utils.log import scraper_log as _log
 
 VALID_LANGUAGES = frozenset({"en", "fr", "bilingual"})
@@ -170,12 +170,23 @@ def find_missing_org_fields(org: Dict[str, Any]) -> List[str]:
     return needs
 
 
+def is_non_sse_org(org: Dict[str, Any]) -> bool:
+    """Already assessed as not social economy.
+
+    Such organizations stay out of the assessment backlog: re-assessing them
+    spends model quota on employers outside the site's focus, and the sector
+    list has no place for some of them (a provincial government, a city).
+    """
+    return org.get("governance_subtype") == EXCLUDED_SUBTYPE
+
+
 def find_unprocessed_organizations(
     *, include_parked: bool = False
 ) -> List[Tuple[Dict[str, Any], List[str]]]:
     """Return (org, needs[]) tuples for organizations eligible for assessment.
 
-    Eligible means incomplete AND not parked. A row is parked once
+    Eligible means incomplete, not parked, and not already assessed as non
+    social economy (see ``is_non_sse_org``). A row is parked once
     assessment_skip_reason is set, which happens after any attempt that failed to
     complete it; only an admin (or include_parked) brings it back.
     """
@@ -204,6 +215,8 @@ def find_unprocessed_organizations(
         # fetch_all_rows only supports equality filters, so parked rows are
         # filtered here rather than pushed down to PostgREST.
         if not include_parked and o.get("assessment_skip_reason") is not None:
+            continue
+        if is_non_sse_org(o):
             continue
         needs = find_missing_org_fields(o)
         if needs:

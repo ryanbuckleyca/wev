@@ -107,6 +107,21 @@ def test_include_parked_returns_every_incomplete_org():
     assert [org["id"] for org, _ in eligible] == [1, 2]
 
 
+def test_non_sse_orgs_stay_out_of_the_queue():
+    rows = [
+        _complete_org(id=1, sector_id=None),
+        _complete_org(id=2, sector_id=None, governance_subtype="EXCLUDED_NON_SSE"),
+        _complete_org(id=3, sector_id=None, governance_subtype="EXCLUDED_NON_SSE",
+                      assessment_skip_reason="llm_error"),
+        _complete_org(id=4, sector_id=None, governance_subtype=None),
+    ]
+    with _patch_rows(rows):
+        eligible = find_unprocessed_organizations(include_parked=True)
+
+    # Unassessed orgs (no governance yet) are still queued: they may be SSE.
+    assert [org["id"] for org, _ in eligible] == [1, 4]
+
+
 def test_complete_orgs_are_never_queued_even_when_unparked():
     with _patch_rows([_complete_org(id=1, assessment_skip_reason=None)]):
         assert find_unprocessed_organizations() == []
