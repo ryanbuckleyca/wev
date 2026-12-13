@@ -135,6 +135,15 @@ def _strip_source_cell(raw: str) -> str:
     return _split_source_wrapper(raw)[1]
 
 
+def split_crosswalk_cell(raw: object) -> list[str]:
+    """Native labels in one MASTER cell. Several labels from one source that
+    map to the same sector are joined with " + " (workbook RULE_01)."""
+    if not raw:
+        return []
+    text = _strip_source_cell(str(raw))
+    return [part.strip() for part in re.split(r"\s+\+\s+", text) if part.strip()]
+
+
 @lru_cache(maxsize=1)
 def get_crosswalk_aliases() -> tuple[CrosswalkAlias, ...]:
     rows: list[CrosswalkAlias] = []
@@ -153,20 +162,16 @@ def get_crosswalk_aliases() -> tuple[CrosswalkAlias, ...]:
                 )
             )
         for source, raw in (entry.term_crosswalk or {}).items():
-            if not raw:
-                continue
-            text = _strip_source_cell(str(raw))
-            if not text:
-                continue
-            rows.append(
-                CrosswalkAlias(
-                    entry_id=entry.id,
-                    kind=kind,  # type: ignore[arg-type]
-                    source=source,
-                    raw_term=text,
-                    normalized=normalize_crosswalk_term(text),
+            for text in split_crosswalk_cell(raw):
+                rows.append(
+                    CrosswalkAlias(
+                        entry_id=entry.id,
+                        kind=kind,  # type: ignore[arg-type]
+                        source=source,
+                        raw_term=text,
+                        normalized=normalize_crosswalk_term(text),
+                    )
                 )
-            )
     return tuple(rows)
 
 

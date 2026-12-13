@@ -178,3 +178,24 @@ def test_formatted_taxonomy_includes_definitions_rules_and_facets():
     assert "RULE_02" in text
     assert "NON-SECTOR FACETS" in text
     assert "facet-role-function" in text
+
+
+def test_joined_crosswalk_cell_labels_match_one_by_one():
+    # "Community & Social Services + Healthcare": two CharityVillage labels
+    # mapped to one sector (workbook RULE_01); each matches on its own.
+    from utils.sector_crosswalk import split_crosswalk_cell
+
+    assert split_crosswalk_cell("Community & Social Services + Healthcare") == [
+        "Community & Social Services",
+        "Healthcare",
+    ]
+    assert (
+        resolve_sector_from_crosswalk("Healthcare", source="charityvillage")
+        == "social-health-care-services"
+    )
+    assert (
+        resolve_sector_from_crosswalk(
+            "Community & Social Services", source="charityvillage"
+        )
+        == "social-health-care-services"
+    )

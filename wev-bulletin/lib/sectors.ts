@@ -150,10 +150,14 @@ function stripSourceCell(raw: string): string {
   return splitSourceWrapper(raw).text;
 }
 
+/** Native labels in one MASTER cell; several are joined with " + " (workbook RULE_01). */
 export function parseCrosswalkCell(raw: string | null | undefined): string[] {
   if (!raw?.trim()) return [];
   const text = stripSourceCell(raw.trim());
-  return text ? [text] : [];
+  return text
+    .split(/\s+\+\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
 }
 
 export type CrosswalkAlias = {
@@ -200,17 +204,18 @@ function aliasesForEntry(
     });
   }
   for (const [source, raw] of Object.entries(entry.term_crosswalk ?? {})) {
-    if (typeof raw !== 'string' || !raw.trim()) continue;
-    const term = stripSourceCell(raw);
-    const normalized = normalizeCrosswalkTerm(term);
-    if (!normalized) continue;
-    rows.push({
-      entryId: entry.id,
-      kind,
-      source,
-      rawTerm: term,
-      normalized,
-    });
+    if (typeof raw !== 'string') continue;
+    for (const term of parseCrosswalkCell(raw)) {
+      const normalized = normalizeCrosswalkTerm(term);
+      if (!normalized) continue;
+      rows.push({
+        entryId: entry.id,
+        kind,
+        source,
+        rawTerm: term,
+        normalized,
+      });
+    }
   }
   return rows;
 }

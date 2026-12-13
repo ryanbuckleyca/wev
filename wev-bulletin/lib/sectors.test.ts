@@ -6,6 +6,7 @@ import {
   getSectorEntry,
   isValidSector,
   normalizeCrosswalkTerm,
+  parseCrosswalkCell,
   persistableSectorId,
   resolveCrosswalkMatches,
   resolveSectorFromCrosswalk,
@@ -102,6 +103,16 @@ describe('crosswalk resolution', () => {
     ).toBe(true);
     expect(resolveSectorFromCrosswalk('Housing & Collective Real Estate', 'goodwork')).toBe(
       'housing-collective-real-estate',
+    );
+  });
+
+  it('splits joined MASTER cells into native labels', () => {
+    expect(parseCrosswalkCell('Community & Social Services + Healthcare')).toEqual([
+      'Community & Social Services',
+      'Healthcare',
+    ]);
+    expect(resolveSectorFromCrosswalk('Healthcare', 'charityvillage')).toBe(
+      'social-health-care-services',
     );
   });
 
