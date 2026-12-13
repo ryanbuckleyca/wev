@@ -59,9 +59,25 @@ def test_production_url_cannot_be_local(monkeypatch):
     assert settings.get_supabase_settings().url == "https://abc.supabase.co/"
 
 
-def test_reprocess_prod_shell_script_loads_production_last():
-    """Sourcing .env after .env.production put the local DB URL back."""
+def test_reprocess_prod_shell_script_uses_production_database(tmp_path):
+    """Sourcing .env after .env.production put the local DB URL back.
+
+    Runs the script's env loading with stand-in env files: the production
+    database settings must win, and .env keeps everything else (ENV_MODE).
+    """
+    import subprocess
     from pathlib import Path
 
-    text = (Path(__file__).resolve().parents[1] / "run_reprocess_by_model_prod.sh").read_text()
-    assert text.index("source ../.env ") < text.index("source ../.env.production")
+    script = (Path(__file__).resolve().parents[1] / "run_reprocess_by_model_prod.sh").read_text()
+    env_part = script[: script.index("# Enable production database")]
+    (tmp_path / ".env").write_text(
+        "SUPABASE_URL=http://localhost:54321\nSUPABASE_SECRET_KEY=local\nENV_MODE=local\n"
+    )
+    (tmp_path / ".env.production").write_text(
+        "SUPABASE_URL=https://prod.supabase.co\nSUPABASE_SECRET_KEY=prod\nENV_MODE=prod\n"
+    )
+    work = tmp_path / "wev-scraper"
+    work.mkdir()
+    (work / "env.sh").write_text(env_part + 'echo "$SUPABASE_URL $SUPABASE_SECRET_KEY $ENV_MODE"\n')
+    out = subprocess.run(["bash", str(work / "env.sh")], capture_output=True, text=True, check=True)
+    assert out.stdout.strip().splitlines()[-1] == "https://prod.supabase.co prod local"
