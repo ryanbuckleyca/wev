@@ -178,6 +178,8 @@ _JSON_FIELDS = """{
   "governance_confidence": "0.0 to 1.0",
   "governance_reasoning": "1–2 sentences (<300 chars) on the governance/ownership structure.",
   "operational_tags": ["Optional delivery-mode tags (platform_coop, ...); NOT governance. [] if none."],
+  "membership": "For non-profits (GOV_4_*): open | closed | unconfirmed, per MEMBERSHIP RULES. null for other governance types.",
+  "membership_evidence": "The passage (strictly under 300 chars) copied WORD FOR WORD from the organization's own pages that shows who its voting members are, or null. Required for open or closed.",
   "sector_id": "Slug ID from the ALLOWED SECTORS list below (e.g. housing-collective-real-estate — not SSE_SEC_* codes, labels, or facet IDs), or null if none fit well",
   "sse_rating": "strong_yes or weak_yes or no",
   "sse_confidence": "0.0 to 1.0",
@@ -229,6 +231,25 @@ Also add when relevant:
 Most organizations do NOT explicitly publish a mission statement.
 Use mission via=absent when their own site does not state one.
 (Published values are extracted in a separate step — do not output them.)"""
+
+_MEMBERSHIP_RULES = """MEMBERSHIP RULES (non-profits, GOV_4_*):
+A Member-Governed Non-Profit needs democratic governance BY ITS MEMBERS (Quebec
+Loi sur l'économie sociale, art. 3): a membership wider than the board, which
+elects the board. Many non-profits and charities are legally "member-based"
+only because their directors are their only members and choose their own
+successors; that is a self-perpetuating board, not member governance.
+- membership "open": the organization's OWN pages show people beyond the board
+  can become voting members: a "become a member" / "devenir membre" page or
+  membership fee, members invited to vote at an AGM / assemblée générale,
+  members electing the board, or board seats elected by participants or staff.
+- membership "closed": its OWN pages say its members are its directors, or
+  that it has no members (e.g. a foundation run by appointed trustees).
+- membership "unconfirmed": anything else. "Non-profit", "charity",
+  "community-based", volunteers, donors or "our community" are NOT evidence of
+  voting members. Most organizations are unconfirmed; that is fine.
+For open or closed, copy the passage that shows it into membership_evidence.
+Governance: open -> keep the GOV_4 subtype; closed -> EXCLUDED_NON_SSE;
+unconfirmed -> keep the GOV_4 subtype (it is checked later)."""
 
 _BILINGUAL_COPY_RULES = """BILINGUAL PUBLIC COPY (required):
 - Always provide BOTH English and French for description_*, mission_statement_*, and sse_reasoning_* when the field is not null.
@@ -363,6 +384,8 @@ ALLOWED SECTORS for the "sector_id" field:
 
 {governance_taxonomy}
 
+{membership_rules}
+
 {website_rules}
 
 {bilingual_copy_rules}
@@ -398,6 +421,10 @@ class _AssessedOrgResultExtras(TypedDict, total=False):
     # organization_assessment_evidence by save_assessment_evidence().
     # (total=False rather than NotRequired: the scraper still supports 3.10.)
     evidence: dict
+    # Who the voting members are (non-profits): open | closed | unconfirmed,
+    # and the org's own words that show it. Checked by verify_membership().
+    membership: str | None
+    membership_evidence: str | None
 
 
 class AssessedOrgResult(_AssessedOrgResultExtras):
@@ -509,6 +536,7 @@ def _build_assessment_prompt(
         json_fields=_JSON_FIELDS,
         sector_taxonomy_formatted=get_formatted_sector_taxonomy(),
         governance_taxonomy=format_governance_taxonomy_prompt(),
+        membership_rules=_MEMBERSHIP_RULES,
         website_rules=_WEBSITE_RULES,
         bilingual_copy_rules=_BILINGUAL_COPY_RULES,
         public_language_rules=_PUBLIC_LANGUAGE_RULES,
@@ -1055,6 +1083,71 @@ def verify_description(result: AssessedOrgResult, owned: list[tuple[str, str]]) 
             extra.append(f"description_translated={lang}")
     return AssessedOrgResult(**{**result, **updates, "flags": _set_description_flags(
         flags, "extracted", *extra)})
+
+
+MEMBERSHIP_STATES = ("open", "closed", "unconfirmed")
+MEMBERSHIP_FLAG = "membership="
+MEMBER_GOVERNED_CATEGORY = "GOV_4"
+
+
+def _parse_membership(raw: Any) -> str | None:
+    value = str(raw or "").strip().lower()
+    return value if value in MEMBERSHIP_STATES else None
+
+
+def membership_flag(flags: list[str] | None) -> str | None:
+    """The stored membership state (open / closed / unconfirmed), if any."""
+    for flag in flags or []:
+        if isinstance(flag, str) and flag.startswith(MEMBERSHIP_FLAG):
+            state = flag[len(MEMBERSHIP_FLAG):].strip()
+            if state in MEMBERSHIP_STATES:
+                return state
+    return None
+
+
+def verify_membership(result: AssessedOrgResult, owned: list[tuple[str, str]]) -> AssessedOrgResult:
+    """Record who a non-profit's voting members are, on its own word only.
+
+    Member-Governed Non-Profit (GOV_4) means governance by members wider than
+    the board (Quebec Loi sur l'économie sociale, art. 3). The model's "open"
+    or "closed" stands only if its quoted evidence appears word for word on the
+    organization's own pages (*owned*); otherwise it is ``unconfirmed`` and the
+    org stays in its GOV_4 subtype until someone checks. ``closed`` with
+    evidence (directors are the only members) moves it to EXCLUDED_NON_SSE.
+    Flags: ``membership=<state>``, ``membership_source=<url>``, and
+    ``membership_unverified`` when a claim had no evidence on its pages.
+    """
+    flags = [f for f in (result.get("flags") or [])
+             if not (isinstance(f, str) and f.startswith(("membership=", "membership_source=",
+                                                           "membership_unverified")))]
+    subtype = result.get("governance_subtype") or ""
+    if not subtype.startswith(MEMBER_GOVERNED_CATEGORY + "_"):
+        return AssessedOrgResult(**{**result, "membership": None, "membership_evidence": None,
+                                    "flags": flags})
+    state = result.get("membership") or "unconfirmed"
+    quote = (result.get("membership_evidence") or "").strip()
+    source = None
+    if state != "unconfirmed":
+        source = next((u for u, page in owned if quote and _in_read_text(quote, page)), None)
+        if not source:
+            logger.info("Membership %r for %s not shown on its own pages; unconfirmed",
+                        state, result.get("canonical_name"))
+            flags.append("membership_unverified")
+            state, quote = "unconfirmed", ""
+    flags.append(f"{MEMBERSHIP_FLAG}{state}")
+    updates: dict = {"membership": state, "membership_evidence": quote or None}
+    if source:
+        flags.append(f"membership_source={source}")
+        updates["evidence"] = {**(result.get("evidence") or {}),
+                               "membership": {"state": state, "quote": quote, "source_url": source}}
+    if state == "closed":
+        flags.append("governance_gate: directors are the only members (closed membership)")
+        updates.update(
+            governance_subtype=EXCLUDED_SUBTYPE,
+            governance_category=EXCLUDED_CATEGORY,
+            sse_rating="no",
+        )
+    return AssessedOrgResult(**{**result, **updates, "flags": flags})
 
 
 # Flag prefix → result key prefix, for the two texts kept in the org's own words.
@@ -1871,6 +1964,8 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
         governance_confidence=_clamp_confidence(data.get("governance_confidence")),
         governance_reasoning=_parse_text_field(data, "governance_reasoning"),
         operational_tags=normalize_operational_tags(data.get("operational_tags")),
+        membership=_parse_membership(data.get("membership")),
+        membership_evidence=_parse_text_field(data, "membership_evidence"),
     )
     gated = _apply_org_sse_governance_guard(
         _enforce_provenance_nulls(
@@ -2873,6 +2968,8 @@ class OrganizationAssessor(BaseGroundedClassifier):
         if values_step.get("page_excerpt"):
             owned.append((values_step.get("source_url") or website or "", str(values_step["page_excerpt"])))
         result = verify_description(result, owned)
+        # Member governance only on the organization's own word (Quebec test).
+        result = verify_membership(result, owned)
         # A translation only when the employer publishes no version of its own.
         result = use_published_other_language(result, owned)
         return AssessmentOutcome(self._ensure_length_limits(result, raw_name), None)

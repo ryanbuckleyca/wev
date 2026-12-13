@@ -1,0 +1,183 @@
+#!/usr/bin/env python
+"""List non-profit employers whose member governance is not confirmed.
+
+A Member-Governed Non-Profit (GOV_4_*) must be governed by members wider than
+its board (Quebec Loi sur l'économie sociale, art. 3). The assessor records
+what it found on the employer's own pages as ``membership=open|closed|
+unconfirmed`` in ``sse_details.flags`` (see ``verify_membership``). This script
+reads the employers (nothing is written to the database) and writes a review
+list to ``wev-data/membership_check/``:
+
+    review.md   employers to check by hand, with a verdict line for each
+    all.csv     every GOV_4 employer and its membership state
+
+    # production (reads only)
+    venv/bin/python -m scripts.membership_review --prod
+
+Verdicts you write in review.md are kept when the list is rebuilt.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+import re
+import sys
+from collections import Counter
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "wev-scraper"))
+
+# The database is chosen from --prod alone, before any DB client loads.
+DB_TARGET = "prod" if "--prod" in sys.argv[1:] else "local"
+
+from settings import ensure_env_loaded  # noqa: E402
+
+ensure_env_loaded()
+if DB_TARGET == "prod":
+    from utils.prod_env import bootstrap_prod_from_argv  # noqa: E402
+
+    bootstrap_prod_from_argv(["--prod"], Path(__file__))
+os.environ["USE_PROD_DB"] = "1" if DB_TARGET == "prod" else "0"
+
+OUT = ROOT / "wev-data" / "membership_check"
+REVIEW = OUT / "review.md"
+TABLE = OUT / "all.csv"
+
+# Review order: a closed membership still classed as member-governed is a
+# contradiction to fix first; then claims the assessor could not confirm.
+SECTIONS = (
+    ("closed", "Closed membership, still classed as member-governed",
+     "The employer's own pages say its directors are its only members, but it is still "
+     "stored as a GOV_4 subtype (catch-up records membership but does not change "
+     "governance). Under the Quebec test it is Excluded (non-SSE)."),
+    ("unconfirmed", "Membership not confirmed",
+     "The assessor found nothing on the employer's own pages showing who its voting "
+     "members are. Look for a membership page, an AGM notice, or bylaws."),
+)
+VERDICT_RE = re.compile(r"^- (open|closed|unsure|\?): membership\b(.*)$")
+HEADER_RE = re.compile(r"^### .* \(id (\d+)\)$")
+
+
+def membership_state(sse_details: dict | None) -> tuple[str, str | None]:
+    """(state, source url) from stored flags; "not checked" before any run."""
+    flags = (sse_details or {}).get("flags") or []
+    state, source = "not checked", None
+    for flag in flags:
+        if not isinstance(flag, str):
+            continue
+        if flag.startswith("membership=") and flag[len("membership="):] in ("open", "closed", "unconfirmed"):
+            state = flag[len("membership="):]
+        elif flag.startswith("membership_source="):
+            source = flag[len("membership_source="):]
+    return state, source
+
+
+def load_member_governed() -> list[dict]:
+    from utils.db import get_supabase_client
+
+    sb = get_supabase_client()
+    rows: list[dict] = []
+    start = 0
+    while True:
+        batch = (
+            sb.table("organizations")
+            .select("id,name,website,governance_subtype,is_sse,sse_details")
+            .like("governance_subtype", "GOV_4_%")
+            .order("id")
+            .range(start, start + 999)
+            .execute()
+            .data
+        )
+        rows += batch
+        if len(batch) < 1000:
+            return rows
+        start += 1000
+
+
+def read_verdicts(path: Path) -> dict[int, tuple[str, str]]:
+    """{org id: (verdict, note)} from an earlier review.md."""
+    verdicts: dict[int, tuple[str, str]] = {}
+    if not path.exists():
+        return verdicts
+    current: int | None = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        header = HEADER_RE.match(line)
+        if header:
+            current = int(header.group(1))
+            continue
+        verdict = VERDICT_RE.match(line)
+        if verdict and current is not None and verdict.group(1) != "?":
+            verdicts[current] = (verdict.group(1), verdict.group(2).lstrip(" :").strip())
+    return verdicts
+
+
+def build_review(rows: list[dict], verdicts: dict[int, tuple[str, str]]) -> str:
+    counts = Counter(r["state"] for r in rows)
+    lines = [
+        "# Membership check",
+        "",
+        f"Built {date.today().isoformat()} from {DB_TARGET} (read only). "
+        f"{len(rows)} employers are stored as member-governed non-profits (GOV_4):",
+        "",
+        *(f"- {state}: {counts.get(state, 0)}" for state in ("open", "closed", "unconfirmed", "not checked")),
+        "",
+        "```text",
+        "A member-governed non-profit is governed by members wider than its board",
+        "(Quebec Loi sur l'economie sociale, art. 3). Directors who are the only",
+        "members and choose their own successors do not count.",
+        "",
+        'Replace each "?" with:',
+        "  open     its own pages show people beyond the board can join and vote",
+        "  closed   its own pages say the directors are the only members",
+        "  unsure   nothing public either way",
+        "and put the page you used after it, e.g. \"- open: membership: https://...\".",
+        "```",
+        "",
+        "Employers not yet checked by the assessor are listed in all.csv; they get a",
+        "membership state when they are next assessed.",
+    ]
+    for state, title, explain in SECTIONS:
+        group = [r for r in rows if r["state"] == state]
+        lines += ["", f"## {title} ({len(group)})", "", explain]
+        for r in group:
+            verdict, note = verdicts.get(r["id"], ("?", ""))
+            lines += [
+                "",
+                f"### {r['name']} (id {r['id']})",
+                "",
+                f"- website: {r['website'] or '(none)'}",
+                f"- stored: {r['governance_subtype']}, SSE {'yes' if r['is_sse'] else 'no'}",
+                *([f"- assessor's source: {r['source']}"] if r["source"] else []),
+                f"- {verdict}: membership" + (f": {note}" if note else ""),
+            ]
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--prod", action="store_true", help="read production (default: local)")
+    ap.parse_args()
+    rows = []
+    for org in load_member_governed():
+        state, source = membership_state(org.get("sse_details"))
+        rows.append({**org, "state": state, "source": source})
+    OUT.mkdir(parents=True, exist_ok=True)
+    REVIEW.write_text(build_review(rows, read_verdicts(REVIEW)), encoding="utf-8")
+    with TABLE.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["id", "name", "website", "governance_subtype", "is_sse", "membership", "source"])
+        for r in rows:
+            writer.writerow([r["id"], r["name"], r["website"] or "", r["governance_subtype"],
+                             r["is_sse"], r["state"], r["source"] or ""])
+    counts = Counter(r["state"] for r in rows)
+    print(f"{len(rows)} GOV_4 employers: " + ", ".join(f"{k} {v}" for k, v in counts.most_common()))
+    print(f"Wrote {REVIEW.relative_to(ROOT)} and {TABLE.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

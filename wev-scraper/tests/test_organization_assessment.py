@@ -2555,3 +2555,74 @@ def test_the_prompt_says_which_sentences_make_the_description():
     assert "Stop before history, statistics and location detail" in prompt
     assert "identity hint only — may be wrong; never copy it into description_*" in prompt
     assert "SOURCE DESCRIPTION is for description_*" not in _ASSESSOR_SYSTEM
+
+
+# ── Membership: member governance only on the organization's own word ──────
+
+_MEMBERS_PAGE = ("https://shoresh.ca/membership",
+                 "Membership | https://shoresh.ca/membership\nBecome a member! Members vote at our "
+                 "Annual General Meeting and elect the Board of Directors.")
+
+
+def _npo(state, quote=None, subtype="GOV_4_1_MEMBER_NPO"):
+    return {"canonical_name": "Shoresh", "governance_subtype": subtype, "governance_category": "GOV_4",
+            "sse_rating": "strong_yes", "membership": state, "membership_evidence": quote,
+            "flags": ["description via=extracted"]}
+
+
+def _membership_flags(result):
+    return [f for f in result["flags"] if f.startswith("membership")]
+
+
+def test_open_membership_shown_on_the_orgs_own_page_is_confirmed():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "Members vote at our Annual General Meeting"), [_MEMBERS_PAGE])
+    assert _membership_flags(result) == ["membership=open", "membership_source=https://shoresh.ca/membership"]
+    assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
+    assert result["evidence"]["membership"]["source_url"] == "https://shoresh.ca/membership"
+
+
+def test_a_membership_claim_not_on_the_orgs_pages_is_unconfirmed():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "Anyone can join and vote"), [_MEMBERS_PAGE])
+    assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
+    assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
+    assert result["sse_rating"] == "strong_yes"
+
+
+def test_no_membership_evidence_keeps_the_subtype_but_marks_it_unconfirmed():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo(None), [])
+    assert _membership_flags(result) == ["membership=unconfirmed"]
+    assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
+
+
+def test_directors_as_the_only_members_fails_the_quebec_test():
+    from utils.organization_assessment import verify_membership
+
+    page = ("https://example.org/bylaws", "Bylaws | https://example.org/bylaws\n"
+            "The members of the Corporation shall be the directors of the Corporation.")
+    result = verify_membership(
+        _npo("closed", "The members of the Corporation shall be the directors of the Corporation."), [page])
+    assert "membership=closed" in result["flags"]
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+    assert result["sse_rating"] == "no"
+
+
+def test_membership_is_only_recorded_for_non_profits():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "x", subtype="GOV_1_1_WORKER_COOP"), [_MEMBERS_PAGE])
+    assert _membership_flags(result) == []
+    assert result["membership"] is None
+
+
+def test_the_prompt_explains_membership_with_the_quebec_test():
+    from utils.organization_assessment import _MEMBERSHIP_RULES, _build_assessment_prompt
+
+    prompt = _build_assessment_prompt("Shoresh", "Toronto", "ON", job_title="")
+    assert _MEMBERSHIP_RULES in prompt
+    assert "directors are their only members" in _MEMBERSHIP_RULES

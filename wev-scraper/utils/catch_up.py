@@ -144,6 +144,7 @@ def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
 
 
 _DESCRIPTION_ABSENT_FLAG = "description via=absent"
+_MEMBERSHIP_PREFIXES = ("membership=", "membership_source=", "membership_unverified")
 
 
 def _description_checked_absent(org: Dict[str, Any]) -> bool:
@@ -322,6 +323,19 @@ def filter_assessment_update_fields(
         stored["flags"] = [*kept, *(f for f in result_flags
                                     if isinstance(f, str) and f.lower().startswith(("description via=", "description_")))]
         filtered["sse_details"] = stored
+
+    # Membership (who votes, for non-profits): record what this run found even
+    # when the row already has sse_details, so the review list stays current.
+    # Governance itself is not changed here (catch-up fills missing fields only).
+    membership = [f for f in result_flags if isinstance(f, str) and f.startswith(_MEMBERSHIP_PREFIXES)]
+    if membership:
+        base = filtered.get("sse_details") or org.get("sse_details")
+        if isinstance(base, dict):
+            stored = dict(base)
+            kept = [f for f in stored.get("flags") or []
+                    if not (isinstance(f, str) and f.startswith(_MEMBERSHIP_PREFIXES))]
+            stored["flags"] = [*kept, *membership]
+            filtered["sse_details"] = stored
 
     # Values: replace the whole group when this run checked published values
     # and the row never had (values_raw NULL). That also clears Knowdell lists
