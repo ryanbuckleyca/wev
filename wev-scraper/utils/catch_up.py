@@ -1331,13 +1331,57 @@ def _retry_parked_org(row: Dict[str, Any]) -> str:
         return f"Cleared {name}, but could not read it back to assess."
     needs = find_missing_org_fields(fresh)
     if not needs:
-        return f"{name} already has a full profile."
-    result = process_unprocessed_organizations([(fresh, needs)])
+        return f"{name} already has a full profile. It is off the list."
+    before = _parked_missing_labels(fresh)
+    original_reason = row.get("assessment_skip_reason")
+    try:
+        result = process_unprocessed_organizations([(fresh, needs)])
+    except Exception as exc:  # noqa: BLE001 - put it back on the list, then report
+        # The flag was cleared above; without this the org would leave the
+        # list while the message says it stayed.
+        _park_org(fresh, original_reason)
+        return f"Tried {name} again, but it failed ({exc}). {_listing_status(row['id'])}"
+    after_row = _reload_org(row["id"]) or {}
+    still_missing = _parked_missing_labels(after_row) if after_row else before
+    filled = [label for label in before if label not in still_missing]
+    added = _added_values(filled, after_row)
+    label = name.rstrip(".")
     if result.success:
-        return f"Filled in {name}."
+        return f"Filled in {label}.{added} It is off the list."
     reason = result.parked_reasons[0] if result.parked_reasons else "unknown"
     detail = _PARKED_PLAIN.get(reason, reason)
-    return f"Tried {name} again. Still waiting: {detail}"
+    missing = (
+        f" Still missing: {', '.join(still_missing)}."
+        if still_missing else ""
+    )
+    return f"Tried {label} again. {detail}{added}{missing} {_listing_status(row['id'], after_row)}"
+
+
+_ADDED_VALUE_WIDTH = 90
+
+
+def _added_values(labels: List[str], row: Dict[str, Any]) -> str:
+    """' Added: sector → x, …' with each filled field's new value, one line each."""
+    if not labels:
+        return ""
+    field_for = {label: field for field, label in _MISSING_FIELD_LABELS.items()}
+    parts = []
+    for label in labels:
+        value = " ".join(str(row.get(field_for.get(label, ""), "") or "").split())
+        if len(value) > _ADDED_VALUE_WIDTH:
+            value = value[: _ADDED_VALUE_WIDTH - 1].rstrip() + "…"
+        parts.append(f"\n      {label} → {value}" if value else f"\n      {label}")
+    return " Added:" + "".join(parts) + "\n   "
+
+
+def _listing_status(oid: Any, row: Dict[str, Any] | None = None) -> str:
+    """Say whether the org is back on the review list, from what the DB now holds."""
+    row = row if row else _reload_org(oid)
+    if not row:
+        return "Could not check whether it is still listed."
+    if row.get("assessment_skip_reason"):
+        return "It stays listed."
+    return "It goes back to the normal assessment queue."
 
 
 # Required assessed fields → labels shown in the parked-org completeness checklist.
@@ -1438,14 +1482,22 @@ def _parked_intro(row: Dict[str, Any]) -> str:
     )
 
 
-def _shows_profile_completeness(reason: str) -> bool:
+# Reasons whose non-terminal listing (the scrape's summary) includes the
+# checklist. The interactive review shows it for every reason but a private
+# home: knowing what is missing is what lets a person look it up.
+_SUMMARY_CHECKLIST_REASONS = frozenset({
+    SKIP_REASON_PARTIAL_FILL,
+    SKIP_REASON_NO_NEW_FIELDS,
+    SKIP_REASON_INCOMPLETE_BACKLOG,
+    "location_mismatch",
+})
+
+
+def _shows_profile_completeness(reason: str, *, interactive: bool = True) -> bool:
     """Whether this parked reason should print the missing/present field checklist."""
-    return reason in {
-        SKIP_REASON_PARTIAL_FILL,
-        SKIP_REASON_NO_NEW_FIELDS,
-        SKIP_REASON_INCOMPLETE_BACKLOG,
-        "location_mismatch",
-    }
+    if interactive:
+        return reason != "private_residence"
+    return reason in _SUMMARY_CHECKLIST_REASONS
 
 
 def _posting_source(url: str) -> str:
@@ -1582,7 +1634,7 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
         for row in rows:
             lines.append(f"  {row.get('name') or '(unnamed)'} — {_parked_sentence(row)}")
             reason = row.get("assessment_skip_reason") or ""
-            if _shows_profile_completeness(reason):
+            if _shows_profile_completeness(reason, interactive=False):
                 lines.extend(_profile_completeness_lines(row))
             for job in source_jobs_for_org(row.get("id")):
                 lines.extend(source_job_lines(job))
@@ -1607,22 +1659,34 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
                 "Stopped the organization review. The rest stay listed for the next scrape."
             )
             break
-        if action == "ignore":
-            if _set_parked_reason(row, SKIP_REASON_IGNORED):
-                lines.append(f"Stopped listing {name}.")
-            else:
-                lines.append(f"Could not update {name}. It stays listed.")
-        elif action == "retry":
-            lines.append(_retry_parked_org(row))
-        elif action == "correct":
-            city, province = row.get("_corrected_place") or (None, None)
-            if city and province:
-                lines.append(_correct_parked_place(row, city, province))
-            else:
-                lines.append(f"Left {name} for the next scrape.")
-        else:
-            lines.append(f"Left {name} for the next scrape.")
+        try:
+            line = _apply_parked_action(row, action)
+        except Exception as exc:  # noqa: BLE001 - one org must not end the review
+            line = (
+                f"Could not finish {name} ({exc}). It stays listed; "
+                "the review goes on."
+            )
+        # Shown now, so the result is next to the choice that caused it; also
+        # kept for the summary at the end.
+        print(f"  → {line}")
+        lines.append(line)
     return lines
+
+
+def _apply_parked_action(row: Dict[str, Any], action: str) -> str:
+    """Carry out one review choice and say what happened."""
+    name = row.get("name") or "(unnamed)"
+    if action == "ignore":
+        if _set_parked_reason(row, SKIP_REASON_IGNORED):
+            return f"Stopped listing {name}."
+        return f"Could not update {name}. It stays listed."
+    if action == "retry":
+        return _retry_parked_org(row)
+    if action == "correct":
+        city, province = row.get("_corrected_place") or (None, None)
+        if city and province:
+            return _correct_parked_place(row, city, province)
+    return f"Left {name} for the next scrape."
 
 
 def maintain_organization_duplicates(*, interactive: bool) -> List[str]:
@@ -1782,13 +1846,18 @@ def catch_up_unprocessed(*, skip_orgs: bool = False, skip_jobs: bool = False) ->
             )
         except Exception as exc:
             _log(f"Organization duplicate check failed: {exc}")
+        review_failed = False
         try:
             review_lines.extend(
                 review_parked_organizations(interactive=sys.stdin.isatty())
             )
         except Exception as exc:
-            _log(f"Could not list parked organizations: {exc}")
-        if not any(line.strip() for line in review_lines):
+            review_failed = True
+            review_lines.append(
+                f"Could not list parked organizations ({exc}). They are still "
+                "listed; run the review again."
+            )
+        if not review_failed and not any(line.strip() for line in review_lines):
             review_lines = ["Manual review: nothing waiting."]
         else:
             review_lines = ["Manual review", *review_lines]
