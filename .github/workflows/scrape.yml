@@ -1,9 +1,9 @@
 name: Run Scraper
 
+# Manual only (Actions → Run Scraper → Run workflow): scrapes are run by
+# hand, and the old daily schedule failed every run.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: 0 9 * * *
 
 permissions:
   contents: read
