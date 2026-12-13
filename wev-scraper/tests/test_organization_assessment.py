@@ -2626,3 +2626,38 @@ def test_the_prompt_explains_membership_with_the_quebec_test():
     prompt = _build_assessment_prompt("Shoresh", "Toronto", "ON", job_title="")
     assert _MEMBERSHIP_RULES in prompt
     assert "directors are their only members" in _MEMBERSHIP_RULES
+
+
+def test_a_model_exclusion_for_membership_without_evidence_is_flagged():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(
+        _npo("closed", "Our directors are the members of the corporation.", subtype="EXCLUDED_NON_SSE"),
+        [_MEMBERS_PAGE])
+    assert "membership_unverified" in result["flags"]
+
+
+def test_a_few_generic_words_are_not_membership_evidence():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "Board of Directors"),
+                               [("https://shoresh.ca/about", "About | https://shoresh.ca/about\nBoard of Directors")])
+    assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
+
+
+def test_closed_membership_drops_the_member_governed_reasoning():
+    from utils.organization_assessment import verify_membership
+
+    quote = "The members of the Corporation shall be the directors of the Corporation."
+    org = {**_npo("closed", quote), "governance_confidence": 0.8,
+           "governance_reasoning": "Community non-profit with members."}
+    result = verify_membership(org, [("https://example.org/bylaws", quote)])
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+    assert result["governance_reasoning"] is None and result["governance_confidence"] is None
+
+
+def test_the_prompt_leaves_the_membership_exclusion_to_code():
+    from utils.organization_assessment import _MEMBERSHIP_RULES
+
+    assert "closed -> EXCLUDED_NON_SSE" not in _MEMBERSHIP_RULES
+    assert "Never choose EXCLUDED_NON_SSE because of its board or membership" in _MEMBERSHIP_RULES

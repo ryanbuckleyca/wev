@@ -248,8 +248,10 @@ successors; that is a self-perpetuating board, not member governance.
   "community-based", volunteers, donors or "our community" are NOT evidence of
   voting members. Most organizations are unconfirmed; that is fine.
 For open or closed, copy the passage that shows it into membership_evidence.
-Governance: open -> keep the GOV_4 subtype; closed -> EXCLUDED_NON_SSE;
-unconfirmed -> keep the GOV_4 subtype (it is checked later)."""
+Governance: for a non-profit, ALWAYS return its GOV_4 subtype and judge
+sse_rating as you would for a member-governed one, whatever the membership.
+Never choose EXCLUDED_NON_SSE because of its board or membership: a closed
+membership is excluded by code, only after your quote is found on its pages."""
 
 _BILINGUAL_COPY_RULES = """BILINGUAL PUBLIC COPY (required):
 - Always provide BOTH English and French for description_*, mission_statement_*, and sse_reasoning_* when the field is not null.
@@ -1121,14 +1123,19 @@ def verify_membership(result: AssessedOrgResult, owned: list[tuple[str, str]]) -
              if not (isinstance(f, str) and f.startswith(("membership=", "membership_source=",
                                                            "membership_unverified")))]
     subtype = result.get("governance_subtype") or ""
-    if not subtype.startswith(MEMBER_GOVERNED_CATEGORY + "_"):
-        return AssessedOrgResult(**{**result, "membership": None, "membership_evidence": None,
-                                    "flags": flags})
     state = result.get("membership") or "unconfirmed"
     quote = (result.get("membership_evidence") or "").strip()
+    if not subtype.startswith(MEMBER_GOVERNED_CATEGORY + "_"):
+        # The model excluded a non-profit for its membership itself, against
+        # MEMBERSHIP RULES: leave a trace when its evidence is not on the
+        # org's pages, so the exclusion can be found and checked.
+        if subtype == EXCLUDED_SUBTYPE and state == "closed" and not _membership_source(quote, owned):
+            flags.append("membership_unverified")
+        return AssessedOrgResult(**{**result, "membership": None, "membership_evidence": None,
+                                    "flags": flags})
     source = None
     if state != "unconfirmed":
-        source = next((u for u, page in owned if quote and _in_read_text(quote, page)), None)
+        source = _membership_source(quote, owned)
         if not source:
             logger.info("Membership %r for %s not shown on its own pages; unconfirmed",
                         state, result.get("canonical_name"))
@@ -1140,14 +1147,23 @@ def verify_membership(result: AssessedOrgResult, owned: list[tuple[str, str]]) -
         flags.append(f"membership_source={source}")
         updates["evidence"] = {**(result.get("evidence") or {}),
                                "membership": {"state": state, "quote": quote, "source_url": source}}
+    result = AssessedOrgResult(**{**result, **updates, "flags": flags})
     if state == "closed":
-        flags.append("governance_gate: directors are the only members (closed membership)")
-        updates.update(
-            governance_subtype=EXCLUDED_SUBTYPE,
-            governance_category=EXCLUDED_CATEGORY,
-            sse_rating="no",
-        )
-    return AssessedOrgResult(**{**result, **updates, "flags": flags})
+        result = _demote_org_to_excluded_no(
+            result, "governance_gate: directors are the only members (closed membership)")
+    return result
+
+
+# A few generic words ("Members", "Board of Directors") are on almost every
+# non-profit site; membership evidence must be a real statement.
+_MIN_MEMBERSHIP_EVIDENCE_WORDS = 5
+
+
+def _membership_source(quote: str, owned: list[tuple[str, str]]) -> str | None:
+    """URL of the org's own page that has *quote* word for word, if long enough."""
+    if len(quote.split()) < _MIN_MEMBERSHIP_EVIDENCE_WORDS:
+        return None
+    return next((u for u, page in owned if _in_read_text(quote, page)), None)
 
 
 # Flag prefix → result key prefix, for the two texts kept in the org's own words.
