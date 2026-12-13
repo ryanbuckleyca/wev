@@ -2490,6 +2490,15 @@ def test_org_owned_text_keeps_only_the_orgs_own_search_results():
     assert "registered charity" not in owned[0][1]
 
 
+def test_a_directory_mentioning_the_orgs_url_is_not_its_own_page():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("Dir | https://dir.com/x\nWebsite: https://org.ca/\nDir says: Org is the best charity ever.\n\n"
+            "Org | https://org.ca/\nOrg is a co-op.")
+    owned = org_owned_text(text, [{"url": "https://dir.com/x"}, {"url": "https://org.ca/"}], "https://org.ca")
+    assert owned == [("https://org.ca/", "Org | https://org.ca/\nOrg is a co-op.")]
+
+
 def test_an_orgs_own_profile_page_counts_when_its_website_is_that_profile():
     from utils.organization_assessment import org_owned_text
 
@@ -2556,6 +2565,35 @@ def test_the_prompt_says_which_sentences_make_the_description():
     assert "identity hint only — may be wrong; never copy it into description_*" in prompt
     assert "SOURCE DESCRIPTION is for description_*" not in _ASSESSOR_SYSTEM
 
+
+def _reassess_with_no_own_pages(stored_flags):
+    assessor = _assessor_with_provider(MagicMock())
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "description_en": None, "description_fr": None,
+              "flags": [f for f in result["flags"] if not f.startswith("description")]
+              + ["description via=absent", "own_pages_unread"]}
+    org = {"id": 775, "name": "Shoresh", "description": "Shoresh is a grassroots Jewish environmental organization.",
+           "description_en": "Shoresh is a grassroots Jewish environmental organization.",
+           "sse_details": {"flags": stored_flags}}
+    with patch.object(assessor, "assess", return_value=result), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        return assessor.assess_and_build_update(org)
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_keeps_its_verified_description():
+    update = _reassess_with_no_own_pages(
+        ["description via=extracted", "description_source=https://shoresh.ca/about"])
+    assert "description_en" not in update or update["description_en"] is not None
+    assert update.get("description") == "Shoresh is a grassroots Jewish environmental organization."
+    flags = update["sse_details"]["flags"]
+    assert "description_source=https://shoresh.ca/about" in flags
+    assert "description via=absent" not in flags
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_still_clears_an_unverified_description():
+    update = _reassess_with_no_own_pages(["description via=extracted"])
+    assert update["description_en"] is None
+    assert update["description"] is None
 
 # ── Membership: member governance only on the organization's own word ──────
 

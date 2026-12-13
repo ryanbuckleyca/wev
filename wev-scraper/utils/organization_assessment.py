@@ -1030,15 +1030,19 @@ def org_owned_text(read_text: str, sources: list, website: str | None) -> list[t
     The search text is one block per result, each starting with its
     "title | url" header line, in the order of *sources*.
     """
+    read_text = read_text or ""
     starts = []
+    pos = 0
     for src in sources or []:
         url = (src or {}).get("url") if isinstance(src, dict) else None
         if not url:
             continue
-        pos = (read_text or "").find(url)
-        if pos >= 0:
-            starts.append((read_text.rfind("\n", 0, pos) + 1, url))
-    starts.sort()
+        # The block's own "title | url" header line, never a mention of the
+        # URL inside another result's text (a directory's "Website: …").
+        header = re.compile(rf"(?m)^(?:[^\n]* \| )?{re.escape(url)}[ \t]*$").search(read_text, pos)
+        if header:
+            starts.append((header.start(), url))
+            pos = header.end()
     out = []
     for i, (start, url) in enumerate(starts):
         end = starts[i + 1][0] if i + 1 < len(starts) else len(read_text)
@@ -1087,6 +1091,28 @@ def verify_description(result: AssessedOrgResult, owned: list[tuple[str, str]]) 
         flags, "extracted", *extra)})
 
 
+# This run read none of the organization's own pages (search found none and
+# nothing was prefetched), so it cannot overrule text verified there before.
+OWN_PAGES_UNREAD = "own_pages_unread"
+
+
+def _text_flag(flag: object, field: str) -> bool:
+    return isinstance(flag, str) and flag.startswith((f"{field} via=", f"{field}_"))
+
+
+def _stored_verified(org: dict, field: str) -> bool:
+    """The stored description / mission was found on the org's own pages."""
+    details = org.get("sse_details")
+    flags = details.get("flags") if isinstance(details, dict) else None
+    return any(isinstance(f, str) and f.startswith(f"{field}_source=") for f in flags or [])
+
+
+def _restore_stored_text_flags(details: dict, org: dict, fields: list[str]) -> dict:
+    """Put back the stored provenance flags of the texts kept from the row."""
+    stored = (org.get("sse_details") or {}).get("flags") or []
+    flags = [f for f in details.get("flags") or [] if not any(_text_flag(f, x) for x in fields)]
+    flags += [f for f in stored if any(_text_flag(f, x) for x in fields)]
+    return {**details, "flags": flags}
 MEMBERSHIP_STATES = ("open", "closed", "unconfirmed")
 MEMBERSHIP_FLAG = "membership="
 MEMBER_GOVERNED_CATEGORY = "GOV_4"
@@ -2984,6 +3010,9 @@ class OrganizationAssessor(BaseGroundedClassifier):
         if values_step.get("page_excerpt"):
             owned.append((values_step.get("source_url") or website or "", str(values_step["page_excerpt"])))
         result = verify_description(result, owned)
+        if not owned:
+            # Nothing of its own was read: an earlier verified text stays.
+            result = AssessedOrgResult(**{**result, "flags": [*(result.get("flags") or []), OWN_PAGES_UNREAD]})
         # Member governance only on the organization's own word (Quebec test).
         result = verify_membership(result, owned)
         # A translation only when the employer publishes no version of its own.
@@ -3186,14 +3215,27 @@ class OrganizationAssessor(BaseGroundedClassifier):
         flags = result.get("flags") or []
         no_mission = not (result.get("mission_statement_en") or result.get("mission_statement_fr"))
         mission_rejected = "mission_unverified" in flags or (no_mission and "mission via=absent" in flags)
-        if mission_rejected:
-            updates.update(mission_statement_en=None, mission_statement_fr=None, mission_statement=None)
         # Likewise a description that is not the organization's own words is
         # cleared, so an earlier model-written one does not stay.
         description_rejected = "description via=absent" in (result.get("flags") or [])
+        # ...unless this run read none of the org's own pages and the stored
+        # text was verified on them before: no evidence is not counter-evidence.
+        rejected = {"mission": mission_rejected, "description": description_rejected}
+        kept = [field for field, gone in rejected.items()
+                if gone and OWN_PAGES_UNREAD in flags and _stored_verified(org, field)]
+        mission_rejected = mission_rejected and "mission" not in kept
+        description_rejected = description_rejected and "description" not in kept
+        if mission_rejected:
+            updates.update(mission_statement_en=None, mission_statement_fr=None, mission_statement=None)
         if description_rejected:
             updates.update(description_en=None, description_fr=None, description=None)
+        for key in (*(("mission_statement_en", "mission_statement_fr", "mission_statement")
+                      if "mission" in kept else ()),
+                    *(("description_en", "description_fr", "description") if "description" in kept else ())):
+            updates.pop(key, None)
         updates = _merge_sse_details_preserving_reasoning(updates, org.get("sse_details"))
+        if kept and isinstance(updates.get("sse_details"), dict):
+            updates["sse_details"] = _restore_stored_text_flags(updates["sse_details"], org, kept)
         website = result.get("website")
         # Accept ANY website returned by LLM (location validation already done)
         if website:
