@@ -31,6 +31,7 @@ from utils.catch_up import (  # noqa: E402
     _park_org,
     find_missing_org_fields,
     find_unprocessed_jobs,
+    is_non_sse_org,
     job_catch_up_lines,
     job_needs_skills,
     maintain_organization_duplicates,
@@ -164,6 +165,8 @@ def fetch_unprocessed_orgs(include_parked=False):
     for o in all_orgs:
         if not include_parked and o.get("assessment_skip_reason") is not None:
             parked += 1
+            continue
+        if is_non_sse_org(o):
             continue
 
         needs = _missing_org_fields(o)
