@@ -199,3 +199,13 @@ def test_joined_crosswalk_cell_labels_match_one_by_one():
         )
         == "social-health-care-services"
     )
+
+
+def test_housing_boundary_note_keeps_the_workbook_wording():
+    # RULE_07: shelters go to Social, Health & Care; the note must not read
+    # as if housing excluded "emergency" or "homeless" in general.
+    from utils.sector_prompts import get_sector_taxonomy_document
+
+    housing = next(s for s in get_sector_taxonomy_document()["sectors"]
+                   if s["category_id"] == "SSE_SEC_04")
+    assert "emergency, homeless, women's and youth shelters" in housing["boundary_note_en"]

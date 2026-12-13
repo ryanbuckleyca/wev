@@ -1,6 +1,6 @@
 {
   "version": "2.5",
-  "description": "Unified SSE Sector Taxonomy Crosswalk v2.5 (FAIR & SKOS). 17 industry sectors + 3 non-sector facets (role, population/cause, employer type). Imported from SSE sector taxonomy crosswalk MASTER.xlsx.",
+  "description": "Unified SSE Sector Taxonomy Crosswalk v2.5 (FAIR & SKOS). 17 industry sectors + 3 non-sector facets (role, population/cause, employer type). Imported from SSE sector taxonomy MASTER.xlsx.",
   "source_workbook": "shared/taxonomy/SSE sector taxonomy MASTER.xlsx",
   "crosswalk_sources": {
     "cqcm": {
@@ -1373,7 +1373,7 @@
       ],
       "example_en": "Example: Housing co-ops; social housing; CLTs.",
       "example_fr": "Exemple : Coopératives d'habitation; logements sociaux; fiducies foncières communautaires (CLT).",
-      "boundary_note_en": "Exclusions: For-profit real estate development or speculation; emergency; homeless; women's and youth shelters (SSE_SEC_01, RULE_07).",
+      "boundary_note_en": "Exclusions: For-profit real estate development or speculation; emergency, homeless, women's and youth shelters (SSE_SEC_01, RULE_07).",
       "boundary_note_fr": "",
       "skos": {
         "mapping_predicate": "skos:broadMatch",

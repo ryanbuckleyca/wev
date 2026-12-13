@@ -558,8 +558,13 @@ def main() -> int:
             signals_en = list(dict.fromkeys([*example_terms, *signals_en]))
         # MASTER sheet supplies English unified definition/scope only; leave FR
         # definition/boundary/example empty rather than copying English text.
+        # The workbook's own wording: re-joining the split list would turn
+        # "emergency, homeless, women's and youth shelters" into separate items.
+        exclusions_text = re.search(r"Exclusions:\s*(.+?)\s*$", scope, re.I | re.S)
         boundary_en = (
-            f"Exclusions: {'; '.join(exclusions)}." if exclusions else (usage or "")
+            f"Exclusions: {exclusions_text.group(1).rstrip('.')}."
+            if exclusions and exclusions_text
+            else (usage or "")
         )
         inclusions_fr = INCLUSIONS_FR.get(cat_id, [])
         entry: dict[str, Any] = {
@@ -708,7 +713,7 @@ def main() -> int:
             f"Unified SSE Sector Taxonomy Crosswalk v{version} (FAIR & SKOS). "
             "17 industry sectors + 3 non-sector facets "
             "(role, population/cause, employer type). "
-            "Imported from SSE sector taxonomy crosswalk MASTER.xlsx."
+            "Imported from SSE sector taxonomy MASTER.xlsx."
         ),
         "source_workbook": "shared/taxonomy/SSE sector taxonomy MASTER.xlsx",
         "crosswalk_sources": {
