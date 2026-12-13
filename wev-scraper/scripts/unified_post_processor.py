@@ -77,6 +77,7 @@ from llm.factory import get_unified_processor  # noqa: E402
 from llm.unified_provider import TERMS_MAX_DESC_CHARS, UNIFIED_MAX_DESC_CHARS  # noqa: E402
 from utils.db import supabase  # noqa: E402
 from utils.log import scraper_log  # noqa: E402
+from utils.skill_grounding import grounded_skills  # noqa: E402
 
 VALID_LANGUAGES = frozenset({"en", "fr", "bilingual"})
 
@@ -497,9 +498,10 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
 
     if task in ["all", "skills"] and "skills_raw" in job_result:
         # Persist intentional empty lists (thin teasers) so we do not re-extract forever.
-        raw = job_result["skills_raw"]
-        if isinstance(raw, list):
-            update_data["skills_raw"] = [str(s).strip() for s in raw if str(s).strip()]
+        # Quoted skills (variant v12) are kept only if the quote is in the posting.
+        skills = grounded_skills(job_result["skills_raw"], description)
+        if skills is not None:
+            update_data["skills_raw"] = skills
 
     if task in ["all", "sse"] and "is_sse" in job_result:
         proposed = job_result["is_sse"]

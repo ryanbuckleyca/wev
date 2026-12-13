@@ -1,0 +1,20 @@
+# Dependencies for the SSE labour market report (run via ./run_data.sh).
+# Install into the repo venv: ../.venv/bin/pip install -r requirements.txt
+#
+# Frequent pattern mining is implemented in fpgrowth.py, so no mining library
+# is needed. transformers/torch/einops are only used to merge synonymous skill
+# phrases; without them the report still runs, but merges lexically and keeps
+# English and French wordings of a skill apart. scikit-learn trains the
+# character n-gram model that reads whether a phrase is English or French.
+pandas
+numpy
+scipy
+scikit-learn
+transformers
+torch
+einops
+matplotlib
+# Type hints only (pyright via `trunk check`; see pyrightconfig.json).
+pandas-stubs
+# field_check/build.py --local reads the local Supabase database.
+psycopg[binary]

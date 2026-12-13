@@ -1,0 +1,978 @@
+{
+  "f3792310-09bf-4cd0-9589-740a98c1a019": {
+    "raw": [
+      "obstetric emergency surgical training",
+      "health workforce training",
+      "instructional design",
+      "sexual and reproductive health and rights",
+      "technical assistance",
+      "health system strengthening",
+      "capacity building"
+    ],
+    "kept": [
+      "obstetric emergency surgical training",
+      "health workforce training",
+      "instructional design",
+      "sexual and reproductive health and rights",
+      "technical assistance",
+      "health system strengthening",
+      "capacity building"
+    ],
+    "provider": "gemini-3.6-flash"
+  },
+  "880d92e1-8ccd-4960-ad62-5044489a5d20": {
+    "raw": [
+      "intervention psychosociale",
+      "relation d'aide",
+      "suivi psychosocial"
+    ],
+    "kept": [
+      "intervention psychosociale",
+      "relation d'aide",
+      "suivi psychosocial"
+    ],
+    "provider": "gemini-3.6-flash"
+  },
+  "9b7b8a00-aa52-4502-aa48-4c9ad8ad82a5": {
+    "raw": [
+      "climate advocacy",
+      "community engagement",
+      "project planning",
+      "climate education",
+      "biodiversity conservation",
+      "event planning",
+      "public speaking"
+    ],
+    "kept": [
+      "climate advocacy",
+      "community engagement",
+      "project planning",
+      "climate education",
+      "biodiversity conservation",
+      "event planning",
+      "public speaking"
+    ],
+    "provider": "gemini-3.6-flash"
+  },
+  "56d8c8d9-6216-4908-bdda-697e6bb2a543": {
+    "raw": [
+      "MS Office",
+      "SharePoint",
+      "Teams",
+      "Salesforce Marketing Cloud",
+      "WordPress",
+      "Google Search Console",
+      "Adobe Creative Cloud",
+      "marketing numérique",
+      "campagnes e-mailing",
+      "référencement naturel",
+      "référencement payant",
+      "rédaction web",
+      "analyse de données web",
+      "gestion de projet numérique",
+      "fidélisation de donateurs"
+    ],
+    "kept": [
+      "MS Office",
+      "SharePoint",
+      "Teams",
+      "Salesforce Marketing Cloud",
+      "WordPress",
+      "Google Search Console",
+      "Adobe Creative Cloud",
+      "marketing numérique",
+      "campagnes e-mailing",
+      "référencement naturel",
+      "référencement payant",
+      "rédaction web",
+      "analyse de données web",
+      "gestion de projet numérique",
+      "fidélisation de donateurs"
+    ],
+    "provider": "gemini-3.6-flash"
+  },
+  "6a46465b-42d7-4676-9b32-f67d3cb7f7c6": {
+    "raw": [
+      "Registered Psychologist license",
+      "Registered Clinical Social Worker license",
+      "clinical assessment",
+      "trauma-informed therapy",
+      "care plan development",
+      "clinical supervision",
+      "staff coaching and mentorship",
+      "mental health intervention"
+    ],
+    "kept": [
+      "Registered Psychologist license",
+      "Registered Clinical Social Worker license",
+      "clinical assessment",
+      "trauma-informed therapy",
+      "care plan development",
+      "clinical supervision",
+      "staff coaching and mentorship",
+      "mental health intervention"
+    ],
+    "provider": "gemini-3.6-flash"
+  },
+  "f99b2a35-8dfe-4a1c-b747-732a0edcb4c2": {
+    "raw": [
+      "Microsoft Office",
+      "JurisÉvolution",
+      "secrétariat juridique",
+      "gestion de dossiers juridiques",
+      "rédaction de documents juridiques",
+      "gestion d'agenda",
+      "relation client",
+      "suivi des échéances judiciaires"
+    ],
+    "kept": [
+      "Microsoft Office",
+      "JurisÉvolution",
+      "secrétariat juridique",
+      "gestion de dossiers juridiques",
+      "rédaction de documents juridiques",
+      "gestion d'agenda",
+      "relation client",
+      "suivi des échéances judiciaires"
+    ],
+    "provider": "gemini-3.6-flash"
+  },
+  "6fc781af-17da-40d3-b26e-4368d1b759f5": {
+    "raw": [
+      "Zoom",
+      "FaceTime",
+      "Emergency First Aid certificate",
+      "CPR certificate",
+      "disability support",
+      "community integration",
+      "event planning",
+      "person-centered planning",
+      "relationship building",
+      "documentation"
+    ],
+    "kept": [
+      "Zoom",
+      "FaceTime",
+      "Emergency First Aid certificate",
+      "CPR certificate",
+      "disability support",
+      "community integration",
+      "event planning",
+      "person-centered planning",
+      "relationship building",
+      "documentation"
+    ],
+    "provider": "gemini-3.6-flash"
+  },
+  "a5df090d-1747-4f68-839a-c12a8af47674": {
+    "raw": [
+      "ClickUp",
+      "Slack",
+      "Discord",
+      "Google Workspace",
+      "driver's license",
+      "youth facilitation",
+      "workshop facilitation",
+      "food systems education",
+      "community engagement",
+      "event planning",
+      "volunteer coordination",
+      "school garden support"
+    ],
+    "kept": [
+      "ClickUp",
+      "Slack",
+      "Discord",
+      "Google Workspace",
+      "driver's license",
+      "youth facilitation",
+      "workshop facilitation",
+      "food systems education",
+      "community engagement",
+      "event planning",
+      "volunteer coordination",
+      "school garden support"
+    ],
+    "provider": "gemini-3.6-flash"
+  },
+  "47c7829f-a3f3-4db7-9dd0-95617eef8a89": {
+    "raw": [
+      "permis de conduire",
+      "intervention sociale",
+      "approche féministe",
+      "relation d'aide"
+    ],
+    "kept": [
+      "permis de conduire",
+      "intervention sociale",
+      "approche féministe",
+      "relation d'aide"
+    ],
+    "provider": "gemini-3.6-flash"
+  },
+  "47e55d3e-c6d2-446e-8771-edd171ff9950": {
+    "raw": [
+      "médias sociaux",
+      "stratégie de communication",
+      "gestion des réseaux sociaux",
+      "rédaction web",
+      "organisation d'événements bénéfices",
+      "fidélisation des donateurs",
+      "relations médias"
+    ],
+    "kept": [
+      "médias sociaux",
+      "stratégie de communication",
+      "gestion des réseaux sociaux",
+      "rédaction web",
+      "organisation d'événements bénéfices",
+      "fidélisation des donateurs",
+      "relations médias"
+    ],
+    "provider": "gemini-3.6-flash"
+  },
+  "b3b3fd29-4078-4755-bd42-ad9afcdbbc8e": {
+    "raw": [
+      "intervention psychosociale",
+      "animation d'activités",
+      "accompagnement des jeunes",
+      "travail d'équipe",
+      "écoute active",
+      "gestion des comportements"
+    ],
+    "kept": [
+      "intervention psychosociale",
+      "animation d'activités",
+      "accompagnement des jeunes",
+      "travail d'équipe",
+      "écoute active",
+      "gestion des comportements"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "96b2e8ef-dfca-43d9-91cf-27ca33ff93cc": {
+    "raw": [
+      "gestion de projet",
+      "coordination d'événements",
+      "animation de groupe",
+      "planification stratégique",
+      "mobilisation citoyenne",
+      "logistique événementielle"
+    ],
+    "kept": [
+      "gestion de projet",
+      "coordination d'événements",
+      "animation de groupe",
+      "planification stratégique",
+      "mobilisation citoyenne",
+      "logistique événementielle"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "51e3f945-35be-4d8c-8c72-5af2f099a05f": {
+    "raw": ["nettoyage", "entretien ménager"],
+    "kept": ["nettoyage", "entretien ménager"],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "55d71a74-ac21-4f69-bf2e-54e83aa8a5db": {
+    "raw": [
+      "program coordination",
+      "project management",
+      "event scheduling",
+      "stakeholder communications",
+      "record keeping"
+    ],
+    "kept": [
+      "program coordination",
+      "project management",
+      "event scheduling",
+      "stakeholder communications",
+      "record keeping"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "1b35dc29-8449-4fc4-a6b4-cedb47f5c6a5": {
+    "raw": [
+      "financial oversight",
+      "budgeting",
+      "financial reporting",
+      "audit",
+      "risk management",
+      "strategic financial planning",
+      "governance"
+    ],
+    "kept": [
+      "financial oversight",
+      "budgeting",
+      "financial reporting",
+      "audit",
+      "risk management",
+      "strategic financial planning",
+      "governance"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "f1d007e7-b605-4bba-9b90-cb07bf1f091e": {
+    "raw": [
+      "intervention psychosociale",
+      "intervention de crise",
+      "animation d'ateliers",
+      "travail en partenariat",
+      "écoute active",
+      "gestion des situations d'urgence"
+    ],
+    "kept": [
+      "intervention psychosociale",
+      "intervention de crise",
+      "animation d'ateliers",
+      "travail en partenariat",
+      "écoute active",
+      "gestion des situations d'urgence"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "bbe138db-62ae-4a64-86d5-31d3d815b24d": {
+    "raw": [
+      "board governance",
+      "strategic planning",
+      "fundraising",
+      "environmental policy",
+      "public policy",
+      "stakeholder engagement"
+    ],
+    "kept": [
+      "board governance",
+      "strategic planning",
+      "fundraising",
+      "environmental policy",
+      "public policy",
+      "stakeholder engagement"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "7d0397a3-c8f5-47dd-863d-3bd0fb95f540": {
+    "raw": [
+      "kitchen management",
+      "batch cooking",
+      "menu planning",
+      "budgeting",
+      "inventory management",
+      "volunteer supervision",
+      "food safety"
+    ],
+    "kept": [
+      "kitchen management",
+      "batch cooking",
+      "menu planning",
+      "budgeting",
+      "inventory management",
+      "volunteer supervision",
+      "food safety"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "ced8f4d7-df48-49a8-8a8a-1a7727c80985": {
+    "raw": [
+      "gestion des risques",
+      "risques climatiques",
+      "analyse ESG",
+      "développement stratégique",
+      "gestion de portefeuille",
+      "conformité réglementaire",
+      "élaboration de politiques"
+    ],
+    "kept": [
+      "gestion des risques",
+      "risques climatiques",
+      "analyse ESG",
+      "développement stratégique",
+      "gestion de portefeuille",
+      "conformité réglementaire",
+      "élaboration de politiques"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "b8db075c-6a05-4887-9a55-f41cf0600278": {
+    "raw": [
+      "animation d'ateliers",
+      "intervention jeunesse",
+      "accompagnement scolaire",
+      "planification de programmes",
+      "travail d'équipe",
+      "gestion de projet"
+    ],
+    "kept": [
+      "animation d'ateliers",
+      "intervention jeunesse",
+      "accompagnement scolaire",
+      "planification de programmes",
+      "travail d'équipe",
+      "gestion de projet"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "f47d67e7-78e2-49fa-ad72-b71d66a0d183": {
+    "raw": [
+      "animation",
+      "agriculture et agroalimentaire",
+      "hôtellerie et restauration"
+    ],
+    "kept": [
+      "animation",
+      "agriculture et agroalimentaire",
+      "hôtellerie et restauration"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "d2740457-ad48-4706-9386-fc95e5f8fcf5": {
+    "raw": [
+      "board governance",
+      "fundraising",
+      "arts and culture events",
+      "charitable law",
+      "donor stewardship"
+    ],
+    "kept": [
+      "board governance",
+      "fundraising",
+      "arts and culture events",
+      "charitable law",
+      "donor stewardship"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "fd1eb7cc-acc4-4c10-ba0c-c087d1c61bc4": {
+    "raw": [
+      "service à la clientèle",
+      "gestion des stocks",
+      "manutention des denrées",
+      "livraison"
+    ],
+    "kept": [
+      "service à la clientèle",
+      "gestion des stocks",
+      "manutention des denrées",
+      "livraison"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "4913ac5a-a392-40a4-bede-25ce4796c5ac": {
+    "raw": [
+      "financial coaching",
+      "financial literacy",
+      "program development",
+      "case management",
+      "project management",
+      "workshop facilitation",
+      "tax clinic coordination"
+    ],
+    "kept": [
+      "financial coaching",
+      "financial literacy",
+      "program development",
+      "case management",
+      "project management",
+      "workshop facilitation",
+      "tax clinic coordination"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "9c281750-74ad-44c6-a796-1917e891ca49": {
+    "raw": [
+      "Microsoft Office",
+      "recherche de fonds",
+      "gestion financière",
+      "gouvernance",
+      "gestion des ressources humaines",
+      "relations publiques"
+    ],
+    "kept": [
+      "Microsoft Office",
+      "recherche de fonds",
+      "gestion financière",
+      "gouvernance",
+      "gestion des ressources humaines",
+      "relations publiques"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "bb101e9e-9e06-4546-b3c4-935b72a1dd47": {
+    "raw": [
+      "Google Suite",
+      "budgeting",
+      "accounting",
+      "financial reporting",
+      "risk management",
+      "grant management",
+      "tax filing"
+    ],
+    "kept": [
+      "Google Suite",
+      "budgeting",
+      "accounting",
+      "financial reporting",
+      "risk management",
+      "grant management",
+      "tax filing"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "6a2c9d1d-444d-4f1f-8ca0-ec3ca514457d": {
+    "raw": [
+      "Microsoft 365",
+      "Teams",
+      "SharePoint",
+      "gestion de projet",
+      "recherche qualitative",
+      "veille stratégique",
+      "rédaction stratégique"
+    ],
+    "kept": [
+      "Microsoft 365",
+      "Teams",
+      "SharePoint",
+      "gestion de projet",
+      "recherche qualitative",
+      "veille stratégique",
+      "rédaction stratégique"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "21b60dae-1569-4d58-9013-faff5f1c1784": {
+    "raw": [
+      "workshop facilitation",
+      "public speaking",
+      "environmental education"
+    ],
+    "kept": [
+      "workshop facilitation",
+      "public speaking",
+      "environmental education"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "afced603-cad5-4879-8d94-45fbf9968c53": {
+    "raw": [
+      "gestion de projet",
+      "planification stratégique",
+      "gestion des risques",
+      "collecte de fonds",
+      "gestion des bénévoles",
+      "relations publiques"
+    ],
+    "kept": [
+      "gestion de projet",
+      "planification stratégique",
+      "gestion des risques",
+      "collecte de fonds",
+      "gestion des bénévoles",
+      "relations publiques"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "b831df82-300b-46a1-8f0f-7b7e87a84539": {
+    "raw": [
+      "electronic client records",
+      "psychotherapy",
+      "clinical supervision",
+      "case management",
+      "crisis intervention",
+      "program development",
+      "trauma-informed care"
+    ],
+    "kept": [
+      "electronic client records",
+      "psychotherapy",
+      "clinical supervision",
+      "case management",
+      "crisis intervention",
+      "program development",
+      "trauma-informed care"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "94d54ff6-57e0-4fa9-8cb4-5908170648cf": {
+    "raw": [
+      "suivi évaluation",
+      "gestion de projet",
+      "renforcement des capacités",
+      "analyse des données",
+      "collecte de données"
+    ],
+    "kept": [
+      "suivi évaluation",
+      "gestion de projet",
+      "renforcement des capacités",
+      "analyse des données",
+      "collecte de données"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "a0b4a520-a6f2-47f1-8cc3-9f9430c8554a": {
+    "raw": [
+      "Microsoft 365",
+      "Google Workspace",
+      "Zoom",
+      "CRM",
+      "administrative support",
+      "office management",
+      "travel coordination",
+      "database management",
+      "event support",
+      "grant application coordination"
+    ],
+    "kept": [
+      "Microsoft 365",
+      "Google Workspace",
+      "Zoom",
+      "CRM",
+      "administrative support",
+      "office management",
+      "travel coordination",
+      "database management",
+      "event support",
+      "grant application coordination"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "c28eaa9e-e94e-46e0-b0c0-a77839e7fb34": {
+    "raw": [
+      "planification stratégique",
+      "développement philanthropique",
+      "gestion financière",
+      "gouvernance",
+      "développement de partenariats",
+      "gestion d'équipe"
+    ],
+    "kept": [
+      "planification stratégique",
+      "développement philanthropique",
+      "gestion financière",
+      "gouvernance",
+      "développement de partenariats",
+      "gestion d'équipe"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "28d1fe1d-8d0c-4452-9df3-e6af06419169": {
+    "raw": [
+      "Microsoft 365",
+      "LinkedIn",
+      "intelligence artificielle",
+      "employabilité",
+      "service aux entreprises",
+      "recrutement",
+      "développement de réseau",
+      "orientation professionnelle"
+    ],
+    "kept": [
+      "Microsoft 365",
+      "LinkedIn",
+      "intelligence artificielle",
+      "employabilité",
+      "service aux entreprises",
+      "recrutement",
+      "développement de réseau",
+      "orientation professionnelle"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "473aeddf-c5b8-4c7c-a6e9-b9f1a317a085": {
+    "raw": [
+      "Odoo",
+      "Microsoft",
+      "Outlook",
+      "Suite Google",
+      "francisation",
+      "coordination de programmes",
+      "accueil et orientation",
+      "prospection",
+      "accompagnement socioprofessionnel"
+    ],
+    "kept": [
+      "Odoo",
+      "Microsoft",
+      "Outlook",
+      "Suite Google",
+      "francisation",
+      "coordination de programmes",
+      "accueil et orientation",
+      "prospection",
+      "accompagnement socioprofessionnel"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "38c11e94-9244-4c49-9bac-3c707d535112": {
+    "raw": [
+      "Bluesky",
+      "Facebook",
+      "Instagram",
+      "graphic design",
+      "content creation",
+      "public speaking",
+      "volunteer management",
+      "environmental education",
+      "event planning"
+    ],
+    "kept": [
+      "Bluesky",
+      "Facebook",
+      "Instagram",
+      "graphic design",
+      "content creation",
+      "public speaking",
+      "volunteer management",
+      "environmental education",
+      "event planning"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "2748ba68-ebf4-43ec-b8ad-2dd6d1e34500": {
+    "raw": [
+      "concert programming",
+      "budget management",
+      "contract negotiation",
+      "grant writing",
+      "project management",
+      "artist relations"
+    ],
+    "kept": [
+      "concert programming",
+      "budget management",
+      "contract negotiation",
+      "grant writing",
+      "project management",
+      "artist relations"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "7d179d2e-eae6-4691-a416-ebb1c91ca35b": {
+    "raw": [
+      "fisheries management",
+      "marine planning",
+      "team leadership",
+      "applied science",
+      "governance",
+      "stakeholder engagement"
+    ],
+    "kept": [
+      "fisheries management",
+      "marine planning",
+      "team leadership",
+      "applied science",
+      "governance",
+      "stakeholder engagement"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "679df264-98ad-4381-8cc2-fccc2a4dc4eb": {
+    "raw": [
+      "soutien scolaire",
+      "accompagnement individuel",
+      "animation",
+      "littérature jeunesse"
+    ],
+    "kept": [
+      "soutien scolaire",
+      "accompagnement individuel",
+      "animation",
+      "littérature jeunesse"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "df16d859-691e-4840-ab95-bd52f5b9e813": {
+    "raw": [
+      "animation d'activités",
+      "intervention communautaire",
+      "travail d'équipe",
+      "soutien aux familles",
+      "programmation d'activités"
+    ],
+    "kept": [
+      "animation d'activités",
+      "intervention communautaire",
+      "travail d'équipe",
+      "soutien aux familles",
+      "programmation d'activités"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "95afa5cd-f73b-4951-8af4-af74ed2f4cfe": {
+    "raw": [
+      "food preparation",
+      "inventory management",
+      "food safety and sanitation",
+      "kitchen cleaning and maintenance",
+      "menu planning"
+    ],
+    "kept": [
+      "food preparation",
+      "inventory management",
+      "food safety and sanitation",
+      "kitchen cleaning and maintenance",
+      "menu planning"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "e9882ce5-71cd-402a-b192-a75a5f09f370": {
+    "raw": [
+      "board governance",
+      "strategic planning",
+      "financial management",
+      "fund development",
+      "policy development",
+      "relationship stewardship"
+    ],
+    "kept": [
+      "board governance",
+      "strategic planning",
+      "financial management",
+      "fund development",
+      "policy development",
+      "relationship stewardship"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "4862b2cb-610e-41ce-95f1-f1ce4a413de2": {
+    "raw": [
+      "circle facilitation",
+      "conflict mediation",
+      "restorative justice",
+      "culturally safe framework",
+      "stakeholder liaison"
+    ],
+    "kept": [
+      "circle facilitation",
+      "conflict mediation",
+      "restorative justice",
+      "culturally safe framework",
+      "stakeholder liaison"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "860ba189-70d1-4a53-876e-b0a5a08adf8e": {
+    "raw": [
+      "partnership development",
+      "community outreach",
+      "lead generation",
+      "sales and prospecting",
+      "public speaking",
+      "Salesforce CRM",
+      "client recruitment"
+    ],
+    "kept": [
+      "partnership development",
+      "community outreach",
+      "lead generation",
+      "sales and prospecting",
+      "public speaking",
+      "Salesforce CRM",
+      "client recruitment"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "3845f73e-5db7-4556-84a2-8d4719667e97": {
+    "raw": [
+      "project management",
+      "program coordination",
+      "meeting facilitation",
+      "event planning",
+      "research and landscape analysis"
+    ],
+    "kept": [
+      "project management",
+      "program coordination",
+      "meeting facilitation",
+      "event planning",
+      "research and landscape analysis"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "36e60fcb-c068-40cd-9a5e-592520a91dcf": {
+    "raw": [
+      "content creation",
+      "social media management",
+      "email marketing",
+      "copywriting and editing",
+      "customer relationship management",
+      "website administration"
+    ],
+    "kept": [
+      "content creation",
+      "social media management",
+      "email marketing",
+      "copywriting and editing",
+      "customer relationship management",
+      "website administration"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "b3a3fa8c-42c9-4d7f-b25e-b8f6054b888d": {
+    "raw": [
+      "grant writing",
+      "philanthropic management",
+      "donor relations",
+      "financial reporting",
+      "partnership development"
+    ],
+    "kept": [
+      "grant writing",
+      "philanthropic management",
+      "donor relations",
+      "financial reporting",
+      "partnership development"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "19c26fc3-efc6-4942-8e7e-0d2864b1d874": {
+    "raw": [
+      "adult education",
+      "workshop facilitation",
+      "popular education",
+      "literacy instruction",
+      "community mobilization"
+    ],
+    "kept": [
+      "adult education",
+      "workshop facilitation",
+      "popular education",
+      "literacy instruction",
+      "community mobilization"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "678970ce-e7d6-41dc-b1d1-97dc9d03796d": {
+    "raw": [
+      "primary healthcare",
+      "psychiatric nursing",
+      "medication management",
+      "physical health assessment",
+      "interprofessional collaboration"
+    ],
+    "kept": [
+      "primary healthcare",
+      "psychiatric nursing",
+      "medication management",
+      "physical health assessment",
+      "interprofessional collaboration"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  },
+  "bce4b2df-ae95-498a-932e-314a76cf79c6": {
+    "raw": [
+      "inventory management",
+      "food safety",
+      "community outreach",
+      "client referral",
+      "volunteer coordination"
+    ],
+    "kept": [
+      "inventory management",
+      "food safety",
+      "community outreach",
+      "client referral",
+      "volunteer coordination"
+    ],
+    "provider": "gemini-3.5-flash-lite"
+  }
+}

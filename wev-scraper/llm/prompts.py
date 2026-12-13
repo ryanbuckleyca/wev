@@ -88,10 +88,13 @@ def build_summary_system_prompt() -> str:
 
 # ---------------------------------------------------------------------------
 # skills_raw extraction prompt variants
-# Active variant: SKILLS_RAW_PROMPT_VARIANT=v3|v5|v11 (default v5).
+# Active variant: SKILLS_RAW_PROMPT_VARIANT=v3|v5|v11|v12 (default v5).
 # V3: known-good fallback (simpler, more permissive).
 # V5: current default — two-pass tools/domains with eligibility/screening exclusions.
 # V11: experimental — verbatim-quote grounding, strictest precision.
+# V12: experimental — like V11, but the model returns each skill with its quote
+#      and utils/skill_grounding.py drops any skill whose quote is not in the
+#      posting, so the grounding is checked in code rather than trusted.
 # ---------------------------------------------------------------------------
 
 SKILLS_RAW_RULES_V3 = (
@@ -174,10 +177,38 @@ SKILLS_RAW_RULES_V11 = (
     "dense tool lists may go higher when each tool is named. Match posting language."
 )
 
+SKILLS_RAW_RULES_V12 = (
+    "array of objects, one per skill: "
+    '{"skill": short skill label, "quote": the words from the job DESCRIPTION that '
+    "ask for it, copied exactly (a short phrase is enough)}. "
+    "Mentally extract in two passes, then merge: "
+    "(1) TOOLS PASS — named software, systems, and occupational licenses/certs that "
+    "are capabilities someone performs with (Office, Dynamics GP, Tessitura, "
+    "driver's license, CPR, trade tickets, etc.). "
+    "(2) DOMAIN PASS — distinct transferable domains/methods clearly required from "
+    "duties or requirements (fundraising, urban agriculture, workshop facilitation, "
+    "accounts payable, donor stewardship, etc.). "
+    "Duties count: 'Préparer et animer des ateliers' gives 'animation d'ateliers'. "
+    "Do not atomize every duty bullet into its own skill; merge related bullets "
+    "into one domain label. "
+    "Every skill must come from the description itself: never from the job title, "
+    "the organization's name, what similar jobs usually need, or another job in "
+    "this batch. A posting with no duties or requirements → []. "
+    "Write each label in the posting's own language, using its own words where "
+    "possible; never translate. "
+    "Omit: eligibility/screening (background checks, clearances, immunization, "
+    "work permits), statute titles, degrees and years of experience, personality "
+    "adjectives, generic workplace skills (communication, teamwork, organization, "
+    "autonomy), things to own (a car, a laptop), org names, job titles, salary/benefits. "
+    "Calibration: aim for roughly 8–12 on a typical full posting after merging; "
+    "short ads fewer."
+)
+
 _SKILLS_RAW_RULES_BY_VARIANT = {
     "v3": SKILLS_RAW_RULES_V3,
     "v5": SKILLS_RAW_RULES_V5,
     "v11": SKILLS_RAW_RULES_V11,
+    "v12": SKILLS_RAW_RULES_V12,
 }
 
 _SKILLS_BIT_BY_VARIANT = {
@@ -197,6 +228,11 @@ _SKILLS_BIT_BY_VARIANT = {
         "quote in the posting; tools/quals/languages included; no taxonomy hallucination; "
         "thin → []; ~8–12 after merging)"
     ),
+    "v12": (
+        "2) Skills (explicit asks only — each as {skill, quote} with the exact words "
+        "from the description; never from the title or other jobs; no translation; "
+        "no description → [])"
+    ),
 }
 
 
@@ -213,9 +249,10 @@ def get_skills_raw_extraction_rules() -> str:
     real competencies, so prefer sparse, distinct skill labels over exhaustive
     dump of job-ad wording.
 
-    Select variant via SKILLS_RAW_PROMPT_VARIANT (v3|v5|v11). Default: v5.
+    Select variant via SKILLS_RAW_PROMPT_VARIANT (v3|v5|v11|v12). Default: v5.
     Set SKILLS_RAW_PROMPT_VARIANT=v3 to use the simpler fallback rules.
     Set SKILLS_RAW_PROMPT_VARIANT=v11 for experimental verbatim-quote grounding.
+    Set SKILLS_RAW_PROMPT_VARIANT=v12 for quotes checked in code (skill_grounding.py).
     """
     return _SKILLS_RAW_RULES_BY_VARIANT[get_skills_raw_prompt_variant()]
 

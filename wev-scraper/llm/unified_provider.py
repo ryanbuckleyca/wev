@@ -10,7 +10,7 @@ by default for job assessment (set ``UNIFIED_INCLUDE_GROQ=1`` to re-enable;
 for the process; the run aborts only once every usable API backend in the chain
 has hit one (permission-denied backends are not counted).
 
-Each call uses ``task=unified``: summary + values + SSE fields are all inferred
+Each call uses ``task=unified``: summary + skills + SSE fields are all inferred
 from the job text in one JSON payload.
 
 Live **Google Search** in the Gemini SDK is off for ``task=unified`` unless
@@ -293,7 +293,13 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                 if isinstance(item, dict) and "skills_raw" in item:
                     raw_skills = item.get("skills_raw")
                     if isinstance(raw_skills, list):
-                        valid_skills = [str(s).strip() for s in raw_skills if str(s).strip()]
+                        # Plain labels, or {skill, quote} objects (variant v12),
+                        # whose quotes are checked against the posting later.
+                        valid_skills = [
+                            s if isinstance(s, dict) else str(s).strip()
+                            for s in raw_skills
+                            if isinstance(s, dict) or str(s).strip()
+                        ]
                         item["skills_raw"] = valid_skills
                     else:
                         logger.warning(
