@@ -231,9 +231,10 @@ Use mission via=absent when their own site does not state one.
 (Published values are extracted in a separate step — do not output them.)"""
 
 _BILINGUAL_COPY_RULES = """BILINGUAL PUBLIC COPY (required):
-- Always provide BOTH English and French for description_*, mission_statement_*, and sse_reasoning_* when you have enough evidence to write the field at all.
+- Always provide BOTH English and French for description_*, mission_statement_*, and sse_reasoning_* when the field is not null.
 - If you can write the English version, also write the French version (and vice versa) — do not leave one locale null when the other is present.
-- Write natural French (not word-for-word calque) and natural English.
+- description_* and mission_statement_*: copy the organization's own version in each language when it publishes one; only when it publishes none in a language, translate its own words accurately.
+- sse_reasoning_*: write natural French (not word-for-word calque) and natural English.
 - must_haves_met / nice_to_haves_met / flags stay in English short labels.
 - must_haves_met / nice_to_haves_met must follow ORG CRITERION LABEL RULES (org criteria only — never compensation)."""
 
@@ -323,6 +324,20 @@ _SOURCE_DESCRIPTION_RULES = """SOURCE DESCRIPTION vs INTERPRETIVE FIELDS (mandat
   by an earlier model and be wrong. Copy description_* word for word from the
   organization's own pages in the web evidence (its website, or its own profile page),
   or return null (via=absent).
+- WHICH SENTENCES, when the About page is long:
+  • Take the opening of its "Who we are" / "About us" / "Qui sommes-nous" section (or
+    the page's opening if it has no such heading): the sentence or two in which the
+    organization says what it IS. Whole sentences only, under 400 characters; one
+    sentence is enough when it already says what the organization is and does.
+  • Stop before history, statistics and location detail (founding year, counts,
+    geography): true, but not a description.
+  • Use a "What we do" section only when there is no "Who we are"-style text.
+  • A mission, mandate or purpose statement goes in mission_statement_*, never in
+    description_*.
+  Example: "Who We Are — Pelee Island Bird Observatory (PIBO) is an internationally
+  recognized NGO devoted to the study and observation of migratory birds and the
+  preservation of their natural habitats on Pelee Island. PIBO was founded in 2004 after
+  a migration-monitoring pilot study…" → description_en is the first sentence only.
 - LISTING / IDENTITY HINTS (job title, listing notes) are for disambiguating which
   employer is meant — not for interpretive fields (never for SSE rating, sector,
   language, governance_subtype_code, or values)."""
@@ -2172,7 +2187,8 @@ _ASSESSOR_SYSTEM = (
     "Interpretive fields (is_sse, sector, language, governance_subtype_code, mission, "
     "website) "
     "must come from official-website / supporting web research of the actual target entity. "
-    "SOURCE DESCRIPTION is for description_* when present. "
+    "SOURCE DESCRIPTION is an identity hint only: description_* is copied word for word "
+    "from the organization's own pages, never from SOURCE DESCRIPTION. "
     "Org must_haves_met / nice_to_haves_met use only organization SSE criteria — "
     "never Transparent compensation, Clear job expectations, or other job-ad must-haves."
 )

@@ -2544,3 +2544,14 @@ def test_reassessment_clears_the_stored_mission_when_none_is_found():
     assert update["mission_statement"] is None
     assert update["mission_statement_en"] is None
     assert update["mission_statement_fr"] is None
+
+
+def test_the_prompt_says_which_sentences_make_the_description():
+    from utils.organization_assessment import _ASSESSOR_SYSTEM, _build_assessment_prompt
+
+    prompt = _build_assessment_prompt("PIBO", "Pelee Island", "ON", job_title="",
+                                      existing_description="An old model-written blurb.")
+    assert "WHICH SENTENCES, when the About page is long" in prompt
+    assert "Stop before history, statistics and location detail" in prompt
+    assert "identity hint only — may be wrong; never copy it into description_*" in prompt
+    assert "SOURCE DESCRIPTION is for description_*" not in _ASSESSOR_SYSTEM
