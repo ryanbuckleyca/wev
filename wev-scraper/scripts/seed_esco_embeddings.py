@@ -22,27 +22,20 @@ _SCRAPER_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_SCRAPER_DIR))
 
 from settings import ensure_env_loaded  # noqa: E402
-from utils.prod_env import bootstrap_staging_from_argv  # noqa: E402
+from utils.prod_env import (  # noqa: E402
+    bootstrap_prod_from_argv,
+    bootstrap_staging_from_argv,
+    confirm_prod_run,
+)
 
 ensure_env_loaded()
 bootstrap_staging_from_argv(sys.argv, Path(__file__))
 
-# --prod confirmation — must happen before utils.db is imported (which reads USE_PROD_DB)
-if "--prod" in sys.argv[1:] and os.environ.get("CONFIRM_PROD_RUN") == "YES":
-    os.environ["USE_PROD_DB"] = "1"
-    print("🔥 Using PRODUCTION database (confirmation skipped)")
-elif "--prod" in sys.argv[1:]:
-    if sys.stdin.isatty():
-        print("\nWARNING: You are about to run against the PRODUCTION database.")
-        print("This will modify real data.\n")
-        _resp = input("Type YES to continue, anything else to abort: ")
-        if _resp.strip() != "YES":
-            print("Aborted.")
-            sys.exit(1)
-    elif os.environ.get("CONFIRM_PROD_RUN") != "YES":
-        print("Refusing to run against production in non-interactive mode. Set CONFIRM_PROD_RUN=YES to override.")
-        sys.exit(1)
-    os.environ["USE_PROD_DB"] = "1"
+# --prod must load .env.production before utils.db is imported, or the
+# client is built from the local .env settings.
+if "--prod" in sys.argv[1:]:
+    confirm_prod_run(full_prod=True)
+    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
     print("🔥 Using PRODUCTION database")
 elif os.environ.get("USE_PROD_DB") == "1":
     print("🔥 Using PRODUCTION database (USE_PROD_DB=1)")
