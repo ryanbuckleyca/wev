@@ -1356,6 +1356,76 @@ def add_other_language_mission(
         result.statements.append(match)
 
 
+_OTHER_LANGUAGE_NAMES = {"en": "English", "fr": "French"}
+_OTHER_LANGUAGE_SYSTEM = (
+    "You copy text from an organization's own web page. You never translate, summarize or reword."
+)
+_OTHER_LANGUAGE_PROMPT = """The organization "{name}" says this about itself in {src_name} on its own website:
+
+{text}
+
+Below is the {dst_name} version of that page. Copy, word for word, the passage on it that says the same thing in {dst_name}: the same sentences, exactly as written there. Do not translate anything yourself. If the page has no such passage, answer null.
+
+PAGE ({url}):
+{page}
+
+Return ONLY a JSON object: {{"text": "..."}} or {{"text": null}}."""
+
+
+def find_other_language_text(
+    name: str,
+    text: str,
+    source_url: str,
+    lang: str,
+    *,
+    fetch_direct: DirectFetcher | None = None,
+    complete: Completer | None = None,
+) -> tuple[str, str] | None:
+    """The employer's own *lang* version of *text*, from its site: (text, url).
+
+    *text* was found on *source_url*. Bilingual sites link each page to its
+    translation (``hreflang`` links or an EN/FR switcher); that page is
+    fetched, the model copies the matching passage, and it is kept only if
+    it is on the page word for word and in *lang*. Best effort: None when the
+    page has no such link, cannot be fetched, or has no matching passage.
+    """
+    if lang not in _OTHER_LANGUAGE_NAMES or not text or not source_url:
+        return None
+    direct = fetch_direct or http_page_fetcher
+    try:
+        page = direct(source_url)
+    except Exception as exc:  # pragma: no cover - fetchers return None on failure
+        logger.info("org_values: could not fetch %s: %s", source_url, exc)
+        return None
+    if page is None:
+        return None
+    hosts = employer_hosts(source_url, page.url)
+    alt_url = next((u for code, u in page.alternates if code == lang and host_allowed(u, hosts)), None)
+    if not alt_url:
+        return None
+    complete = complete or default_completer()
+    if complete is None:
+        return None
+    alt = direct(alt_url)
+    if alt is None or not host_allowed(alt.url, hosts) or (alt.lang and alt.lang != lang):
+        return None
+    src = "fr" if lang == "en" else "en"
+    prompt = _OTHER_LANGUAGE_PROMPT.format(
+        name=name, text=text, src_name=_OTHER_LANGUAGE_NAMES[src], dst_name=_OTHER_LANGUAGE_NAMES[lang],
+        url=alt.url, page=alt.text[:MAX_PROMPT_TEXT_CHARS])
+    try:
+        data = _parse_json_object(complete(prompt, _OTHER_LANGUAGE_SYSTEM)) or {}
+    except Exception as exc:
+        logger.info("org_values: other-language lookup failed for %r: %s", name, exc)
+        return None
+    found = re.sub(r"\s+", " ", str(data.get("text") or "")).strip()
+    if len(found) < 10 or not _in_page(found, alt.text):
+        return None
+    if _statement_lang(found, alt.lang, lang) != lang:
+        return None
+    return found, alt.url
+
+
 # Pages a mission is published on, by homepage link: mission/vision/mandate
 # pages first, then about pages (the homepage itself is read too).
 _MISSION_LINK_RE = re.compile(r"(?i)mission|(?<![a-z])vision|mandat|purpose|raison")

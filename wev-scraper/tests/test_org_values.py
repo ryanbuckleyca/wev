@@ -1110,3 +1110,68 @@ def test_mission_lookup_stays_on_the_employers_site_and_caps_fetches():
     # mission/vision/mandate pages before about pages
     assert fetched[1:] == ["https://cc.example.ca/vision/", "https://cc.example.ca/mandat/",
                            "https://cc.example.ca/purpose/"]
+
+
+# ---------------------------------------------------------------------------
+# The employer's own other-language version of a text (not a translation)
+# ---------------------------------------------------------------------------
+
+_EFC_EN = ("Environment Funders Canada catalyzes funders to respond to environmental crises "
+           "with ambitious and innovative solutions.")
+_EFC_FR = ("Environnement Funders Canada incite les bailleurs de fonds à répondre aux crises "
+           "environnementales par des solutions ambitieuses et novatrices.")
+
+
+def _efc_site(alternates=(("fr", "https://environmentfunders.ca/fr/a-propos/"),), fr_text=_EFC_FR):
+    from utils.org_values import ValuesPage
+
+    pages = {
+        "https://environmentfunders.ca/about/": ValuesPage(
+            url="https://environmentfunders.ca/about/", text=f"What We Do\n{_EFC_EN}", lang="en",
+            alternates=tuple(alternates)),
+        "https://environmentfunders.ca/fr/a-propos/": ValuesPage(
+            url="https://environmentfunders.ca/fr/a-propos/", text=f"Ce que nous faisons\n{fr_text}", lang="fr"),
+    }
+    return pages.get
+
+
+def test_the_other_language_text_is_copied_from_the_linked_page():
+    from utils.org_values import find_other_language_text
+
+    found = find_other_language_text(
+        "EFC", _EFC_EN, "https://environmentfunders.ca/about/", "fr",
+        fetch_direct=_efc_site(), complete=lambda prompt, system: json.dumps({"text": _EFC_FR}))
+    assert found == (_EFC_FR, "https://environmentfunders.ca/fr/a-propos/")
+
+
+def test_a_translation_the_model_made_itself_is_not_kept():
+    from utils.org_values import find_other_language_text
+
+    made_up = "EFC pousse les bailleurs de fonds à agir face aux crises de l'environnement."
+    found = find_other_language_text(
+        "EFC", _EFC_EN, "https://environmentfunders.ca/about/", "fr",
+        fetch_direct=_efc_site(), complete=lambda prompt, system: json.dumps({"text": made_up}))
+    assert found is None
+
+
+def test_no_language_link_means_no_lookup():
+    from utils.org_values import find_other_language_text
+
+    def never(prompt, system):
+        raise AssertionError("the model should not be asked")
+
+    assert find_other_language_text(
+        "EFC", _EFC_EN, "https://environmentfunders.ca/about/", "fr",
+        fetch_direct=_efc_site(alternates=()), complete=never) is None
+
+
+def test_a_description_language_link_to_another_site_is_not_followed():
+    from utils.org_values import find_other_language_text
+
+    def never(prompt, system):
+        raise AssertionError("the model should not be asked")
+
+    assert find_other_language_text(
+        "EFC", _EFC_EN, "https://environmentfunders.ca/about/", "fr",
+        fetch_direct=_efc_site(alternates=(("fr", "https://translate.example.com/efc"),)),
+        complete=never) is None
