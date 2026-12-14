@@ -910,6 +910,20 @@ def _in_read_text(mission: str, read_text: str) -> bool:
     return bool(needle) and f" {needle} " in f" {normalize_for_match(read_text or '')} "
 
 
+def _model_mission_beats_mandate(current: dict, mandate: str, flags: list, read_text: str, is_vision) -> bool:
+    """The model's mission is not that mandate (by its own flag or its text),
+    is not a vision, and is word for word in what it read."""
+    from utils.org_values import normalize_for_match
+
+    if MISSION_FROM_MANDATE in flags:
+        return False
+    same = normalize_for_match(mandate.rstrip("."))
+    return any(
+        isinstance(m, str) and m.strip() and not is_vision(m) and _in_read_text(m, read_text)
+        and normalize_for_match(m.strip().rstrip(".")) != same
+        for m in current.values())
+
+
 def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResult:
     """Keep a mission only if the organization's own words back it.
 
@@ -942,8 +956,14 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
     flags = list(result.get("flags") or [])
     current = {"en": result.get("mission_statement_en"), "fr": result.get("mission_statement_fr")}
 
-    if statements:
-        primary = min(statements, key=lambda st: MISSION_KINDS.index(st["kind"]))
+    primary = min(statements, key=lambda st: MISSION_KINDS.index(st["kind"])) if statements else None
+    if primary and primary["kind"] == "mandate" and _model_mission_beats_mandate(
+            current, str(primary["text"]), flags, read_text, is_vision):
+        # The site's pages had only a mandate, but the model found a labelled
+        # mission elsewhere in its own evidence (e.g. a strategic plan): the
+        # mission wins (checked word for word below).
+        primary = None
+    if primary:
         text = str(primary["text"]).strip()
         # Short texts are too short to detect: fall back to the language the
         # values step recorded for the employer's pages.
