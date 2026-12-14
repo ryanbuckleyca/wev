@@ -2841,6 +2841,37 @@ def test_a_mission_from_a_policy_page_is_not_used_and_a_tagline_is_trimmed():
     assert dropped["mission_statement_en"] is None
     assert trimmed["mission_statement_fr"] == "La mission de Regroup’elles est d’offrir aux femmes un hébergement sécuritaire."
 
+
+def test_a_labelled_mission_wins_over_a_mandate_and_a_mandate_alone_is_flagged():
+    from utils.organization_assessment import verify_mission
+
+    mandate = {"kind": "mandate", "heading": "PIBO Mandate", "url": "https://pibo.ca/en/about-pibo/", "lang": "en",
+               "text": "To conduct long-term migration monitoring research on Pelee Island."}
+    mission = {"kind": "mission", "heading": "Mission", "url": "https://pibo.ca/plan.pdf", "lang": "en",
+               "text": "PIBO collects and collates scientific data related to migratory bird studies."}
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        both = verify_mission(_with_mission(statements=[mandate, mission]), "")
+        alone = verify_mission(_with_mission(statements=[mandate]), "")
+    assert both["mission_statement_en"] == mission["text"]
+    assert "mission_from=mandate" not in both["flags"]
+    assert alone["mission_statement_en"] == mandate["text"]
+    assert "mission_from=mandate" in alone["flags"]
+
+
+def test_the_models_mandate_flag_is_kept_when_its_mission_is_verified():
+    from utils.organization_assessment import verify_mission
+
+    text = "To serve as an educational centre for the public."
+    result = verify_mission(_with_mission(en=text, flags=("mission via=extracted", "mission_from=mandate")),
+                            f"PIBO Mandate: {text}")
+    assert "mission_from=mandate" in result["flags"]
+
+
+def test_the_prompt_prefers_a_labelled_mission_over_a_mandate():
+    from utils.organization_assessment import _FLAGS_RULES
+
+    assert "MISSION OVER MANDATE" in _FLAGS_RULES and "mission_from=mandate" in _FLAGS_RULES
+
 def test_other_listings_on_a_directory_site_are_not_the_orgs_own():
     from utils.organization_assessment import _owned_by_org
 
@@ -2898,3 +2929,29 @@ def test_a_website_without_a_scheme_is_the_same_site():
 
     assert _owned_by_org("https://org.ca/mission", "org.ca/about")
     assert not _owned_by_org("https://rmjq.org/maison/two", "rmjq.org/maison/one")
+
+
+def test_a_labelled_mission_the_model_found_beats_a_mandate_on_the_site():
+    from utils.organization_assessment import verify_mission
+
+    mandate = {"kind": "mandate", "heading": "PIBO Mandate", "url": "https://pibo.ca/en/about-pibo/", "lang": "en",
+               "text": "To conduct long-term migration monitoring research on Pelee Island."}
+    mission = "PIBO collects and collates scientific data related to migratory bird studies."
+    result = verify_mission(_with_mission(en=mission, fr="PIBO recueille des données.", statements=[mandate]),
+                            f"Strategic Plan | https://pibo.ca/plan.pdf\n3. MISSION {mission}")
+    assert result["mission_statement_en"] == mission
+    assert "mission_from=mandate" not in result["flags"]
+    assert "mission_source=search" in result["flags"]
+
+
+def test_the_models_copy_of_the_mandate_does_not_beat_it():
+    from utils.organization_assessment import verify_mission
+
+    text = "To conduct long-term migration monitoring research on Pelee Island."
+    mandate = {"kind": "mandate", "heading": "PIBO Mandate", "url": "https://pibo.ca/en/about-pibo/", "lang": "en",
+               "text": text}
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        result = verify_mission(_with_mission(en=text, statements=[mandate]), f"PIBO Mandate {text}")
+    assert result["mission_statement_en"] == text
+    assert "mission_from=mandate" in result["flags"]
+    assert "mission_source=https://pibo.ca/en/about-pibo/" in result["flags"]
