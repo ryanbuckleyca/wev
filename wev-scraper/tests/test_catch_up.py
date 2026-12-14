@@ -107,6 +107,21 @@ def test_include_parked_returns_every_incomplete_org():
     assert [org["id"] for org, _ in eligible] == [1, 2]
 
 
+def test_non_sse_orgs_stay_out_of_the_queue():
+    rows = [
+        _complete_org(id=1, sector_id=None),
+        _complete_org(id=2, sector_id=None, governance_subtype="EXCLUDED_NON_SSE"),
+        _complete_org(id=3, sector_id=None, governance_subtype="EXCLUDED_NON_SSE",
+                      assessment_skip_reason="llm_error"),
+        _complete_org(id=4, sector_id=None, governance_subtype=None),
+    ]
+    with _patch_rows(rows):
+        eligible = find_unprocessed_organizations(include_parked=True)
+
+    # Unassessed orgs (no governance yet) are still queued: they may be SSE.
+    assert [org["id"] for org, _ in eligible] == [1, 4]
+
+
 def test_complete_orgs_are_never_queued_even_when_unparked():
     with _patch_rows([_complete_org(id=1, assessment_skip_reason=None)]):
         assert find_unprocessed_organizations() == []
@@ -1027,11 +1042,28 @@ def test_find_unprocessed_jobs_respects_skills_raw_contract(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
+def _import_process_unprocessed_jobs():
+    """Import the script without keeping what it does to os.environ.
+
+    The script targets production at import time (USE_PROD_DB=1 and the values
+    in .env.production); kept, that would leak into every later test.
+    """
+    import os
+
+    # It also reads the DB settings on import; a non-local placeholder keeps
+    # the "production URL can't be local" check happy where no
+    # .env.production exists (CI). Nothing here connects to it.
+    with patch.dict(os.environ, {"SUPABASE_URL": "https://db.test.invalid",
+                                 "SUPABASE_SECRET_KEY": "test"}):
+        from scripts.process_unprocessed import process_unprocessed_jobs
+    return process_unprocessed_jobs
+
+
 def test_process_unprocessed_jobs_routes_skills_only_to_skills_task():
     """A job with skills_raw=None and all other fields done must be routed via
     task='skills', not task='all'. With task='all' and no force flag the skills
     gate is bypassed and the job loops forever in the catch-up queue."""
-    from scripts.process_unprocessed import process_unprocessed_jobs
+    process_unprocessed_jobs = _import_process_unprocessed_jobs()
 
     skills_only_job = {
         "id": "skills-only-1",
@@ -1073,7 +1105,7 @@ def test_process_unprocessed_jobs_routes_skills_only_to_skills_task():
 
 def test_process_unprocessed_jobs_runs_skills_when_sse_deferred_for_missing_org():
     """Unresolved SSE (no organization_id) must not block skills extraction."""
-    from scripts.process_unprocessed import process_unprocessed_jobs
+    process_unprocessed_jobs = _import_process_unprocessed_jobs()
 
     job = {
         "id": "skills-sse-1",
@@ -1609,3 +1641,69 @@ def test_persist_keeps_evidence_for_committed_fields_when_the_values_write_fails
     fields = save.call_args[0][3]
     assert "sector_id" in fields
     assert not {"values_raw", "values_list"} & set(fields)
+
+
+def test_org_checked_and_found_no_description_of_its_own_is_complete():
+    org = _complete_org(description_en=None, description=None, description_fr=None,
+                        sse_details={"flags": ["description via=absent"]})
+    assert find_missing_org_fields(org) == []
+
+
+def test_no_description_found_is_recorded_on_existing_sse_details():
+    org = _complete_org(description_en=None, description=None, description_fr=None,
+                        sse_details={"flags": ["model:x", "description via=inferred"], "confidence": 0.8})
+    outcome = AssessmentOutcome(
+        {"canonical_name": "X", "flags": ["description via=absent", "description_unverified"]}, None)
+    with patch("utils.organization_assessment._result_to_db_fields",
+               return_value={"description_en": None, "sse_details": {"flags": []}}), patch(
+        "utils.organization_assessment._attach_org_language", side_effect=lambda row, *a, **k: row,
+    ):
+        filtered = filter_assessment_update_fields(org, outcome)
+    assert filtered["sse_details"]["flags"] == ["model:x", "description via=absent", "description_unverified"]
+    assert filtered["sse_details"]["confidence"] == 0.8
+    assert find_missing_org_fields({**org, **filtered}) == []
+
+
+def test_catch_up_records_membership_even_when_details_are_stored():
+    from types import SimpleNamespace
+
+    from utils.catch_up import filter_assessment_update_fields
+
+    org = {"name": "Shoresh", "description_en": "x", "sector_id": "education-knowledge",
+           "governance_subtype": "GOV_4_1_MEMBER_NPO", "language": "en",
+           "sse_details": {"flags": ["description via=extracted", "membership=unconfirmed"]}}
+    result = {"canonical_name": "Shoresh", "slug": "shoresh", "website": None,
+              "description_en": None, "description_fr": None, "sse_rating": "strong_yes",
+              "flags": ["membership=open", "membership_source=https://shoresh.ca/membership"]}
+    with patch("utils.organization_assessment._result_to_db_fields", return_value={}):
+        fields = filter_assessment_update_fields(org, SimpleNamespace(result=result))
+    flags = fields["sse_details"]["flags"]
+    assert flags == ["description via=extracted", "membership=open",
+                     "membership_source=https://shoresh.ca/membership"]
+    assert "governance_subtype" not in fields
+
+
+def _filter_with(org, flags, db_fields):
+    outcome = AssessmentOutcome({"canonical_name": "X", "flags": flags}, None)
+    with patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields), patch(
+        "utils.organization_assessment._attach_org_language", side_effect=lambda row, *a, **k: row,
+    ):
+        return filter_assessment_update_fields(org, outcome)
+
+
+def test_a_filled_description_brings_its_source_page_onto_existing_sse_details():
+    org = _complete_org(description_en=None, description=None, description_fr=None,
+                        sse_details={"flags": ["model:x"], "confidence": 0.8})
+    flags = ["description via=extracted", "description_source=https://x.ca/about"]
+    filtered = _filter_with(org, flags, {"description_en": "X is a co-op.", "sse_details": {"flags": flags}})
+    assert filtered["description_en"] == "X is a co-op."
+    assert filtered["sse_details"]["flags"] == ["model:x", *flags]
+    assert filtered["sse_details"]["confidence"] == 0.8
+
+
+def test_no_description_found_is_recorded_when_only_french_was_missing():
+    org = _complete_org(description_fr=None, sse_details={"flags": ["model:x"]})
+    filtered = _filter_with(org, ["description via=absent"], {"description_fr": None, "sse_details": {"flags": []}})
+    assert filtered["sse_details"]["flags"] == ["model:x", "description via=absent"]
+    assert "description_fr" not in filtered
+    assert find_missing_org_fields({**org, **filtered}) == []

@@ -166,8 +166,10 @@ def format_governance_taxonomy_prompt() -> str:
         "governance types (e.g. a driver-owned ride-hailing app is "
         "GOV_1_1_WORKER_COOP with operational_tags [\"platform_coop\"]).",
         "3. EXCLUSIONS → EXCLUDED_NON_SSE when any apply: investor-owned / "
-        "private for-profits; top-down non-profits with self-perpetuating "
-        "donor/corporate boards and no worker or voting-member power; "
+        "private for-profits; top-down non-profits whose board answers to "
+        "a corporate parent or donor and no worker or voting-member power "
+        "(a non-profit whose directors are its only members keeps its GOV_4 "
+        "subtype: see MEMBERSHIP RULES); "
         "SETTLER-COLONIAL state entities (federal/provincial/municipal "
         "governments, Crown corporations, state-owned utilities, hospital authorities and ministry-run "
         "facilities with government-appointed boards, public universities/colleges as state institutions) — NOT "

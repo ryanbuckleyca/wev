@@ -5,26 +5,16 @@ Prefer database triggers on profiles/jobs for production. These helpers exist fo
 manual or webhook-style invocations using the service role.
 """
 
-import os
 import sys
+from pathlib import Path
 
-# --prod must be checked before utils.db is imported so USE_PROD_DB is set
+from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+
+# --prod must load .env.production before utils.db is imported, or the
+# client is built from the local .env settings.
 if "--prod" in sys.argv[1:]:
-    _confirm = os.environ.get("CONFIRM_PROD_RUN")
-    if sys.stdin.isatty():
-        print("\nWARNING: You are about to run against the PRODUCTION database.")
-        print("This will modify real data.\n")
-        _resp = input("Type YES to continue, anything else to abort: ")
-        if _resp.strip() != "YES":
-            print("Aborted.")
-            sys.exit(1)
-    elif _confirm != "YES":
-        print(
-            "Refusing to run against production in non-interactive mode. "
-            "Set CONFIRM_PROD_RUN=YES to override."
-        )
-        sys.exit(1)
-    os.environ["USE_PROD_DB"] = "1"
+    confirm_prod_run(full_prod=True)
+    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
     print("🔥 Using PRODUCTION database")
 else:
     print("🧪 Using TEST database")
