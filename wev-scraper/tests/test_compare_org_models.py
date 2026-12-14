@@ -47,3 +47,16 @@ def test_a_rebuilt_file_keeps_verdicts_on_unchanged_answers_and_the_notes(tmp_pa
     assert "back to ?: description (fr)." in text
     assert "_found on https://x.ca/a-propos_" in text
     assert "### mission (fr)" in text
+
+
+def test_a_rebuild_keeps_your_should_be_corrections_in_their_sections():
+    from scripts.compare_org_models import _corrections, _with_corrections
+
+    old = ("### SSE rating\n\n- flash: strong_yes\n- should be weak_yes, membership unconfirmed\n\n"
+           "### description (en)\n\nflash:\n> x\n> should be: \"Line one.\nLine two.\" (source: https://x.ca)\n\n"
+           "### language\n\n- flash: en\n")
+    new = "### SSE rating\n\n- flash: weak_yes\n\n### description (en)\n\nflash:\n> y\n\n### language\n\n- flash: en\n"
+    got = _with_corrections(new, _corrections(old))
+    assert "- flash: weak_yes\n\n- should be weak_yes, membership unconfirmed\n\n### description (en)" in got
+    assert '> should be: "Line one.\nLine two." (source: https://x.ca)\n\n### language' in got
+    assert got.count("should be") == 2

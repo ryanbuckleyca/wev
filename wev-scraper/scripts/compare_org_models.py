@@ -277,8 +277,49 @@ def _file_verdicts(text: str) -> dict[str, str]:
     return out
 
 
+_SHOULD_BE_RE = re.compile(r"^[ \t]*(?:[->][ \t]*)?should be\b", re.I)
+
+
+def _corrections(text: str) -> dict[str, list[str]]:
+    """Your "should be" lines in each answer section ("### heading" → lines), up to the next heading."""
+    out: dict[str, list[str]] = {}
+    section, grab = None, False
+    for line in text.split("\n"):
+        if line.startswith(("### ", "## ")):
+            section, grab = (line if line.startswith("### ") else None), False
+            continue
+        if section and _SHOULD_BE_RE.match(line):
+            grab = True
+        if section and grab:
+            out.setdefault(section, []).append(line)
+    return {k: v for k, v in ((k, "\n".join(v).strip("\n").split("\n")) for k, v in out.items()) if any(v)}
+
+
+def _with_corrections(text: str, corrections: dict[str, list[str]]) -> str:
+    """*text* with each section's corrections put back at the end of that section."""
+    lines = text.split("\n")
+    out: list[str] = []
+    section = None
+
+    def flush() -> None:
+        if section in corrections:
+            while out and not out[-1].strip():
+                out.pop()
+            out.extend(["", *corrections[section], ""])
+
+    for line in lines:
+        if line.startswith(("### ", "## ")):
+            flush()
+            section = line if line.startswith("### ") else None
+        out.append(line)
+    flush()
+    return "\n".join(out)
+
+
 def _rebuilt(old_text: str, new_text: str, prev: dict | None, rec: dict) -> str:
-    """The new file, with each verdict whose answers did not change and the old notes."""
+    """The new file, with each verdict whose answers did not change, your
+    "should be" corrections (always: they are the right answer) and the old notes."""
+    new_text = _with_corrections(new_text, _corrections(old_text.split("\n## Notes\n", 1)[0]))
     kept = {f: v for f, v in _file_verdicts(old_text).items()
             if prev and all((prev.get(m) or {}).get(f) == rec[m].get(f) for m in ("flash", "lite"))}
     lines = new_text.split("\n")
