@@ -15,6 +15,7 @@ def test_the_prompt_keeps_licences_and_required_languages(monkeypatch):
     monkeypatch.setenv("SKILLS_RAW_PROMPT_VARIANT", "v5")
     rules = get_skills_raw_extraction_rules()
     assert "permis de conduire" in rules and "hygiène et salubrité" in rules
+    assert "not as the activity" in rules
     assert "français oral et écrit" in rules
 
 

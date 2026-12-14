@@ -168,7 +168,7 @@ def _extract_response_data(response):
 # job_title/description are loaded so override updates can preserve them when
 # a scrape returns empty or placeholder values (see preserve_core_fields_on_empty_scrape).
 _EXISTING_JOB_COLUMNS = (
-    "id, listing_url, job_title, description, summary, sse_rating, sse_details, is_sse"
+    "id, listing_url, job_title, description, summary, sse_rating, sse_details, is_sse, skills_raw"
 )
 
 
@@ -315,6 +315,14 @@ def _build_update_row(job, source_id, existing_data, *, organization_id=None):
     # title/description with empty or placeholder scrape output on override.
     from utils.job_quality import preserve_core_fields_on_empty_scrape
     row = preserve_core_fields_on_empty_scrape(row, existing_data)
+
+    # A thin posting stored no skills ([] counts as done). When a re-scrape
+    # brings real posting text, extract them again (NULL = not extracted yet).
+    from utils.job_quality import MIN_POSTING_CHARS, posting_text
+    if (existing_data.get("skills_raw") == []
+            and len(posting_text(existing_data.get("description"))) < MIN_POSTING_CHARS
+            and len(posting_text(row.get("description"))) >= MIN_POSTING_CHARS):
+        row["skills_raw"] = None
 
     # When resolution returned nothing, drop organization_id so existing
     # DB value is preserved rather than overwritten with NULL.
