@@ -454,7 +454,7 @@ def main() -> int:
         }
         prev = earlier.get(org["id"])
         if prev and not (f_ans and l_ans):
-            print(f"  → values not compared ({rec['error']}); keeping the earlier answers", flush=True)
+            print(f"  → not compared again ({rec['error']}); keeping the earlier answers", flush=True)
             flash_failures += f_ans is None
             if flash_failures >= 2:
                 print("Flash failed twice in a row, probably out of quota. Stopping; re-run later to continue.")
