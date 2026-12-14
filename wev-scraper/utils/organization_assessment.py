@@ -1024,7 +1024,8 @@ _HOME_PATH_PARTS = frozenset({"en", "fr", "en-ca", "fr-ca", "home", "accueil", "
 def _is_listing_page(website: str) -> bool:
     """The website is a page deep in another site (a directory listing such as
     rmjq.org/maison/one), not an employer's own site: only that page is its own."""
-    path = re.sub(r"^https?://[^/]+", "", (website or "").strip().lower()).split("?", 1)[0].split("#", 1)[0]
+    # With or without a scheme ("org.ca/about" is the same site as "https://org.ca/about").
+    path = re.sub(r"^(?:https?://)?[^/]+", "", (website or "").strip().lower()).split("?", 1)[0].split("#", 1)[0]
     parts = [p for p in path.split("/") if p and p not in _HOME_PATH_PARTS]
     return len(parts) >= 2
 
@@ -1123,20 +1124,39 @@ def _text_flag(flag: object, field: str) -> bool:
     return isinstance(flag, str) and flag.startswith((f"{field} via=", f"{field}_"))
 
 
-def _stored_verified(org: dict, field: str) -> bool:
-    """The stored description / mission was found on the org's own pages."""
+def _stored_verified(org: dict, field: str) -> set[str]:
+    """The languages of the stored description / mission found on the org's own pages.
+
+    ``<field>_source=<url>`` covers the stored text except a language flagged
+    ``<field>_translated=<lang>``; ``<field>_source_<lang>=<url>`` covers that
+    language only. A page link, not "search": a match somewhere in the search
+    results may have been another site's text.
+    """
     details = org.get("sse_details")
-    flags = details.get("flags") if isinstance(details, dict) else None
-    # A page link, not "search": a match somewhere in the search results may
-    # have been another site's text.
-    return any(isinstance(f, str) and f.startswith(f"{field}_source=") and "://" in f for f in flags or [])
+    flags = [f for f in (details.get("flags") if isinstance(details, dict) else None) or [] if isinstance(f, str)]
+
+    def on_page(prefix: str) -> bool:
+        return any(f.startswith(prefix) and "://" in f for f in flags)
+
+    langs = {lang for lang in ("en", "fr") if on_page(f"{field}_source_{lang}=")}
+    if on_page(f"{field}_source="):
+        langs |= {lang for lang in ("en", "fr") if f"{field}_translated={lang}" not in flags}
+    return langs
 
 
-def _restore_stored_text_flags(details: dict, org: dict, fields: list[str]) -> dict:
-    """Put back the stored provenance flags of the texts kept from the row."""
+def _restore_stored_text_flags(details: dict, org: dict, kept: dict[str, set[str]]) -> dict:
+    """Put back the stored provenance flags of the texts kept from the row
+    (*kept*: field → languages kept), without those of a cleared language."""
     stored = (org.get("sse_details") or {}).get("flags") or []
-    flags = [f for f in details.get("flags") or [] if not any(_text_flag(f, x) for x in fields)]
-    flags += [f for f in stored if any(_text_flag(f, x) for x in fields)]
+    flags = [f for f in details.get("flags") or [] if not any(_text_flag(f, x) for x in kept)]
+    for f in stored:
+        field = next((x for x in kept if _text_flag(f, x)), None)
+        if field is None:
+            continue
+        cleared = [lang for lang in ("en", "fr") if lang not in kept[field]]
+        if any(f.startswith((f"{field}_source_{lang}=", f"{field}_translated={lang}")) for lang in cleared):
+            continue
+        flags.append(f)
     return {**details, "flags": flags}
 MEMBERSHIP_STATES = ("open", "closed", "unconfirmed")
 MEMBERSHIP_FLAG = "membership="
@@ -3302,19 +3322,28 @@ class OrganizationAssessor(BaseGroundedClassifier):
         description_rejected = "description via=absent" in (result.get("flags") or [])
         # ...unless this run read none of the org's own pages and the stored
         # text was verified on them before: no evidence is not counter-evidence.
+        # Kept per language: a verified French is not lost because the English
+        # beside it was never verified, nor does it vouch for that English.
         rejected = {"mission": mission_rejected, "description": description_rejected}
-        kept = [field for field, gone in rejected.items()
-                if gone and OWN_PAGES_UNREAD in flags and _stored_verified(org, field)]
+        kept = {field: langs for field, gone in rejected.items()
+                if gone and OWN_PAGES_UNREAD in flags and (langs := _stored_verified(org, field))}
+        columns = {"mission": "mission_statement", "description": "description"}
+        for field, gone in rejected.items():
+            if not gone:
+                continue
+            col, langs = columns[field], kept.get(field, set())
+            for lang in ("en", "fr"):
+                if lang in langs:
+                    updates.pop(f"{col}_{lang}", None)
+                else:
+                    updates[f"{col}_{lang}"] = None
+            legacy = next((org.get(f"{col}_{lang}") for lang in ("en", "fr") if lang in langs), None)
+            if legacy and legacy == org.get(col):
+                updates.pop(col, None)
+            else:
+                updates[col] = legacy
         mission_rejected = mission_rejected and "mission" not in kept
         description_rejected = description_rejected and "description" not in kept
-        if mission_rejected:
-            updates.update(mission_statement_en=None, mission_statement_fr=None, mission_statement=None)
-        if description_rejected:
-            updates.update(description_en=None, description_fr=None, description=None)
-        for key in (*(("mission_statement_en", "mission_statement_fr", "mission_statement")
-                      if "mission" in kept else ()),
-                    *(("description_en", "description_fr", "description") if "description" in kept else ())):
-            updates.pop(key, None)
         updates = _merge_sse_details_preserving_reasoning(updates, org.get("sse_details"))
         if kept and isinstance(updates.get("sse_details"), dict):
             updates["sse_details"] = _restore_stored_text_flags(updates["sse_details"], org, kept)
