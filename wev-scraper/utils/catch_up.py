@@ -144,6 +144,7 @@ def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
 
 
 _DESCRIPTION_ABSENT_FLAG = "description via=absent"
+_MEMBERSHIP_PREFIXES = ("membership=", "membership_source=", "membership_unverified")
 
 
 def _description_checked_absent(org: Dict[str, Any]) -> bool:
@@ -273,11 +274,18 @@ def filter_assessment_update_fields(
     outcome: Any,
 ) -> Dict[str, Any]:
     """Return assessor DB fields to write — only those still missing on *org*."""
-    from utils.organization_assessment import _attach_org_language, _result_to_db_fields
+    from utils.organization_assessment import (
+        AssessmentOutcome,
+        _attach_org_language,
+        _result_to_db_fields,
+        keep_stored_membership,
+    )
 
     filtered: Dict[str, Any] = {}
     if not outcome.result:
         return filtered
+    # A run that read none of the org's pages keeps its verified membership.
+    outcome = AssessmentOutcome(keep_stored_membership(outcome.result, org), getattr(outcome, "skip_reason", None))
     db_fields = _result_to_db_fields(outcome.result)
 
     # Catch-up used to skip name-based language classification; LLM public_language
@@ -325,6 +333,20 @@ def filter_assessment_update_fields(
         stored["flags"] = [*kept, *(f for f in result_flags
                                     if isinstance(f, str) and f.lower().startswith(("description via=", "description_")))]
         filtered["sse_details"] = stored
+
+    # Membership (who votes, for non-profits): record what this run found even
+    # when the row already has sse_details, so the review list stays current.
+    # Governance itself is not changed here (catch-up fills missing fields only).
+    membership = [f for f in result_flags if isinstance(f, str) and f.startswith(_MEMBERSHIP_PREFIXES)]
+    if membership:
+        base = filtered.get("sse_details") or org.get("sse_details")
+        if isinstance(base, dict):
+            stored = dict(base)
+            kept = [f for f in stored.get("flags") or []
+                    if not (isinstance(f, str) and f.startswith(_MEMBERSHIP_PREFIXES))]
+            stored["flags"] = [*kept, *membership]
+            stored["membership"] = (db_fields.get("sse_details") or {}).get("membership")
+            filtered["sse_details"] = stored
 
     # Values: replace the whole group when this run checked published values
     # and the row never had (values_raw NULL). That also clears Knowdell lists

@@ -2595,6 +2595,145 @@ def test_a_run_that_read_none_of_the_orgs_pages_still_clears_an_unverified_descr
     assert update["description_en"] is None
     assert update["description"] is None
 
+# ── Membership: member governance only on the organization's own word ──────
+
+_MEMBERS_PAGE = ("https://shoresh.ca/membership",
+                 "Membership | https://shoresh.ca/membership\nBecome a member! Members vote at our "
+                 "Annual General Meeting and elect the Board of Directors.")
+
+
+def _npo(state, quote=None, subtype="GOV_4_1_MEMBER_NPO"):
+    return {"canonical_name": "Shoresh", "governance_subtype": subtype, "governance_category": "GOV_4",
+            "sse_rating": "strong_yes", "membership": state, "membership_evidence": quote,
+            "flags": ["description via=extracted"]}
+
+
+def _membership_flags(result):
+    return [f for f in result["flags"] if f.startswith("membership")]
+
+
+def test_open_membership_shown_on_the_orgs_own_page_is_confirmed():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "Members vote at our Annual General Meeting"), [_MEMBERS_PAGE])
+    assert _membership_flags(result) == ["membership=open", "membership_source=https://shoresh.ca/membership"]
+    assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
+    assert result["evidence"]["membership"]["source_url"] == "https://shoresh.ca/membership"
+
+
+def test_a_membership_claim_not_on_the_orgs_pages_is_unconfirmed():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "Anyone can join and vote"), [_MEMBERS_PAGE])
+    assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
+    assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
+    assert result["sse_rating"] == "strong_yes"
+
+
+def test_no_membership_evidence_keeps_the_subtype_but_marks_it_unconfirmed():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo(None), [])
+    assert _membership_flags(result) == ["membership=unconfirmed"]
+    assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
+
+
+def test_directors_as_the_only_members_fails_the_quebec_test():
+    from utils.organization_assessment import verify_membership
+
+    page = ("https://example.org/bylaws", "Bylaws | https://example.org/bylaws\n"
+            "The members of the Corporation shall be the directors of the Corporation.")
+    result = verify_membership(
+        _npo("closed", "The members of the Corporation shall be the directors of the Corporation."), [page])
+    assert "membership=closed" in result["flags"]
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+    assert result["sse_rating"] == "no"
+
+
+def test_membership_is_only_recorded_for_non_profits():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "x", subtype="GOV_1_1_WORKER_COOP"), [_MEMBERS_PAGE])
+    assert _membership_flags(result) == []
+    assert result["membership"] is None
+
+
+def test_the_prompt_explains_membership_with_the_quebec_test():
+    from utils.organization_assessment import _MEMBERSHIP_RULES, _build_assessment_prompt
+
+    prompt = _build_assessment_prompt("Shoresh", "Toronto", "ON", job_title="")
+    assert _MEMBERSHIP_RULES in prompt
+    assert "directors are their only members" in _MEMBERSHIP_RULES
+
+
+def test_a_model_exclusion_for_membership_without_evidence_is_flagged():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(
+        _npo("closed", "Our directors are the members of the corporation.", subtype="EXCLUDED_NON_SSE"),
+        [_MEMBERS_PAGE])
+    assert "membership_unverified" in result["flags"]
+
+
+def test_a_few_generic_words_are_not_membership_evidence():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "Board of Directors"),
+                               [("https://shoresh.ca/about", "About | https://shoresh.ca/about\nBoard of Directors")])
+    assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
+
+
+def test_closed_membership_drops_the_member_governed_reasoning():
+    from utils.organization_assessment import verify_membership
+
+    quote = "The members of the Corporation shall be the directors of the Corporation."
+    org = {**_npo("closed", quote), "governance_confidence": 0.8,
+           "governance_reasoning": "Community non-profit with members."}
+    result = verify_membership(org, [("https://example.org/bylaws", quote)])
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+    assert result["governance_reasoning"] is None and result["governance_confidence"] is None
+
+
+def test_the_prompt_leaves_the_membership_exclusion_to_code():
+    from utils.organization_assessment import _MEMBERSHIP_RULES
+
+    assert "closed -> EXCLUDED_NON_SSE" not in _MEMBERSHIP_RULES
+    assert "Never choose EXCLUDED_NON_SSE because of its board or membership" in _MEMBERSHIP_RULES
+
+
+def test_the_membership_quote_is_stored_with_the_row():
+    from utils.organization_assessment import _result_to_db_fields, verify_membership
+
+    base = _parse_response(_assessment_json(), "Shoresh")
+    result = verify_membership({**base, **_npo("open", "Members vote at our Annual General Meeting")},
+                               [_MEMBERS_PAGE])
+    stored = _result_to_db_fields(result)["sse_details"]["membership"]
+    assert stored == {"state": "open", "quote": "Members vote at our Annual General Meeting",
+                      "source_url": "https://shoresh.ca/membership"}
+
+
+def test_a_model_exclusion_with_a_found_closed_quote_keeps_the_membership_record():
+    from utils.organization_assessment import verify_membership
+
+    quote = "The members of the Corporation shall be the directors of the Corporation."
+    result = verify_membership(_npo("closed", quote, subtype="EXCLUDED_NON_SSE"),
+                               [("https://example.org/bylaws", quote)])
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+    assert result["membership"] == "closed"
+    assert "membership=closed" in result["flags"]
+    assert "membership_source=https://example.org/bylaws" in result["flags"]
+    assert result["evidence"]["membership"]["quote"] == quote
+
+
+def test_a_model_exclusion_with_an_unfound_closed_quote_is_listed_to_check():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(
+        _npo("closed", "Our directors are the members of the corporation.", subtype="EXCLUDED_NON_SSE"),
+        [_MEMBERS_PAGE])
+    assert result["membership"] == "unconfirmed"
+    assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
+
 
 def test_a_published_version_too_long_to_keep_whole_leaves_the_translation():
     from utils.organization_assessment import use_published_other_language
@@ -2616,3 +2755,41 @@ def test_another_numbered_facebook_profile_is_not_the_orgs_own():
     assert _owned_by_org("https://facebook.com/profile.php?id=111&ref=share", website)
     assert not _owned_by_org("https://www.facebook.com/profile.php?id=222", website)
     assert not _owned_by_org("https://www.facebook.com/profile.php?id=1112", website)
+
+
+def _blind_run(subtype="GOV_4_1_MEMBER_NPO"):
+    return {**_npo("open", "", subtype=subtype),
+            "flags": ["membership_unverified", "membership=unconfirmed", "own_pages_unread"]}
+
+
+_STORED_CLOSED = {"sse_details": {
+    "flags": ["membership=closed", "membership_source=https://example.org/bylaws"],
+    "membership": {"state": "closed", "quote": "The members of the Corporation shall be the directors.",
+                   "source_url": "https://example.org/bylaws"}}}
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_keeps_its_verified_membership():
+    from utils.organization_assessment import keep_stored_membership
+
+    result = keep_stored_membership(_blind_run(), _STORED_CLOSED)
+    assert _membership_flags(result) == ["membership=closed", "membership_source=https://example.org/bylaws"]
+    assert result["evidence"]["membership"]["quote"].startswith("The members of the Corporation")
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+
+
+def test_a_run_that_read_the_orgs_pages_replaces_the_stored_membership():
+    from utils.organization_assessment import keep_stored_membership
+
+    run = {**_blind_run(), "flags": ["membership=open", "membership_source=https://example.org/join"]}
+    assert keep_stored_membership(run, _STORED_CLOSED) is run
+
+
+def test_prefetched_search_blocks_from_other_sites_are_not_the_orgs_own():
+    from utils.organization_assessment import _prefetched_owned
+
+    text = ("About | https://riverside.coop/about\nMembers vote at our AGM every June.\n\n"
+            "Other | https://elsewhere.example/bylaws\nThe members shall be the directors.")
+    owned = _prefetched_owned(text, "https://riverside.coop")
+    assert [u for u, _ in owned] == ["https://riverside.coop/about"]
+    assert _prefetched_owned("Plain page text.", "https://riverside.coop") == [
+        ("https://riverside.coop", "Plain page text.")]

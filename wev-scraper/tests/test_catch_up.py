@@ -1664,6 +1664,25 @@ def test_no_description_found_is_recorded_on_existing_sse_details():
     assert find_missing_org_fields({**org, **filtered}) == []
 
 
+def test_catch_up_records_membership_even_when_details_are_stored():
+    from types import SimpleNamespace
+
+    from utils.catch_up import filter_assessment_update_fields
+
+    org = {"name": "Shoresh", "description_en": "x", "sector_id": "education-knowledge",
+           "governance_subtype": "GOV_4_1_MEMBER_NPO", "language": "en",
+           "sse_details": {"flags": ["description via=extracted", "membership=unconfirmed"]}}
+    result = {"canonical_name": "Shoresh", "slug": "shoresh", "website": None,
+              "description_en": None, "description_fr": None, "sse_rating": "strong_yes",
+              "flags": ["membership=open", "membership_source=https://shoresh.ca/membership"]}
+    with patch("utils.organization_assessment._result_to_db_fields", return_value={}):
+        fields = filter_assessment_update_fields(org, SimpleNamespace(result=result))
+    flags = fields["sse_details"]["flags"]
+    assert flags == ["description via=extracted", "membership=open",
+                     "membership_source=https://shoresh.ca/membership"]
+    assert "governance_subtype" not in fields
+
+
 def _filter_with(org, flags, db_fields):
     outcome = AssessmentOutcome({"canonical_name": "X", "flags": flags}, None)
     with patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields), patch(
