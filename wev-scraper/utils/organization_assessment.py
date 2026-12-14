@@ -1005,9 +1005,16 @@ def _set_description_flags(flags: list, via: str, *extra: str) -> list:
     return [*kept, f"description via={via}", *extra]
 
 
+# Query parameters that name the profile itself on a shared host
+# (facebook.com/profile.php?id=111); every other parameter is tracking.
+_PROFILE_ID_PARAMS = frozenset({"id"})
+
+
 def _norm_url(url: str | None) -> str:
     u = re.sub(r"^https?://(www\.)?", "", (url or "").strip().lower())
-    return u.split("#", 1)[0].split("?", 1)[0].rstrip("/")
+    base, _, query = u.split("#", 1)[0].partition("?")
+    ids = sorted(p for p in query.split("&") if p.split("=", 1)[0] in _PROFILE_ID_PARAMS)
+    return base.rstrip("/") + ("?" + "&".join(ids) if ids else "")
 
 
 def _owned_by_org(url: str | None, website: str | None) -> bool:
@@ -1243,7 +1250,9 @@ def use_published_other_language(
             continue
         found = find_other_language_text(result.get("canonical_name") or "", text, url, lang,
                                          fetch_direct=fetch_direct, complete=complete)
-        if not found:
+        if not found or len(found[0]) > dict(_LENGTH_LIMITED_FIELDS)[f"{key}_{lang}"]:
+            # Too long to keep whole: cutting it would no longer be its own
+            # words, so the flagged translation stays.
             continue
         updates[f"{key}_{lang}"] = found[0]
         flags = [f for f in flags if f != translated] + [f"{field}_source_{lang}={found[1]}"]

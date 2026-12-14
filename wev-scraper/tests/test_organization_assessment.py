@@ -2733,3 +2733,25 @@ def test_a_model_exclusion_with_an_unfound_closed_quote_is_listed_to_check():
         [_MEMBERS_PAGE])
     assert result["membership"] == "unconfirmed"
     assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
+
+
+def test_a_published_version_too_long_to_keep_whole_leaves_the_translation():
+    from utils.organization_assessment import use_published_other_language
+
+    result = {"canonical_name": "EFC", "description_en": "EFC catalyzes funders.",
+              "description_fr": "EFC mobilise les bailleurs.",
+              "flags": ["description via=extracted", "description_source=https://efc.ca/about/",
+                        "description_translated=fr"]}
+    with patch("utils.org_values.find_other_language_text",
+               return_value=("Une très longue phrase " * 40, "https://efc.ca/fr/a-propos/")):
+        out = use_published_other_language(result, [])
+    assert out is result
+
+
+def test_another_numbered_facebook_profile_is_not_the_orgs_own():
+    from utils.organization_assessment import _owned_by_org
+
+    website = "https://www.facebook.com/profile.php?id=111"
+    assert _owned_by_org("https://facebook.com/profile.php?id=111&ref=share", website)
+    assert not _owned_by_org("https://www.facebook.com/profile.php?id=222", website)
+    assert not _owned_by_org("https://www.facebook.com/profile.php?id=1112", website)

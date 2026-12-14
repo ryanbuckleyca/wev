@@ -311,12 +311,15 @@ def filter_assessment_update_fields(
         if value is not None and _is_org_field_missing(org, field_name):
             filtered[field_name] = value
 
-    # No description in the org's own words: record that it was checked, so
-    # the org is complete without one (sse_details already on the row would
-    # otherwise keep the old flags).
+    # Description provenance goes with the row's existing sse_details (which
+    # the fill-only filter above would otherwise keep as it was): either the
+    # page a filled description came from, or that the org was checked and
+    # publishes none, so it is complete without one.
     result_flags = outcome.result.get("flags") or []
-    if (_DESCRIPTION_ABSENT_FLAG in result_flags and "sse_details" not in filtered
-            and _is_org_field_missing(org, "description_en") and isinstance(org.get("sse_details"), dict)):
+    description_missing = any(_is_org_field_missing(org, f) for f in ("description_en", "description_fr"))
+    description_filled = any(f in filtered for f in ("description_en", "description_fr", "description"))
+    if ((description_filled or (_DESCRIPTION_ABSENT_FLAG in result_flags and description_missing))
+            and "sse_details" not in filtered and isinstance(org.get("sse_details"), dict)):
         stored = dict(org["sse_details"])
         kept = [f for f in stored.get("flags") or []
                 if not (isinstance(f, str) and f.strip().lower().startswith(("description via=", "description_")))]

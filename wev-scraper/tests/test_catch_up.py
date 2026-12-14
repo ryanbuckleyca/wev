@@ -1681,3 +1681,29 @@ def test_catch_up_records_membership_even_when_details_are_stored():
     assert flags == ["description via=extracted", "membership=open",
                      "membership_source=https://shoresh.ca/membership"]
     assert "governance_subtype" not in fields
+
+
+def _filter_with(org, flags, db_fields):
+    outcome = AssessmentOutcome({"canonical_name": "X", "flags": flags}, None)
+    with patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields), patch(
+        "utils.organization_assessment._attach_org_language", side_effect=lambda row, *a, **k: row,
+    ):
+        return filter_assessment_update_fields(org, outcome)
+
+
+def test_a_filled_description_brings_its_source_page_onto_existing_sse_details():
+    org = _complete_org(description_en=None, description=None, description_fr=None,
+                        sse_details={"flags": ["model:x"], "confidence": 0.8})
+    flags = ["description via=extracted", "description_source=https://x.ca/about"]
+    filtered = _filter_with(org, flags, {"description_en": "X is a co-op.", "sse_details": {"flags": flags}})
+    assert filtered["description_en"] == "X is a co-op."
+    assert filtered["sse_details"]["flags"] == ["model:x", *flags]
+    assert filtered["sse_details"]["confidence"] == 0.8
+
+
+def test_no_description_found_is_recorded_when_only_french_was_missing():
+    org = _complete_org(description_fr=None, sse_details={"flags": ["model:x"]})
+    filtered = _filter_with(org, ["description via=absent"], {"description_fr": None, "sse_details": {"flags": []}})
+    assert filtered["sse_details"]["flags"] == ["model:x", "description via=absent"]
+    assert "description_fr" not in filtered
+    assert find_missing_org_fields({**org, **filtered}) == []
