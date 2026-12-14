@@ -23,6 +23,7 @@ import time
 import unicodedata
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Callable, Iterable
 from urllib.parse import urljoin, urlparse
 
@@ -30,27 +31,67 @@ from utils.organization_cache import evidence_domain, extract_domain
 
 logger = logging.getLogger(__name__)
 
+# The headings we accept for values and mission, and what each is described
+# as, live in shared/taxonomy/statement_terms.json (see DECISIONS.md there).
+STATEMENT_TERMS_PATH = Path(__file__).resolve().parents[2] / "shared" / "taxonomy" / "statement_terms.json"
+STATEMENT_TERMS = json.loads(STATEMENT_TERMS_PATH.read_text(encoding="utf-8"))
+
+
+def _alternation(terms: list[dict]) -> str:
+    return "|".join(p for t in terms for p in t["patterns"])
+
+
+def _heading_re(terms: list[dict]) -> re.Pattern:
+    return re.compile(rf"(?i)(?<![\w-])({_alternation(terms)})(?![\w-])")
+
+
+_VALUES_TERMS = STATEMENT_TERMS["values"]["terms"]
+_MISSION_TERMS = STATEMENT_TERMS["mission"]["terms"]
+
 # Headings that introduce a values / principles list. Used to cut page text
 # down to the part worth showing the model, and to skip the model entirely
 # when no page mentions values at all.
-_VALUES_HEADING_RE = re.compile(
-    r"(?i)(?<![\w-])("
-    r"nos\s+valeurs|valeurs|our\s+(?:core\s+)?values|core\s+values|values"
-    r"|principes(?:\s+directeurs)?|guiding\s+principles|principles"
-    r"|what\s+we\s+stand\s+for|ce\s+qui\s+nous\s+(?:guide|anime|rassemble)"
-    r"|what\s+we\s+believe(?:\s+in)?|ce\s+en\s+quoi\s+nous\s+croyons"
-    r")(?![\w-])"
-)
+_VALUES_HEADING_RE = _heading_re([t for t in _VALUES_TERMS if not t.get("heading_line_only")])
+
+# Terms such as "We Value" head a values list only as a line of their own: in a
+# sentence ("we value our freedom") they are running text.
+_WE_VALUE_LINE_RE = re.compile(
+    rf"(?im)^[ \t*#]*(?:{_alternation([t for t in _VALUES_TERMS if t.get('heading_line_only')])})[ \t*]*:?[ \t*]*$")
 
 # Headings of mission / vision / purpose statements. Only used to widen the text
 # shown for pages that already have a values window.
-_STATEMENT_HEADING_RE = re.compile(
-    r"(?i)(?<![\w-])("
-    r"(?:our|notre)\s+(?:mission|vision|purpose|mandate|mandat)|mission|vision|purpose|mandate|mandat"
-    r"|raison\s+d['’]être|why\s+we\s+exist"
-    r")(?![\w-])"
-)
-STATEMENT_KINDS = ("mission", "vision", "purpose", "mandate")
+_STATEMENT_HEADING_RE = _heading_re(_MISSION_TERMS)
+STATEMENT_KINDS = tuple(dict.fromkeys(t["kind"] for t in _MISSION_TERMS))
+
+
+def described_as(heading: str | None, field: str) -> str | None:
+    """The employer's own heading for its *field* ("values" or "mission") when
+    it used a synonym, whole and without "our" / "notre": "What We Stand For" →
+    "what we stand for", "Our Core Principles" → "core principles", "Notre
+    raison d’être" → "raison d’être". None when the heading says what it is
+    ("Our Values", "Our Mission"; names_itself in statement_terms.json)."""
+    if not heading or not heading.strip():
+        return None
+    terms = _VALUES_TERMS if field == "values" else _MISSION_TERMS
+    for term in terms:
+        m = re.search(rf"(?i)(?<![\w-])(?:{_alternation([term])})(?![\w-])", heading)
+        if m:
+            if term["names_itself"]:
+                return None  # "Our Values", "Our Mission": it says what it is
+            break
+    # The whole heading, as the employer wrote it ("core principles", not
+    # just the matched "principles"), without "our" / "notre".
+    phrase = " ".join(heading.strip().strip(":").split())
+    phrase = re.sub(r"(?i)^(?:our|notre|nos|la|le|les)\s+", "", phrase)
+    return phrase.lower()
+
+
+def values_term_kind(heading: str | None) -> str | None:
+    """How our rules treat a values list's heading (values or principles), or None."""
+    for term in _VALUES_TERMS:
+        if heading and re.search(rf"(?i)(?<![\w-])(?:{_alternation([term])})(?![\w-])", heading):
+            return term["kind"]
+    return None
 
 MAX_ITEMS = 12
 MAX_ITEM_CHARS = 200
@@ -233,7 +274,7 @@ def values_windows(text: str, *, with_statements: bool = False) -> list[str]:
         return []
     raw: list[tuple[int, int]] = [
         (max(0, m.start() - WINDOW_BEFORE), min(len(text), m.end() + WINDOW_AFTER))
-        for m in _VALUES_HEADING_RE.finditer(text)
+        for rx in (_VALUES_HEADING_RE, _WE_VALUE_LINE_RE) for m in rx.finditer(text)
     ]
     raw += [(max(0, a - WINDOW_BEFORE), min(len(text), b + WINDOW_BEFORE)) for a, b in _label_runs(text)]
     pos = 0
@@ -424,8 +465,9 @@ _VALUES_PROMPT = """Below is text copied from web pages owned by the organizatio
 Decide whether the organization publishes its own list of values or guiding principles, and if so copy the items. **Double asterisks** mark text the page shows in bold.
 
 COUNTS as a values list:
-- A heading or label that introduces values or principles, followed by the named items. Examples of headings: "Our Values", "Core Values", "Values", "Nos valeurs", "Valeurs", "Des valeurs qui inspirent nos actions", "Le [org] adhère aux valeurs suivantes", "Guiding Principles", "Principes directeurs", "What We Stand For", or a Values block inside a "Mission, Vision & Values" section.
+- A heading or label that introduces values or principles, followed by the named items. Examples of headings: "Our Values", "Core Values", "Values", "We Value", "Nos valeurs", "Valeurs", "Des valeurs qui inspirent nos actions", "Le [org] adhère aux valeurs suivantes", "Guiding Principles", "Principes directeurs", "What We Stand For", or a Values block inside a "Mission, Vision & Values" section.
 - The items can be short labels ("Integrity"), labels with an explanation ("Community Building: We believe…"), or principle sentences.
+- The heading may run over two lines ("Des valeurs qui se | vivent au quotidien.") or sit under a short kicker ("Ce qui nous guide"), and items may be numbered ("01 | Intégrité | Agir avec cohérence…"): the number is not part of the label.
 
 Does NOT count:
 - A mission statement, vision statement, mandate, or About paragraph.
@@ -447,7 +489,7 @@ How to copy each item:
 4. Never add items that are not in the text.
 5. If the text has several values lists, copy the one presented as the organization's own current values (e.g. "Our Values" in the current strategic plan), not an older or secondary one; if unclear, the first.
 
-Also copy, from the same pages, any statement under its own heading of mission, vision, purpose (also "raison d’être", "why we exist") or mandate: "kind" is one of mission, vision, purpose, mandate; "heading" as written; "text" copied exactly. Skip statements without such a heading.
+Also copy, from the same pages, any statement under its own heading of mission, vision, purpose (also "raison d’être", "why we exist"), north star or mandate: "kind" is one of mission, vision, purpose, north_star, mandate; "heading" as written; "text" copied exactly, starting at the statement itself: leave out a tagline or slogan shown between the heading and the statement ("Écouter · Soutenir · Accompagner"). Skip statements without such a heading.
 
 "kind" is "principles" when the heading calls the items principles, else "values". "language" is the two-letter code of the copied text ("en", "fr").
 
@@ -548,19 +590,19 @@ def verify_statements(raw: object, pages: list[ValuesPage]) -> list[dict]:
         if kind in seen:
             continue
         seen.add(kind)
-        out.append({"kind": kind, "heading": heading, "text": text, "url": page.url})
+        # "kind" is how statement_terms.json treats the heading; "heading" is the
+        # employer's own words.
+        out.append({"kind": kind, "described_as": described_as(heading, "mission"), "heading": heading,
+                    "text": text, "url": page.url})
     return out
 
 
 def _statement_kind(heading: str) -> str:
-    h = heading.lower()
-    if "vision" in h:
-        return "vision"
-    if "mandat" in h or "mandate" in h:
-        return "mandate"
-    if "mission" in h:
-        return "mission"
-    return "purpose"  # purpose, raison d'être, why we exist
+    """How statement_terms.json treats a heading term: the first entry that matches."""
+    for term in _MISSION_TERMS:
+        if re.search(rf"(?i)(?<![\w-])(?:{_alternation([term])})(?![\w-])", heading):
+            return term["kind"]
+    return "purpose"
 
 
 def _statement_section(text: str, page_text: str) -> tuple[str, str] | None:
@@ -594,7 +636,7 @@ def _is_heading_line(line: str) -> bool:
     if not line or len(line) > 70:
         return False
     m = _VALUES_HEADING_RE.search(line)
-    return bool(m) and m.start() <= 25
+    return (bool(m) and m.start() <= 25) or bool(_WE_VALUE_LINE_RE.fullmatch(line))
 
 
 # Sentences that explicitly declare the organization's values, matched on
@@ -837,7 +879,9 @@ def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
 
     heading = data.get("heading")
     heading = clean_item(heading) if isinstance(heading, str) and heading.strip() else None
-    kind = "principles" if str(data.get("kind") or "").strip().lower() == "principles" else "values"
+    # The heading decides when it is in statement_terms.json; else the model's word.
+    kind = values_term_kind(heading) or (
+        "principles" if str(data.get("kind") or "").strip().lower() == "principles" else "values")
 
     if not kept or len(dropped) > len(kept):
         logger.info("org_values: unverified items for %s: kept=%s dropped=%s", page.url, kept, dropped)
@@ -1289,7 +1333,9 @@ def _ask_model(name: str, candidates: list[ValuesPage], complete: Completer) -> 
 LONG_ITEM_CHARS = 50
 
 
-MISSION_KINDS = ("mission", "purpose", "mandate")
+# Kinds usable as the mission, best first (statement_terms.json "rank").
+MISSION_KINDS = tuple(t["kind"] for t in sorted(
+    (t for t in _MISSION_TERMS if t["status"] in ("accepted", "fallback")), key=lambda t: t["rank"]))
 
 
 def _statement_lang(text: str, *fallbacks: str | None) -> str | None:
@@ -1440,7 +1486,8 @@ def add_missing_mission(
     fetch_direct: DirectFetcher | None = None,
     complete: Completer | None = None,
 ) -> None:
-    """Look for the mission when the values step kept none.
+    """Look for the mission when the values step kept none (a purpose, north
+    star or mandate does not stop it: a mission outranks them).
 
     The values step stops at the first page with a values list, so a mission
     on another page ("/vision", "/mandat") is never read. Here the homepage
@@ -1450,7 +1497,9 @@ def add_missing_mission(
     word for word there (as in the values step); kinds already present are not
     replaced. Best effort: any failure leaves the result as it was.
     """
-    if result.status == "error" or any(s.get("kind") in MISSION_KINDS for s in result.statements):
+    # Only a published mission ends the search: a purpose, north star or
+    # mandate is kept, but a mission on another page outranks it.
+    if result.status == "error" or any(s.get("kind") == MISSION_KINDS[0] for s in result.statements):
         return
     hosts = employer_hosts(*websites)
     roots = [w if "://" in w else "https://" + w for w in websites if w]

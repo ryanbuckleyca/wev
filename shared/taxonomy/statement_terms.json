@@ -1,0 +1,127 @@
+{
+  "about": "Headings we accept for an organization's own values and mission. The scraper reads its heading patterns from this file, so a new synonym is added here (patterns are case-insensitive regular expressions; use \\s+ between words). kind is how our rules treat the heading; status: accepted = used as found; fallback = used only when nothing accepted is published, and flagged; not_accepted = never stored as this field. names_itself: true marks headings that say what they are (\"Our Values\", \"Values we abide by\", \"Our Mission\", \"Our Vision\", \"Mandate\"): nothing more is recorded for them. For a synonym (\"Guiding Principles\", \"What We Stand For\", \"Raison d'être\", \"North Star\") the employer's own term is recorded as described_as (sse_details.evidence.values.described_as for a values list, each statement's described_as, and mission_described_as=<term> on the mission). See DECISIONS.md.",
+  "values": {
+    "stored_in": "values_raw (the organization's own published list)",
+    "terms": [
+      {
+        "kind": "values",
+        "names_itself": true,
+        "status": "accepted",
+        "examples": ["Our Values", "Core Values", "Nos valeurs", "Valeurs"],
+        "patterns": [
+          "nos\\s+valeurs",
+          "valeurs",
+          "our\\s+(?:core\\s+)?values",
+          "core\\s+values",
+          "values"
+        ]
+      },
+      {
+        "kind": "values",
+        "names_itself": true,
+        "status": "accepted",
+        "heading_line_only": true,
+        "note": "Only as a heading on its own line: in a sentence (\"we value our freedom\") it is running text.",
+        "examples": ["We Value", "Nous valorisons"],
+        "patterns": ["we\\s+value", "nous\\s+valorisons"]
+      },
+      {
+        "kind": "principles",
+        "names_itself": false,
+        "status": "accepted",
+        "note": "Counted with values, but called principles: they say how the organization acts, not only what it cares about.",
+        "examples": [
+          "Guiding Principles",
+          "Core Principles",
+          "Principes directeurs"
+        ],
+        "patterns": [
+          "principes(?:\\s+directeurs)?",
+          "guiding\\s+principles",
+          "principles"
+        ]
+      },
+      {
+        "kind": "values",
+        "names_itself": false,
+        "status": "accepted",
+        "examples": [
+          "What We Stand For",
+          "What We Believe",
+          "Ce qui nous guide",
+          "Ce en quoi nous croyons"
+        ],
+        "patterns": [
+          "what\\s+we\\s+stand\\s+for",
+          "ce\\s+qui\\s+nous\\s+(?:guide|anime|rassemble)",
+          "what\\s+we\\s+believe(?:\\s+in)?",
+          "ce\\s+en\\s+quoi\\s+nous\\s+croyons"
+        ],
+        "note": "Counted as values; the employer's own heading is what is recorded."
+      }
+    ]
+  },
+  "mission": {
+    "stored_in": "mission_statement_en / mission_statement_fr",
+    "note": "When several are published, the lowest rank wins.",
+    "terms": [
+      {
+        "kind": "vision",
+        "names_itself": true,
+        "status": "not_accepted",
+        "note": "Where the organization wants the world to be, not what it does. Never stored as the mission.",
+        "examples": ["Our Vision", "Notre vision"],
+        "patterns": ["(?:our|notre)\\s+vision", "vision"]
+      },
+      {
+        "kind": "mandate",
+        "names_itself": true,
+        "status": "fallback",
+        "rank": 4,
+        "note": "Only when no mission is published anywhere; flagged mission_from=mandate.",
+        "examples": ["Our Mandate", "Mandat"],
+        "patterns": ["(?:our|notre)\\s+(?:mandate|mandat)", "mandate", "mandat"]
+      },
+      {
+        "kind": "mission",
+        "names_itself": true,
+        "status": "accepted",
+        "rank": 1,
+        "examples": [
+          "Our Mission",
+          "Mission Statement",
+          "Notre mission",
+          "Énoncé de mission"
+        ],
+        "patterns": ["(?:our|notre)\\s+mission", "mission"]
+      },
+      {
+        "kind": "north_star",
+        "names_itself": false,
+        "status": "accepted",
+        "rank": 3,
+        "note": "Added 2026-12-14 at the reviewer's request; the employer's term is recorded as mission_described_as.",
+        "examples": ["Our North Star", "Notre étoile du Nord"],
+        "patterns": [
+          "(?:our|notre)\\s+north\\s+star",
+          "north\\s+star",
+          "(?:notre\\s+)?étoile\\s+du\\s+nord"
+        ]
+      },
+      {
+        "kind": "purpose",
+        "names_itself": false,
+        "status": "accepted",
+        "rank": 2,
+        "note": "The employer's term is recorded as mission_described_as (\"raison d'être\").",
+        "examples": ["Our Purpose", "Raison d'être", "Why We Exist"],
+        "patterns": [
+          "(?:our|notre)\\s+purpose",
+          "purpose",
+          "raison\\s+d['’]être",
+          "why\\s+we\\s+exist"
+        ]
+      }
+    ]
+  }
+}

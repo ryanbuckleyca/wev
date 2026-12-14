@@ -224,7 +224,7 @@ def _lone(item, page=_LONE_PAGE):
     data = {
         "has_values": True, "source_url": page.url, "heading": "Our Values",
         "values": [{"label": item, "definition": None}],
-        "statements": [{"kind": "mission", "heading": "Our Mission", "text": _LONE_MISSION}],
+        "statements": [{"kind": "mission", "described_as": None, "heading": "Our Mission", "text": _LONE_MISSION}],
     }
     return finalize_extraction(data, [page])
 
@@ -353,7 +353,7 @@ def test_statements_kept_when_no_values_list():
                                    complete=model)
     assert out.status == "absent"
     # The page could not be refetched for its language: the values step's own.
-    assert out.statements == [{"kind": "mission", "heading": "Our Mission",
+    assert out.statements == [{"kind": "mission", "described_as": None, "heading": "Our Mission",
                                "text": "To plant trees in the city.", "url": page.url,
                                "lang": "en"}]
 
@@ -487,12 +487,12 @@ def test_finalize_keeps_verbatim_definitions_and_statements():
             "language": "en",
             "values": [{"label": "Dignity", "definition": "We treat everyone with respect."},
                        {"label": "Courage", "definition": "We are brave."}],
-            "statements": [{"kind": "mission", "heading": "Our Mission", "text": "To feed every child."},
+            "statements": [{"kind": "mission", "described_as": None, "heading": "Our Mission", "text": "To feed every child."},
                            {"kind": "vision", "heading": "Our Vision", "text": "A world with no hunger."}]}
     out = finalize_extraction(data, [page])
     assert out.items == ["Dignity", "Courage"]
     assert out.definitions == ["We treat everyone with respect.", None]  # invented one dropped
-    assert out.statements == [{"kind": "mission", "heading": "Our Mission",
+    assert out.statements == [{"kind": "mission", "described_as": None, "heading": "Our Mission",
                                "text": "To feed every child.", "url": page.url}]
     assert out.language == "en" and out.kind == "values"
 
@@ -547,7 +547,7 @@ def test_profile_uses_published_translation_then_machine():
                            "language": "en", "values": [
                                {"label": "Welcome", "definition": "All are welcome here."},
                                {"label": "Care", "definition": None}],
-                           "statements": [{"kind": "mission", "heading": "Our Mission",
+                           "statements": [{"kind": "mission", "described_as": None, "heading": "Our Mission",
                                            "text": "To end homelessness."}]})
 
     doc = build_published_profile("X", "https://x.org", fetch_pages=lambda q, h: [en],
@@ -1175,3 +1175,75 @@ def test_a_description_language_link_to_another_site_is_not_followed():
         "EFC", _EFC_EN, "https://environmentfunders.ca/about/", "fr",
         fetch_direct=_efc_site(alternates=(("fr", "https://translate.example.com/efc"),)),
         complete=never) is None
+
+
+def test_we_value_on_its_own_line_heads_a_values_list_but_not_in_a_sentence():
+    from utils.org_values import values_windows
+
+    page = "Our Vision\nA healthy planet.\nWe Value\nHands-on learning and teaching\nDiversity in participation"
+    assert any("Hands-on learning" in w for w in values_windows(page))
+    assert values_windows("At our camp we value our freedom and our staff.") == []
+
+
+def test_the_heading_terms_come_from_the_shared_list():
+    from utils.org_values import (
+        MISSION_KINDS,
+        STATEMENT_KINDS,
+        _statement_kind,
+        values_term_kind,
+    )
+
+    assert MISSION_KINDS == ("mission", "purpose", "north_star", "mandate")
+    assert "vision" in STATEMENT_KINDS and "vision" not in MISSION_KINDS
+    assert _statement_kind("Our North Star") == "north_star"
+    assert _statement_kind("Mission & Vision") == "vision"
+    assert _statement_kind("Notre mandat") == "mandate"
+    assert _statement_kind("Raison d’être") == "purpose"
+    assert values_term_kind("Core Principles") == "principles"
+    assert values_term_kind("Nos valeurs") == "values"
+    assert values_term_kind("What We Stand For") == "values"
+
+
+def test_described_as_is_the_employers_own_term():
+    from utils.org_values import described_as
+
+    assert described_as("Our Mission", "mission") is None
+    assert described_as("Notre raison d’être", "mission") == "raison d’être"
+    assert described_as("Our North Star", "mission") == "north star"
+    assert described_as("Our Vision", "mission") is None
+    assert described_as("What We Stand For", "values") == "what we stand for"
+    assert described_as("Ce qui nous guide", "values") == "ce qui nous guide"
+    assert described_as("Our Core Values", "values") is None
+    assert described_as("Values we abide by", "values") is None
+    assert described_as("Guiding Principles", "values") == "guiding principles"
+    assert described_as("Des valeurs qui se vivent au quotidien", "values") is None
+    assert described_as("Our Commitments", "values") == "commitments"
+    assert described_as(None, "values") is None
+
+
+def test_a_bold_we_value_heading_with_its_colon_is_a_heading():
+    from utils.org_values import values_windows
+
+    assert values_windows("**We Value:**\nHands-on learning\nDiversity in participation")
+
+
+def test_a_north_star_does_not_stop_the_search_for_a_published_mission():
+    from utils.org_values import add_missing_mission
+
+    fetch, fetched = _recording({
+        "https://cc.example.ca": _cc_home("/vision/"),
+        "https://cc.example.ca/vision/": _CC_VISION,
+    })
+    result = _values_only()
+    result.statements.append({"kind": "north_star", "heading": "Our North Star", "text": "Healthy rivers.",
+                              "url": "https://cc.example.ca"})
+    add_missing_mission("CC", result, "https://cc.example.ca", fetch_direct=fetch, complete=_cc_model)
+    assert "https://cc.example.ca/vision/" in fetched
+    assert [s["kind"] for s in result.statements] == ["north_star", "mission", "vision"]
+
+
+def test_described_as_keeps_the_whole_synonym():
+    from utils.org_values import described_as
+
+    assert described_as("Our Core Principles", "values") == "core principles"
+    assert described_as("Principles and Beliefs:", "values") == "principles and beliefs"

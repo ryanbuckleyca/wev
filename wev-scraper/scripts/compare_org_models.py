@@ -12,6 +12,10 @@ employers of the other ``wev-data/skill_check`` postings.
     # production (reads only)
     venv/bin/python -m scripts.compare_org_models --prod --limit 15
 
+    # after a prompt or code change: compare everything again (verdicts are kept
+    # where the answers did not change); repeat with the same date to resume
+    venv/bin/python -m scripts.compare_org_models --prod --again 2026-12-15
+
     # rebuild summary.md and count your verdicts, no model calls
     venv/bin/python -m scripts.compare_org_models --score
 
@@ -202,7 +206,10 @@ def _text_flags(details) -> list[str]:
 
 def _answer(row: dict) -> dict:
     """The compared fields of an assessment (or a stored row), with their text flags."""
-    return {**{f: row.get(f) for f in EXACT_FIELDS + TEXT_FIELDS}, "text_flags": _text_flags(row.get("sse_details"))}
+    details = row.get("sse_details") if isinstance(row.get("sse_details"), dict) else {}
+    values = (details.get("evidence") or {}).get("values") or {}
+    return {**{f: row.get(f) for f in EXACT_FIELDS + TEXT_FIELDS}, "text_flags": _text_flags(row.get("sse_details")),
+            "values_described_as": details.get("values_described_as") or values.get("described_as")}
 
 
 def _complete(rec: dict) -> bool:
@@ -216,7 +223,10 @@ def _provenance(field: str, answer: dict) -> str | None:
     if flags is None or not answer.get(field):
         return None
     base, lang = ("description" if field.startswith("description") else "mission"), field[-2:]
-    mandate = " (its mandate: no mission published)" if base == "mission" and "mission_from=mandate" in flags else ""
+    kind = next((f.split("=", 1)[1] for f in flags if base == "mission" and f.startswith("mission_from=")), None)
+    term = next((f.split("=", 1)[1] for f in flags if base == "mission" and f.startswith("mission_described_as=")), None)
+    mandate = (" (its mandate: no mission published)" if kind == "mandate"
+               else f' (described as "{term}")' if term else "")
     if f"{base}_translated={lang}" in flags:
         return "translated by the model" + mandate
     for prefix in (f"{base}_source_{lang}=", f"{base}_source="):
@@ -242,6 +252,12 @@ def _show(field: str, value, sectors: dict[str, str]) -> str:
     return str(value).replace("\n", " ")
 
 
+def _described(field: str, answer: dict) -> str:
+    """The employer's own term for a published list, when it used a synonym ("guiding principles")."""
+    term = answer.get("values_described_as")
+    return f' (described as "{term}")' if field == "values_raw" and answer.get(field) and term else ""
+
+
 def _values_section(rec: dict) -> list[str]:
     flash, lite, stored, human = rec["flash"], rec["lite"], rec["stored"], rec.get("human") or {}
     lines = []
@@ -250,9 +266,9 @@ def _values_section(rec: dict) -> list[str]:
         lines += [
             f"### {LABELS[f]}{mark}",
             "",
-            f"- flash: {_show(f, flash.get(f), {})}",
-            f"- flash-lite: {_show(f, lite.get(f), {})}",
-            f"- stored now: {_show(f, stored.get(f), {})}"
+            f"- flash: {_show(f, flash.get(f), {})}{_described(f, flash)}",
+            f"- flash-lite: {_show(f, lite.get(f), {})}{_described(f, lite)}",
+            f"- stored now: {_show(f, stored.get(f), {})}{_described(f, stored)}"
             + (f" (you marked it `{human[f]}`)" if f in human else ""),
             "",
         ]
@@ -274,8 +290,58 @@ def _file_verdicts(text: str) -> dict[str, str]:
     return out
 
 
+_SHOULD_BE_RE = re.compile(r"^[ \t]*(?:[->][ \t]*)?should be\b", re.I)
+# A generated answer line: a correction ends where the next model's answer starts.
+_ANSWER_START_RE = re.compile(r"^(?:- )?(?:flash|flash-lite|stored now)\b[^:\n]*:")
+
+
+def _section_key(heading: str) -> str:
+    """A section heading without the "≠" added when the two models disagree."""
+    return heading.rstrip().removesuffix("≠").rstrip()
+
+
+def _corrections(text: str) -> dict[str, list[str]]:
+    """Your "should be" lines in each answer section ("### heading" → lines), up to the next heading."""
+    out: dict[str, list[str]] = {}
+    section, grab = None, False
+    for line in text.split("\n"):
+        if line.startswith(("### ", "## ")):
+            section, grab = (_section_key(line) if line.startswith("### ") else None), False
+            continue
+        if _ANSWER_START_RE.match(line):
+            grab = False
+        if section and _SHOULD_BE_RE.match(line):
+            grab = True
+        if section and grab:
+            out.setdefault(section, []).append(line)
+    return {k: v for k, v in ((k, "\n".join(v).strip("\n").split("\n")) for k, v in out.items()) if any(v)}
+
+
+def _with_corrections(text: str, corrections: dict[str, list[str]]) -> str:
+    """*text* with each section's corrections put back at the end of that section."""
+    lines = text.split("\n")
+    out: list[str] = []
+    section = None
+
+    def flush() -> None:
+        if section in corrections:
+            while out and not out[-1].strip():
+                out.pop()
+            out.extend(["", *corrections[section], ""])
+
+    for line in lines:
+        if line.startswith(("### ", "## ")):
+            flush()
+            section = _section_key(line) if line.startswith("### ") else None
+        out.append(line)
+    flush()
+    return "\n".join(out)
+
+
 def _rebuilt(old_text: str, new_text: str, prev: dict | None, rec: dict) -> str:
-    """The new file, with each verdict whose answers did not change and the old notes."""
+    """The new file, with each verdict whose answers did not change, your
+    "should be" corrections (always: they are the right answer) and the old notes."""
+    new_text = _with_corrections(new_text, _corrections(old_text.split("\n## Notes\n", 1)[0]))
     kept = {f: v for f, v in _file_verdicts(old_text).items()
             if prev and all((prev.get(m) or {}).get(f) == rec[m].get(f) for m in ("flash", "lite"))}
     lines = new_text.split("\n")
@@ -415,6 +481,9 @@ def main() -> int:
     ap.add_argument("--prod", action="store_true", help="read employers from production (nothing is written there)")
     ap.add_argument("--limit", type=int, default=15, help="employers to compare this run (default 15)")
     ap.add_argument("--score", action="store_true", help="only rebuild summary.md from saved results and your verdicts")
+    ap.add_argument("--again", metavar="YYYY-MM-DD",
+                    help="compare again the employers last compared before this date (after a code change); "
+                         "use the same date on later days to pick up where a quota limit stopped it")
     args = ap.parse_args()
 
     sectors = _sector_names()
@@ -424,7 +493,7 @@ def main() -> int:
         print(f"Wrote {SUMMARY.relative_to(ROOT)}")
         return 0
 
-    done = {r["id"] for r in records if _complete(r)}
+    done = {r["id"] for r in records if _complete(r) and (not args.again or str(r.get("date") or "") >= args.again)}
     sample = _sample(args.limit, done)
     if not sample:
         print("Every employer in the sample is already compared. Use --score to rebuild the summary.")
