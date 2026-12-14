@@ -2908,3 +2908,31 @@ def test_the_models_copy_of_the_mandate_does_not_beat_it():
     assert result["mission_statement_en"] == text
     assert "mission_from=mandate" in result["flags"]
     assert "mission_source=https://pibo.ca/en/about-pibo/" in result["flags"]
+
+
+def test_the_mandates_published_translation_does_not_pass_as_a_mission():
+    from utils.organization_assessment import verify_mission
+
+    en = {"kind": "mandate", "heading": "Mandate", "url": "https://x.ca/about", "lang": "en",
+          "text": "To monitor migrating birds on the island."}
+    fr = {"kind": "mandate", "heading": "Mandat", "url": "https://x.ca/fr/a-propos", "lang": "fr",
+          "text": "Surveiller les oiseaux migrateurs sur l'île."}
+    result = verify_mission(_with_mission(en=en["text"], fr=fr["text"], statements=[en, fr]),
+                            f"Mandat {fr['text']} Mandate {en['text']}")
+    assert "mission_from=mandate" in result["flags"]
+    assert "mission_source=https://x.ca/about" in result["flags"]
+
+
+def test_when_a_mission_beats_the_mandate_the_other_language_is_not_the_mandate():
+    from utils.organization_assessment import verify_mission
+
+    mandate = {"kind": "mandate", "heading": "Mandat", "url": "https://x.ca/fr/a-propos", "lang": "fr",
+               "text": "Surveiller les oiseaux migrateurs sur l'île."}
+    mission = "PIBO collects and collates scientific data related to migratory bird studies."
+    with patch("utils.organization_assessment._translate_text", return_value="PIBO recueille des données.") as tr:
+        result = verify_mission(_with_mission(en=mission, fr=mandate["text"], statements=[mandate]),
+                                f"MISSION {mission}\nMandat {mandate['text']}")
+    assert result["mission_statement_en"] == mission
+    assert result["mission_statement_fr"] == "PIBO recueille des données."
+    tr.assert_called_once_with(mission, "fr")
+    assert "mission_translated=fr" in result["flags"] and "mission_from=mandate" not in result["flags"]

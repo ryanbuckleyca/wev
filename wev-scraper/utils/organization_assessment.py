@@ -910,17 +910,21 @@ def _in_read_text(mission: str, read_text: str) -> bool:
     return bool(needle) and f" {needle} " in f" {normalize_for_match(read_text or '')} "
 
 
-def _model_mission_beats_mandate(current: dict, mandate: str, flags: list, read_text: str, is_vision) -> bool:
-    """The model's mission is not that mandate (by its own flag or its text),
-    is not a vision, and is word for word in what it read."""
+def _mission_key(text: str) -> str:
     from utils.org_values import normalize_for_match
 
+    return normalize_for_match(text.strip().rstrip("…").rstrip("."))
+
+
+def _model_mission_beats_mandate(current: dict, mandates: set[str], flags: list, read_text: str, is_vision) -> bool:
+    """The model's mission is not a mandate (by its own flag, or its text matches
+    one the site published, in either language), is not a vision, and is word
+    for word in what it read."""
     if MISSION_FROM_MANDATE in flags:
         return False
-    same = normalize_for_match(mandate.rstrip("."))
     return any(
         isinstance(m, str) and m.strip() and not is_vision(m) and _in_read_text(m, read_text)
-        and normalize_for_match(m.strip().rstrip(".")) != same
+        and _mission_key(m) not in mandates
         for m in current.values())
 
 
@@ -956,13 +960,21 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
     flags = list(result.get("flags") or [])
     current = {"en": result.get("mission_statement_en"), "fr": result.get("mission_statement_fr")}
 
+    # Every mandate the site published, in each language it published it.
+    mandates = {_mission_key(str(st["text"])) for st in statements if st.get("kind") == "mandate"}
     primary = min(statements, key=lambda st: MISSION_KINDS.index(st["kind"])) if statements else None
     if primary and primary["kind"] == "mandate" and _model_mission_beats_mandate(
-            current, str(primary["text"]), flags, read_text, is_vision):
+            current, mandates, flags, read_text, is_vision):
         # The site's pages had only a mandate, but the model found a labelled
         # mission elsewhere in its own evidence (e.g. a strategic plan): the
-        # mission wins (checked word for word below).
+        # mission wins (checked word for word below), and a language that
+        # holds the mandate gets the mission instead.
         primary = None
+    else:
+        mandates = set()
+
+    def not_a_mission(text: str) -> bool:
+        return is_vision(text) or _mission_key(text) in mandates
     if primary:
         text = str(primary["text"]).strip()
         # Short texts are too short to detect: fall back to the language the
@@ -1001,8 +1013,9 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
     if not candidates:
         return result
 
-    # A vision is never kept; a mission in the other language still may be.
-    missions = {lang: m for lang, m in candidates.items() if not is_vision(m)}
+    # A vision (or a mandate a mission beat) is never kept; a mission in the
+    # other language still may be.
+    missions = {lang: m for lang, m in candidates.items() if not not_a_mission(m)}
     found = {lang for lang, m in missions.items() if _in_read_text(m, read_text)}
     if found:
         updates: dict = {}
@@ -1010,7 +1023,7 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
         for lang in ("en", "fr"):
             if lang not in candidates or lang in missions:
                 continue
-            # This language held a vision: translate the verified mission.
+            # This language held a vision or the mandate: translate the verified mission.
             updates[f"mission_statement_{lang}"] = _translate_text(missions[source_lang], lang)
         translated = [
             f"mission_translated={lang}" for lang in ("en", "fr")
