@@ -1219,3 +1219,9 @@ def test_described_as_is_the_employers_own_term():
     assert described_as("Des valeurs qui se vivent au quotidien", "values") is None
     assert described_as("Our Commitments", "values") == "commitments"
     assert described_as(None, "values") is None
+
+
+def test_a_bold_we_value_heading_with_its_colon_is_a_heading():
+    from utils.org_values import values_windows
+
+    assert values_windows("**We Value:**\nHands-on learning\nDiversity in participation")

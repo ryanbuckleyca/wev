@@ -63,7 +63,7 @@
   },
   "mission": {
     "stored_in": "mission_statement_en / mission_statement_fr",
-    "note": "A heading is classified by the first entry below whose pattern it contains (so \"Mission & Vision\" is a vision heading). When several are published, the lowest rank wins.",
+    "note": "When several are published, the lowest rank wins.",
     "terms": [
       {
         "kind": "vision",
@@ -100,7 +100,7 @@
         "names_itself": false,
         "status": "accepted",
         "rank": 3,
-        "note": "Added 2026-12-14 at the reviewer's request; flagged mission_from=north_star.",
+        "note": "Added 2026-12-14 at the reviewer's request; the employer's term is recorded as mission_described_as.",
         "examples": ["Our North Star", "Notre étoile du Nord"],
         "patterns": [
           "(?:our|notre)\\s+north\\s+star",
@@ -113,7 +113,7 @@
         "names_itself": false,
         "status": "accepted",
         "rank": 2,
-        "note": "Flagged mission_from=purpose.",
+        "note": "The employer's term is recorded as mission_described_as (\"raison d'être\").",
         "examples": ["Our Purpose", "Raison d'être", "Why We Exist"],
         "patterns": [
           "(?:our|notre)\\s+purpose",

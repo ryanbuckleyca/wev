@@ -56,7 +56,7 @@ _VALUES_HEADING_RE = _heading_re([t for t in _VALUES_TERMS if not t.get("heading
 # Terms such as "We Value" head a values list only as a line of their own: in a
 # sentence ("we value our freedom") they are running text.
 _WE_VALUE_LINE_RE = re.compile(
-    rf"(?im)^[ \t*#]*(?:{_alternation([t for t in _VALUES_TERMS if t.get('heading_line_only')])})[ \t*]*:?[ \t]*$")
+    rf"(?im)^[ \t*#]*(?:{_alternation([t for t in _VALUES_TERMS if t.get('heading_line_only')])})[ \t*]*:?[ \t*]*$")
 
 # Headings of mission / vision / purpose statements. Only used to widen the text
 # shown for pages that already have a values window.
@@ -596,8 +596,7 @@ def verify_statements(raw: object, pages: list[ValuesPage]) -> list[dict]:
 
 
 def _statement_kind(heading: str) -> str:
-    """What a statement heading calls it: the first matching term in
-    statement_terms.json ("Mission & Vision" is a vision heading)."""
+    """How statement_terms.json treats a heading term: the first entry that matches."""
     for term in _MISSION_TERMS:
         if re.search(rf"(?i)(?<![\w-])(?:{_alternation([term])})(?![\w-])", heading):
             return term["kind"]

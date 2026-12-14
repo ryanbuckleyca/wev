@@ -2967,3 +2967,44 @@ def test_a_mission_headed_north_star_or_purpose_says_so():
     assert result["mission_statement_en"] == star["text"]
     assert "mission_described_as=north star" in result["flags"]
     assert not any(f.startswith("mission_from=") for f in result["flags"])
+
+
+def test_a_run_that_read_only_the_orgs_careers_page_keeps_its_verified_description():
+    from utils.organization_assessment import DESCRIPTION_PAGES_UNREAD, verify_description
+
+    text = "Shoresh is a grassroots Jewish environmental organization."
+    checked = verify_description({"canonical_name": "Shoresh", "description_en": text, "description_fr": None,
+                                  "flags": []}, [("https://shoresh.ca/careers", text)])
+    assert DESCRIPTION_PAGES_UNREAD in checked["flags"]
+    assessor = _assessor_with_provider(MagicMock())
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "description_en": None, "description_fr": None,
+              "flags": [f for f in result["flags"] if not f.startswith("description")] + checked["flags"]}
+    org = {"id": 775, "name": "Shoresh", "description": text, "description_en": text,
+           "sse_details": {"flags": ["description via=extracted", "description_source=https://shoresh.ca/about"]}}
+    with patch.object(assessor, "assess", return_value=result), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+    assert update.get("description") == text
+    assert "description_en" not in update or update["description_en"] == text
+
+
+def test_topic_pages_are_not_mistaken_for_policy_or_job_pages():
+    from utils.organization_assessment import _about_page
+
+    for url in ("https://x.org/policy-advocacy/", "https://x.org/our-work/policy", "https://x.org/action-politique",
+                "https://x.org/a-propos/conditions-de-vie", "https://x.org/about/terms-of-reference",
+                "https://x.org/services/aide-a-lemploi/", "https://x.org/public-policy"):
+        assert _about_page(url, allow_documents=True), url
+    for url in ("https://x.org/careers", "https://x.org/fr/emplois/", "https://x.org/careers-coordinator",
+                "https://x.org/privacy-policy", "https://x.org/politique-de-confidentialite",
+                "https://x.org/about/conflict-of-interest-policy/", "https://x.org/terms-of-use",
+                "https://x.org/policies/hr"):
+        assert not _about_page(url, allow_documents=True), url
+
+
+def test_a_mission_sentence_with_a_list_in_it_is_not_cut():
+    from utils.organization_assessment import _without_tagline
+
+    text = "We provide food · shelter · and support as part of our mission to end homelessness in Montreal by 2030."
+    assert _without_tagline(text) == text

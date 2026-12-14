@@ -145,6 +145,7 @@ def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
 
 _DESCRIPTION_ABSENT_FLAG = "description via=absent"
 _OWN_PAGES_UNREAD = "own_pages_unread"  # organization_assessment.OWN_PAGES_UNREAD
+_DESCRIPTION_PAGES_UNREAD = "description_pages_unread"  # organization_assessment.DESCRIPTION_PAGES_UNREAD
 _MEMBERSHIP_PREFIXES = ("membership=", "membership_source=", "membership_unverified")
 
 
@@ -153,7 +154,8 @@ def _description_checked_absent(org: Dict[str, Any]) -> bool:
     details = org.get("sse_details")
     flags = details.get("flags") if isinstance(details, dict) else None
     # Not when that assessment could not read the org's pages: nothing was checked.
-    return isinstance(flags, list) and _DESCRIPTION_ABSENT_FLAG in flags and _OWN_PAGES_UNREAD not in flags
+    return (isinstance(flags, list) and _DESCRIPTION_ABSENT_FLAG in flags
+            and _OWN_PAGES_UNREAD not in flags and _DESCRIPTION_PAGES_UNREAD not in flags)
 
 
 def find_missing_org_fields(org: Dict[str, Any]) -> List[str]:
@@ -273,7 +275,7 @@ class OrgAssessmentWriteResult:
 
 def _is_description_flag(flag: object) -> bool:
     return isinstance(flag, str) and (flag.strip().lower().startswith(("description via=", "description_"))
-                                      or flag == _OWN_PAGES_UNREAD)
+                                      or flag in (_OWN_PAGES_UNREAD, _DESCRIPTION_PAGES_UNREAD))
 
 
 def _merged_description_flags(stored: list, result: list, org: Dict[str, Any], filtered: Dict[str, Any]) -> list:
@@ -358,7 +360,7 @@ def filter_assessment_update_fields(
     # A run that read none of the org's pages checked nothing: no absence is
     # recorded, so the org stays incomplete and is tried again.
     result_flags = outcome.result.get("flags") or []
-    unread = _OWN_PAGES_UNREAD in result_flags
+    unread = _OWN_PAGES_UNREAD in result_flags or _DESCRIPTION_PAGES_UNREAD in result_flags
     description_missing = any(_is_org_field_missing(org, f) for f in ("description_en", "description_fr"))
     description_filled = any(f in filtered for f in ("description_en", "description_fr", "description"))
     checked_absent = _DESCRIPTION_ABSENT_FLAG in result_flags and description_missing and not unread
