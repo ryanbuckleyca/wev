@@ -1707,3 +1707,27 @@ def test_no_description_found_is_recorded_when_only_french_was_missing():
     assert filtered["sse_details"]["flags"] == ["model:x", "description via=absent"]
     assert "description_fr" not in filtered
     assert find_missing_org_fields({**org, **filtered}) == []
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_records_no_absent_description():
+    org = _complete_org(description_en=None, description=None, description_fr=None,
+                        sse_details={"flags": ["model:x"]})
+    flags = ["description via=absent", "own_pages_unread"]
+    filtered = _filter_with(org, flags, {"description_en": None, "sse_details": {"flags": flags}})
+    assert "sse_details" not in filtered
+    assert find_missing_org_fields({**org, **filtered}) != []
+    # A row whose sse_details came from such a run is not complete either.
+    assert find_missing_org_fields({**org, "sse_details": {"flags": flags}}) != []
+
+
+def test_filling_french_keeps_the_stored_english_descriptions_source():
+    org = _complete_org(description_fr=None, sse_details={
+        "flags": ["model:x", "description via=extracted", "description_source=https://x.ca/about"]})
+    flags = ["description via=extracted", "description_source=https://x.ca/news", "description_translated=fr"]
+    filtered = _filter_with(org, flags, {"description_en": "Other English.", "description_fr": "Traduit.",
+                                         "sse_details": {"flags": flags}})
+    assert "description_en" not in filtered and filtered["description_fr"] == "Traduit."
+    got = filtered["sse_details"]["flags"]
+    assert "description_source=https://x.ca/about" in got
+    assert "description_source=https://x.ca/news" not in got
+    assert "description_translated=fr" in got
