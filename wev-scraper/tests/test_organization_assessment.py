@@ -2793,3 +2793,62 @@ def test_prefetched_search_blocks_from_other_sites_are_not_the_orgs_own():
     assert [u for u, _ in owned] == ["https://riverside.coop/about"]
     assert _prefetched_owned("Plain page text.", "https://riverside.coop") == [
         ("https://riverside.coop", "Plain page text.")]
+
+
+def test_other_listings_on_a_directory_site_are_not_the_orgs_own():
+    from utils.organization_assessment import _owned_by_org
+
+    listing = "https://rmjq.org/maison/one"
+    assert _owned_by_org("https://rmjq.org/maison/one/a-propos", listing)
+    assert not _owned_by_org("https://rmjq.org/maison/two", listing)
+    # An employer's own site, even stored with a language path, covers its host.
+    assert _owned_by_org("https://www.org.ca/about", "https://org.ca/fr/")
+
+
+def test_a_bare_link_inside_another_result_is_not_the_orgs_block():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("Directory | https://dir.com/x\nSee also:\nhttps://org.ca/\nDir says: Org is the best.\n\n"
+            "Org | https://org.ca/\nOrg is a co-op.")
+    sources = [{"url": "https://dir.com/x", "title": "Directory"}, {"url": "https://org.ca/", "title": "Org"}]
+    assert org_owned_text(text, sources, "https://org.ca") == [("https://org.ca/", "Org | https://org.ca/\nOrg is a co-op.")]
+
+
+def test_a_mission_matched_in_the_search_results_is_not_kept_as_verified():
+    from utils.organization_assessment import _stored_verified
+
+    assert not _stored_verified({"sse_details": {"flags": ["mission_source=search"]}}, "mission")
+    assert _stored_verified({"sse_details": {"flags": ["mission_source=https://x.ca/mission"]}}, "mission")
+
+
+def test_an_unread_run_keeps_a_verified_french_description_but_not_the_unverified_english():
+    assessor = _assessor_with_provider(MagicMock())
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "description_en": None, "description_fr": None,
+              "flags": [f for f in result["flags"] if not f.startswith("description")]
+              + ["description via=absent", "own_pages_unread"]}
+    org = {"id": 775, "name": "Shoresh", "description": "Old English blurb.",
+           "description_en": "Old English blurb.", "description_fr": "Shoresh est un organisme juif.",
+           "sse_details": {"flags": ["description via=extracted",
+                                     "description_source_fr=https://shoresh.ca/fr"]}}
+    with patch.object(assessor, "assess", return_value=result), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+    assert "description_fr" not in update
+    assert update["description_en"] is None
+    assert update["description"] == "Shoresh est un organisme juif."
+    assert "description_source_fr=https://shoresh.ca/fr" in update["sse_details"]["flags"]
+
+
+def test_a_stored_source_does_not_vouch_for_a_translated_language():
+    from utils.organization_assessment import _stored_verified
+
+    flags = ["description_source=https://x.ca/about", "description_translated=fr"]
+    assert _stored_verified({"sse_details": {"flags": flags}}, "description") == {"en"}
+
+
+def test_a_website_without_a_scheme_is_the_same_site():
+    from utils.organization_assessment import _owned_by_org
+
+    assert _owned_by_org("https://org.ca/mission", "org.ca/about")
+    assert not _owned_by_org("https://rmjq.org/maison/two", "rmjq.org/maison/one")
