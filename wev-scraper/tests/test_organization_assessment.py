@@ -2793,3 +2793,34 @@ def test_prefetched_search_blocks_from_other_sites_are_not_the_orgs_own():
     assert [u for u, _ in owned] == ["https://riverside.coop/about"]
     assert _prefetched_owned("Plain page text.", "https://riverside.coop") == [
         ("https://riverside.coop", "Plain page text.")]
+
+
+def test_a_labelled_mission_wins_over_a_mandate_and_a_mandate_alone_is_flagged():
+    from utils.organization_assessment import verify_mission
+
+    mandate = {"kind": "mandate", "heading": "PIBO Mandate", "url": "https://pibo.ca/en/about-pibo/", "lang": "en",
+               "text": "To conduct long-term migration monitoring research on Pelee Island."}
+    mission = {"kind": "mission", "heading": "Mission", "url": "https://pibo.ca/plan.pdf", "lang": "en",
+               "text": "PIBO collects and collates scientific data related to migratory bird studies."}
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        both = verify_mission(_with_mission(statements=[mandate, mission]), "")
+        alone = verify_mission(_with_mission(statements=[mandate]), "")
+    assert both["mission_statement_en"] == mission["text"]
+    assert "mission_from=mandate" not in both["flags"]
+    assert alone["mission_statement_en"] == mandate["text"]
+    assert "mission_from=mandate" in alone["flags"]
+
+
+def test_the_models_mandate_flag_is_kept_when_its_mission_is_verified():
+    from utils.organization_assessment import verify_mission
+
+    text = "To serve as an educational centre for the public."
+    result = verify_mission(_with_mission(en=text, flags=("mission via=extracted", "mission_from=mandate")),
+                            f"PIBO Mandate: {text}")
+    assert "mission_from=mandate" in result["flags"]
+
+
+def test_the_prompt_prefers_a_labelled_mission_over_a_mandate():
+    from utils.organization_assessment import _FLAGS_RULES
+
+    assert "MISSION OVER MANDATE" in _FLAGS_RULES and "mission_from=mandate" in _FLAGS_RULES

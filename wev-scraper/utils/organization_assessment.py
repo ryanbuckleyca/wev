@@ -221,6 +221,8 @@ CRITICAL: If neither the organization's own website nor its own profile page is 
 
 CRITICAL: Mission statements MUST ONLY be extracted from the organization's own explicit statement of mission/purpose. Do NOT compose, infer, or synthesize mission statements. If no explicit mission statement is found, use null and flag as 'mission via=absent'.
 
+MISSION OVER MANDATE: always take the text the organization itself labels "Mission", "Mission statement", "Our mission", "Notre mission" or "Énoncé de mission", wherever it is on its own site (including its own PDFs such as a strategic plan or annual report). Use a "Mandate" / "Mandat" only when it publishes no mission anywhere, and then add the flag 'mission_from=mandate'.
+
 Language provenance is added by code after your response (language:… via=… /
 language_reason:…). Do not invent language flags yourself.
 
@@ -884,6 +886,9 @@ def apply_values_extraction(result: AssessedOrgResult, extraction: Any) -> Asses
     return AssessedOrgResult(**{**result, **updates, "flags": flags})
 
 
+# The stored mission is the org's mandate: it publishes no mission.
+MISSION_FROM_MANDATE = "mission_from=mandate"
+
 # A vision is where an organization wants the world to be, not what it does.
 _VISION_LEAD = re.compile(r"^\s*(?:our|notre)\s+vision\b", re.IGNORECASE)
 
@@ -952,6 +957,9 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
             None,
         )
         extra = [f"mission_source={primary.get('url')}"]
+        if primary["kind"] == "mandate":
+            # No mission or purpose was found: say this one is a mandate.
+            extra.append(MISSION_FROM_MANDATE)
         if published:
             other_text = published
         else:
@@ -988,8 +996,9 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
             f"mission_translated={lang}" for lang in ("en", "fr")
             if lang not in found and (updates.get(f"mission_statement_{lang}") or lang in missions)
         ]
+        from_mandate = [MISSION_FROM_MANDATE] if MISSION_FROM_MANDATE in flags else []
         return AssessedOrgResult(**{**result, **updates, "flags": _set_mission_flags(
-            flags, "extracted", "mission_source=search", *translated)})
+            flags, "extracted", "mission_source=search", *translated, *from_mandate)})
 
     logger.info("Dropped mission not found word for word in the evidence for %s",
                 result.get("canonical_name"))
