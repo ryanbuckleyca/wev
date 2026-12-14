@@ -2594,3 +2594,25 @@ def test_a_run_that_read_none_of_the_orgs_pages_still_clears_an_unverified_descr
     update = _reassess_with_no_own_pages(["description via=extracted"])
     assert update["description_en"] is None
     assert update["description"] is None
+
+
+def test_a_published_version_too_long_to_keep_whole_leaves_the_translation():
+    from utils.organization_assessment import use_published_other_language
+
+    result = {"canonical_name": "EFC", "description_en": "EFC catalyzes funders.",
+              "description_fr": "EFC mobilise les bailleurs.",
+              "flags": ["description via=extracted", "description_source=https://efc.ca/about/",
+                        "description_translated=fr"]}
+    with patch("utils.org_values.find_other_language_text",
+               return_value=("Une très longue phrase " * 40, "https://efc.ca/fr/a-propos/")):
+        out = use_published_other_language(result, [])
+    assert out is result
+
+
+def test_another_numbered_facebook_profile_is_not_the_orgs_own():
+    from utils.organization_assessment import _owned_by_org
+
+    website = "https://www.facebook.com/profile.php?id=111"
+    assert _owned_by_org("https://facebook.com/profile.php?id=111&ref=share", website)
+    assert not _owned_by_org("https://www.facebook.com/profile.php?id=222", website)
+    assert not _owned_by_org("https://www.facebook.com/profile.php?id=1112", website)
