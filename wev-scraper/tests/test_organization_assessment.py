@@ -2407,3 +2407,212 @@ def test_a_site_vision_in_one_language_keeps_the_verified_mission_in_the_other()
     assert result["mission_statement_fr"] == "Nourrir chaque famille de la ville."
     assert result["mission_statement_en"] == "To feed every family in the city."
     assert "mission_translated=en" in result["flags"]
+
+
+# ---------------------------------------------------------------------------
+# Description: only the organization's own words (a translation is flagged)
+# ---------------------------------------------------------------------------
+
+_CCIRA_ABOUT = (
+    "The Central Coast Indigenous Resource Alliance (CCIRA) was born from this belief and a "
+    "recognition that Central Coast First Nations can better realize our goal of sustainable "
+    "environments, and healthy local economies and communities by working together."
+)
+
+
+def _with_description(en=None, fr=None):
+    return {"canonical_name": "CCIRA", "description_en": en, "description_fr": fr,
+            "flags": ["description via=extracted"]}
+
+
+def _description_flags(result):
+    return [f for f in result["flags"] if f.startswith(("description via=", "description_"))]
+
+
+def test_description_copied_from_the_orgs_own_page_is_kept_and_its_translation_flagged():
+    from utils.organization_assessment import verify_description
+
+    owned = [("https://www.ccira.ca/about/", f"About | https://www.ccira.ca/about/\nWorking together. {_CCIRA_ABOUT}")]
+    with patch("utils.organization_assessment._translate_text", return_value="La CCIRA est née…") as translate:
+        result = verify_description(_with_description(en=_CCIRA_ABOUT), owned)
+    assert result["description_en"] == _CCIRA_ABOUT
+    assert result["description_fr"] == "La CCIRA est née…"
+    translate.assert_called_once_with(_CCIRA_ABOUT, "fr")
+    assert _description_flags(result) == [
+        "description via=extracted", "description_source=https://www.ccira.ca/about/",
+        "description_translated=fr"]
+
+
+def test_description_published_in_both_languages_is_not_flagged_as_translated():
+    from utils.organization_assessment import verify_description
+
+    owned = [("https://org.ca/", "Nous soutenons les familles du quartier. We support families in the neighbourhood.")]
+    result = verify_description(
+        _with_description(en="We support families in the neighbourhood.",
+                          fr="Nous soutenons les familles du quartier."), owned)
+    assert "description_translated=en" not in result["flags"]
+    assert "description_translated=fr" not in result["flags"]
+
+
+def test_the_models_other_language_copy_is_kept_but_flagged_as_a_translation():
+    from utils.organization_assessment import verify_description
+
+    owned = [("https://org.ca/a-propos", "Qui sommes-nous? Nous soutenons les familles du quartier.")]
+    result = verify_description(
+        _with_description(en="We support neighbourhood families.",
+                          fr="Nous soutenons les familles du quartier."), owned)
+    assert result["description_en"] == "We support neighbourhood families."
+    assert _description_flags(result) == [
+        "description via=extracted", "description_source=https://org.ca/a-propos",
+        "description_translated=en"]
+
+
+def test_a_description_the_model_wrote_itself_is_dropped():
+    from utils.organization_assessment import verify_description
+
+    owned = [("https://www.ccira.ca/about/", _CCIRA_ABOUT)]
+    result = verify_description(_with_description(
+        en="The Central Coast Indigenous Resource Alliance (CCIRA) represents Coastal First Nations "
+           "working collaboratively to steward, protect, and restore the lands and waters."), owned)
+    assert result["description_en"] is None
+    assert result["description_fr"] is None
+    assert _description_flags(result) == ["description via=absent", "description_unverified"]
+
+
+def test_org_owned_text_keeps_only_the_orgs_own_search_results():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("CCIRA | https://www.ccira.ca/about/\nOur Nations have been working together.\n\n"
+            "Directory | https://charitydata.ca/ccira\nCCIRA is a registered charity.")
+    sources = [{"url": "https://www.ccira.ca/about/"}, {"url": "https://charitydata.ca/ccira"}]
+    owned = org_owned_text(text, sources, "https://ccira.ca")
+    assert [u for u, _ in owned] == ["https://www.ccira.ca/about/"]
+    assert "registered charity" not in owned[0][1]
+
+
+def test_a_directory_mentioning_the_orgs_url_is_not_its_own_page():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("Dir | https://dir.com/x\nWebsite: https://org.ca/\nDir says: Org is the best charity ever.\n\n"
+            "Org | https://org.ca/\nOrg is a co-op.")
+    owned = org_owned_text(text, [{"url": "https://dir.com/x"}, {"url": "https://org.ca/"}], "https://org.ca")
+    assert owned == [("https://org.ca/", "Org | https://org.ca/\nOrg is a co-op.")]
+
+
+def test_an_orgs_own_profile_page_counts_when_its_website_is_that_profile():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("IDS | https://www.facebook.com/ids.nwvan\nWe support people.\n\n"
+            "Other | https://www.facebook.com/someone.else\nNot them.")
+    sources = [{"url": "https://www.facebook.com/ids.nwvan"}, {"url": "https://www.facebook.com/someone.else"}]
+    owned = org_owned_text(text, sources, "https://www.facebook.com/ids.nwvan")
+    assert [u for u, _ in owned] == ["https://www.facebook.com/ids.nwvan"]
+
+
+def test_a_translated_description_is_replaced_by_the_employers_own_version():
+    from utils.organization_assessment import use_published_other_language
+
+    result = {"canonical_name": "EFC", "description_en": "EFC catalyzes funders.",
+              "description_fr": "EFC mobilise les bailleurs.",
+              "flags": ["description via=extracted", "description_source=https://efc.ca/about/",
+                        "description_translated=fr"]}
+    with patch("utils.org_values.find_other_language_text",
+               return_value=("EFC incite les bailleurs de fonds.", "https://efc.ca/fr/a-propos/")) as find:
+        out = use_published_other_language(result, [])
+    find.assert_called_once()
+    assert find.call_args.args[1:4] == ("EFC catalyzes funders.", "https://efc.ca/about/", "fr")
+    assert out["description_fr"] == "EFC incite les bailleurs de fonds."
+    assert "description_translated=fr" not in out["flags"]
+    assert "description_source_fr=https://efc.ca/fr/a-propos/" in out["flags"]
+
+
+def test_a_translation_stays_flagged_when_the_site_has_no_version_of_its_own():
+    from utils.organization_assessment import use_published_other_language
+
+    result = {"canonical_name": "X", "mission_statement_en": "To help.", "mission_statement_fr": "Aider.",
+              "flags": ["mission via=extracted", "mission_source=search", "mission_translated=fr"]}
+    with patch("utils.org_values.find_other_language_text", return_value=None) as find:
+        out = use_published_other_language(result, [("https://x.ca/about", "Our mission: To help.")])
+    assert find.call_args.args[2] == "https://x.ca/about"
+    assert out is result
+
+
+def test_reassessment_clears_the_stored_mission_when_none_is_found():
+    assessor = _assessor_with_provider(MagicMock())
+    found_none = _parse_response(_assessment_json(), "Environment Funders Canada")
+    found_none = {**found_none, "mission_statement_en": None, "mission_statement_fr": None,
+                  "flags": [f for f in found_none["flags"] if not f.startswith("mission")] + ["mission via=absent"]}
+    org = {"id": 448, "name": "Environment Funders Canada",
+           "mission_statement": "Strengthening the impact of philanthropy.",
+           "mission_statement_en": "Strengthening the impact of philanthropy."}
+
+    with patch.object(assessor, "assess", return_value=found_none), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+
+    assert update["mission_statement"] is None
+    assert update["mission_statement_en"] is None
+    assert update["mission_statement_fr"] is None
+
+
+def test_the_prompt_says_which_sentences_make_the_description():
+    from utils.organization_assessment import _ASSESSOR_SYSTEM, _build_assessment_prompt
+
+    prompt = _build_assessment_prompt("PIBO", "Pelee Island", "ON", job_title="",
+                                      existing_description="An old model-written blurb.")
+    assert "WHICH SENTENCES, when the About page is long" in prompt
+    assert "Stop before history, statistics and location detail" in prompt
+    assert "identity hint only — may be wrong; never copy it into description_*" in prompt
+    assert "SOURCE DESCRIPTION is for description_*" not in _ASSESSOR_SYSTEM
+
+
+def _reassess_with_no_own_pages(stored_flags):
+    assessor = _assessor_with_provider(MagicMock())
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "description_en": None, "description_fr": None,
+              "flags": [f for f in result["flags"] if not f.startswith("description")]
+              + ["description via=absent", "own_pages_unread"]}
+    org = {"id": 775, "name": "Shoresh", "description": "Shoresh is a grassroots Jewish environmental organization.",
+           "description_en": "Shoresh is a grassroots Jewish environmental organization.",
+           "sse_details": {"flags": stored_flags}}
+    with patch.object(assessor, "assess", return_value=result), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        return assessor.assess_and_build_update(org)
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_keeps_its_verified_description():
+    update = _reassess_with_no_own_pages(
+        ["description via=extracted", "description_source=https://shoresh.ca/about"])
+    assert "description_en" not in update or update["description_en"] is not None
+    assert update.get("description") == "Shoresh is a grassroots Jewish environmental organization."
+    flags = update["sse_details"]["flags"]
+    assert "description_source=https://shoresh.ca/about" in flags
+    assert "description via=absent" not in flags
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_still_clears_an_unverified_description():
+    update = _reassess_with_no_own_pages(["description via=extracted"])
+    assert update["description_en"] is None
+    assert update["description"] is None
+
+
+def test_a_published_version_too_long_to_keep_whole_leaves_the_translation():
+    from utils.organization_assessment import use_published_other_language
+
+    result = {"canonical_name": "EFC", "description_en": "EFC catalyzes funders.",
+              "description_fr": "EFC mobilise les bailleurs.",
+              "flags": ["description via=extracted", "description_source=https://efc.ca/about/",
+                        "description_translated=fr"]}
+    with patch("utils.org_values.find_other_language_text",
+               return_value=("Une très longue phrase " * 40, "https://efc.ca/fr/a-propos/")):
+        out = use_published_other_language(result, [])
+    assert out is result
+
+
+def test_another_numbered_facebook_profile_is_not_the_orgs_own():
+    from utils.organization_assessment import _owned_by_org
+
+    website = "https://www.facebook.com/profile.php?id=111"
+    assert _owned_by_org("https://facebook.com/profile.php?id=111&ref=share", website)
+    assert not _owned_by_org("https://www.facebook.com/profile.php?id=222", website)
+    assert not _owned_by_org("https://www.facebook.com/profile.php?id=1112", website)

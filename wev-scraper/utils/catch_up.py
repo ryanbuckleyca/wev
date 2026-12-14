@@ -143,6 +143,16 @@ def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
     return unprocessed
 
 
+_DESCRIPTION_ABSENT_FLAG = "description via=absent"
+
+
+def _description_checked_absent(org: Dict[str, Any]) -> bool:
+    """The last assessment looked and found no description in the org's own words."""
+    details = org.get("sse_details")
+    flags = details.get("flags") if isinstance(details, dict) else None
+    return isinstance(flags, list) and _DESCRIPTION_ABSENT_FLAG in flags
+
+
 def find_missing_org_fields(org: Dict[str, Any]) -> List[str]:
     """Return the required assessed fields this organization is still missing.
 
@@ -157,11 +167,14 @@ def find_missing_org_fields(org: Dict[str, Any]) -> List[str]:
     # complete); only a genuinely unclassified org (null subtype) needs assessment.
     if not org.get("governance_subtype"):
         needs.append("governance_subtype")
-    desc_en = org.get("description_en") or org.get("description")
-    if not (desc_en or "").strip():
-        needs.append("description_en")
-    if not (org.get("description_fr") or "").strip():
-        needs.append("description_fr")
+    # Descriptions are the organization's own words. One that publishes none
+    # (checked: "description via=absent") is complete without one.
+    if not _description_checked_absent(org):
+        desc_en = org.get("description_en") or org.get("description")
+        if not (desc_en or "").strip():
+            needs.append("description_en")
+        if not (org.get("description_fr") or "").strip():
+            needs.append("description_fr")
     if org.get("language") not in VALID_LANGUAGES:
         needs.append("language")
     # No "values" need: most organizations publish no values list, and an empty
@@ -296,6 +309,22 @@ def filter_assessment_update_fields(
             continue
         if value is not None and _is_org_field_missing(org, field_name):
             filtered[field_name] = value
+
+    # Description provenance goes with the row's existing sse_details (which
+    # the fill-only filter above would otherwise keep as it was): either the
+    # page a filled description came from, or that the org was checked and
+    # publishes none, so it is complete without one.
+    result_flags = outcome.result.get("flags") or []
+    description_missing = any(_is_org_field_missing(org, f) for f in ("description_en", "description_fr"))
+    description_filled = any(f in filtered for f in ("description_en", "description_fr", "description"))
+    if ((description_filled or (_DESCRIPTION_ABSENT_FLAG in result_flags and description_missing))
+            and "sse_details" not in filtered and isinstance(org.get("sse_details"), dict)):
+        stored = dict(org["sse_details"])
+        kept = [f for f in stored.get("flags") or []
+                if not (isinstance(f, str) and f.strip().lower().startswith(("description via=", "description_")))]
+        stored["flags"] = [*kept, *(f for f in result_flags
+                                    if isinstance(f, str) and f.lower().startswith(("description via=", "description_")))]
+        filtered["sse_details"] = stored
 
     # Values: replace the whole group when this run checked published values
     # and the row never had (values_raw NULL). That also clears Knowdell lists

@@ -263,6 +263,13 @@
       "issue": "Environmental NGOs delivering workshops, youth eco-clubs, or public climate awareness conflated with formal educational institutions.",
       "rule": "Accredited degree-granting or diploma-granting educational institutions, state-recognized primary/secondary schools, and formal colleges map to Education & Knowledge (SSE_SEC_02). Environmental organizations providing ecological literacy workshops, climate action certification, outdoor experiential workshops, or green skills training map to Environment & Circular Economy (SSE_SEC_08). Expression: skos:broadMatch EnvironmentalLiteracy AND (skos:exactMatch EnvironmentCircularEconomy OR skos:relatedMatch EducationKnowledge)",
       "reference": "ISIC Rev. 4 Division 85 vs Division 94; UNESCO ISCED 2011"
+    },
+    {
+      "id": "RULE_11",
+      "target": "Arts Education (Schools & Conservatories vs. Arts Groups Offering Classes)",
+      "issue": "Music conservatories, art schools, dance schools and theatre schools conflated with arts producers and presenters because their subject is an art.",
+      "rule": "Primary activity takes precedence over subject (as in RULE_08 and RULE_10): organizations whose main activity is teaching an art — conservatories, music schools, art, dance and theatre schools, and arts exam and certificate bodies — map to Education & Knowledge (SSE_SEC_02). Organizations whose main activity is creating, performing, presenting or preserving art, and that also run classes or workshops, map to Arts, Culture & Media (SSE_SEC_05). Expression: skos:broadMatch ArtsEducation AND (skos:exactMatch EducationKnowledge OR skos:relatedMatch ArtsCultureMedia)",
+      "reference": "ISIC Rev. 4 Group 854 (Class 8542 Cultural education) vs Division 90; UNESCO ISCED 2011"
     }
   ],
   "sssom_mappings": [
