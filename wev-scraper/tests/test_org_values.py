@@ -1225,3 +1225,25 @@ def test_a_bold_we_value_heading_with_its_colon_is_a_heading():
     from utils.org_values import values_windows
 
     assert values_windows("**We Value:**\nHands-on learning\nDiversity in participation")
+
+
+def test_a_north_star_does_not_stop_the_search_for_a_published_mission():
+    from utils.org_values import add_missing_mission
+
+    fetch, fetched = _recording({
+        "https://cc.example.ca": _cc_home("/vision/"),
+        "https://cc.example.ca/vision/": _CC_VISION,
+    })
+    result = _values_only()
+    result.statements.append({"kind": "north_star", "heading": "Our North Star", "text": "Healthy rivers.",
+                              "url": "https://cc.example.ca"})
+    add_missing_mission("CC", result, "https://cc.example.ca", fetch_direct=fetch, complete=_cc_model)
+    assert "https://cc.example.ca/vision/" in fetched
+    assert [s["kind"] for s in result.statements] == ["north_star", "mission", "vision"]
+
+
+def test_described_as_keeps_the_whole_synonym():
+    from utils.org_values import described_as
+
+    assert described_as("Our Core Principles", "values") == "core principles"
+    assert described_as("Principles and Beliefs:", "values") == "principles and beliefs"

@@ -209,7 +209,7 @@ def _answer(row: dict) -> dict:
     details = row.get("sse_details") if isinstance(row.get("sse_details"), dict) else {}
     values = (details.get("evidence") or {}).get("values") or {}
     return {**{f: row.get(f) for f in EXACT_FIELDS + TEXT_FIELDS}, "text_flags": _text_flags(row.get("sse_details")),
-            "values_described_as": values.get("described_as")}
+            "values_described_as": details.get("values_described_as") or values.get("described_as")}
 
 
 def _complete(rec: dict) -> bool:
@@ -291,6 +291,13 @@ def _file_verdicts(text: str) -> dict[str, str]:
 
 
 _SHOULD_BE_RE = re.compile(r"^[ \t]*(?:[->][ \t]*)?should be\b", re.I)
+# A generated answer line: a correction ends where the next model's answer starts.
+_ANSWER_START_RE = re.compile(r"^(?:- )?(?:flash|flash-lite|stored now)\b[^:\n]*:")
+
+
+def _section_key(heading: str) -> str:
+    """A section heading without the "≠" added when the two models disagree."""
+    return heading.rstrip().removesuffix("≠").rstrip()
 
 
 def _corrections(text: str) -> dict[str, list[str]]:
@@ -299,8 +306,10 @@ def _corrections(text: str) -> dict[str, list[str]]:
     section, grab = None, False
     for line in text.split("\n"):
         if line.startswith(("### ", "## ")):
-            section, grab = (line if line.startswith("### ") else None), False
+            section, grab = (_section_key(line) if line.startswith("### ") else None), False
             continue
+        if _ANSWER_START_RE.match(line):
+            grab = False
         if section and _SHOULD_BE_RE.match(line):
             grab = True
         if section and grab:
@@ -323,7 +332,7 @@ def _with_corrections(text: str, corrections: dict[str, list[str]]) -> str:
     for line in lines:
         if line.startswith(("### ", "## ")):
             flush()
-            section = line if line.startswith("### ") else None
+            section = _section_key(line) if line.startswith("### ") else None
         out.append(line)
     flush()
     return "\n".join(out)

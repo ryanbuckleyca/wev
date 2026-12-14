@@ -65,11 +65,11 @@ STATEMENT_KINDS = tuple(dict.fromkeys(t["kind"] for t in _MISSION_TERMS))
 
 
 def described_as(heading: str | None, field: str) -> str | None:
-    """The synonym the employer used for its *field* ("values" or "mission")
-    heading, in its own words without "our" / "notre": "What We Stand For" →
-    "what we stand for", "Notre raison d’être" → "raison d’être". None when the
-    heading says what it is ("Our Values", "Our Mission"; names_itself in
-    statement_terms.json). A heading with no listed term is kept whole."""
+    """The employer's own heading for its *field* ("values" or "mission") when
+    it used a synonym, whole and without "our" / "notre": "What We Stand For" →
+    "what we stand for", "Our Core Principles" → "core principles", "Notre
+    raison d’être" → "raison d’être". None when the heading says what it is
+    ("Our Values", "Our Mission"; names_itself in statement_terms.json)."""
     if not heading or not heading.strip():
         return None
     terms = _VALUES_TERMS if field == "values" else _MISSION_TERMS
@@ -79,8 +79,10 @@ def described_as(heading: str | None, field: str) -> str | None:
             if term["names_itself"]:
                 return None  # "Our Values", "Our Mission": it says what it is
             break
-    phrase = m.group(0) if m else heading.strip().strip(":").strip()
-    phrase = re.sub(r"(?i)^(?:our|notre|nos|la|le|les)\s+", "", " ".join(phrase.split()))
+    # The whole heading, as the employer wrote it ("core principles", not
+    # just the matched "principles"), without "our" / "notre".
+    phrase = " ".join(heading.strip().strip(":").split())
+    phrase = re.sub(r"(?i)^(?:our|notre|nos|la|le|les)\s+", "", phrase)
     return phrase.lower()
 
 
@@ -1484,7 +1486,8 @@ def add_missing_mission(
     fetch_direct: DirectFetcher | None = None,
     complete: Completer | None = None,
 ) -> None:
-    """Look for the mission when the values step kept none.
+    """Look for the mission when the values step kept none (a purpose, north
+    star or mandate does not stop it: a mission outranks them).
 
     The values step stops at the first page with a values list, so a mission
     on another page ("/vision", "/mandat") is never read. Here the homepage
@@ -1494,7 +1497,9 @@ def add_missing_mission(
     word for word there (as in the values step); kinds already present are not
     replaced. Best effort: any failure leaves the result as it was.
     """
-    if result.status == "error" or any(s.get("kind") in MISSION_KINDS for s in result.statements):
+    # Only a published mission ends the search: a purpose, north star or
+    # mandate is kept, but a mission on another page outranks it.
+    if result.status == "error" or any(s.get("kind") == MISSION_KINDS[0] for s in result.statements):
         return
     hosts = employer_hosts(*websites)
     roots = [w if "://" in w else "https://" + w for w in websites if w]

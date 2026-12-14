@@ -3036,3 +3036,34 @@ def test_when_a_mission_beats_the_mandate_the_other_language_is_not_the_mandate(
     assert result["mission_statement_fr"] == "PIBO recueille des données."
     tr.assert_called_once_with(mission, "fr")
     assert "mission_translated=fr" in result["flags"] and "mission_from=mandate" not in result["flags"]
+
+
+def test_a_mission_only_found_on_a_policy_page_is_not_the_mission():
+    from utils.organization_assessment import mission_evidence
+
+    text = ("Privacy | https://x.org/privacy-policy\nOur mission is to protect your data.\n"
+            "About | https://x.org/about\nWe help families in Laval.\n")
+    sources = [{"title": "Privacy", "url": "https://x.org/privacy-policy"}, {"title": "About", "url": "https://x.org/about"}]
+    kept = mission_evidence(text, sources)
+    assert "protect your data" not in kept and "We help families in Laval." in kept
+
+
+def test_other_policy_pages_are_not_about_pages_but_policy_topics_are():
+    from utils.organization_assessment import _about_page
+
+    for url in ("https://x.org/safeguarding-policy", "https://x.org/about/code-of-conduct",
+                "https://x.org/volunteer-screening-policy"):
+        assert not _about_page(url, allow_documents=True), url
+    for url in ("https://x.org/public-policy", "https://x.org/policy-advocacy", "https://x.org/food-policy"):
+        assert _about_page(url, allow_documents=True), url
+
+
+def test_the_values_term_is_stored_with_the_row():
+    from scripts.compare_org_models import _answer
+    from utils.organization_assessment import _result_to_db_fields
+
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "evidence": {"values": {"described_as": "what we stand for"}}}
+    fields = _result_to_db_fields(result)
+    assert fields["sse_details"]["values_described_as"] == "what we stand for"
+    assert _answer(fields)["values_described_as"] == "what we stand for"

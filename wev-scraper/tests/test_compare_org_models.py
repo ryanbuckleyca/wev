@@ -86,3 +86,21 @@ def test_without_its_heading_a_mission_shows_the_employers_term():
 
     answer = {"mission_statement_fr": "x", "text_flags": ["mission_source=https://x.ca", "mission_described_as=raison d’être"]}
     assert _provenance("mission_statement_fr", answer) == 'found on https://x.ca (described as "raison d’être")'
+
+
+def test_a_correction_survives_when_the_models_start_or_stop_agreeing():
+    from scripts.compare_org_models import _corrections, _with_corrections
+
+    old = "### SSE rating  ≠\n\n- flash: strong_yes\n- flash-lite: weak_yes\n- should be weak_yes\n"
+    new = "### SSE rating\n\n- flash: weak_yes\n- flash-lite: weak_yes\n"
+    assert "- should be weak_yes" in _with_corrections(new, _corrections(old))
+    back = _with_corrections(old.replace("- should be weak_yes\n", ""), _corrections(new + "- should be x\n"))
+    assert "- should be x" in back
+
+
+def test_a_correction_under_one_answer_stops_at_the_next_answer():
+    from scripts.compare_org_models import _corrections
+
+    old = ("### description (en)\n\nflash:\n\n> old flash\n\n> should be: Right text.\n\n"
+           "flash-lite:\n\n> old lite\n\nstored now:\n\n> old stored\n")
+    assert _corrections(old) == {"### description (en)": ["> should be: Right text."]}
