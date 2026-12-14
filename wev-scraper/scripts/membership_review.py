@@ -85,25 +85,25 @@ def membership_state(sse_details: dict | None) -> tuple[str, str | None]:
 
 
 def load_member_governed() -> list[dict]:
+    """GOV_4 employers, plus those the model excluded on an unchecked membership claim."""
     from utils.db import get_supabase_client
 
     sb = get_supabase_client()
-    rows: list[dict] = []
-    start = 0
-    while True:
-        batch = (
-            sb.table("organizations")
-            .select("id,name,website,governance_subtype,is_sse,sse_details")
-            .like("governance_subtype", "GOV_4_%")
-            .order("id")
-            .range(start, start + 999)
-            .execute()
-            .data
-        )
-        rows += batch
-        if len(batch) < 1000:
-            return rows
-        start += 1000
+
+    def fetch(narrow) -> list[dict]:
+        rows: list[dict] = []
+        start = 0
+        while True:
+            query = sb.table("organizations").select("id,name,website,governance_subtype,is_sse,sse_details")
+            batch = narrow(query).order("id").range(start, start + 999).execute().data
+            rows += batch
+            if len(batch) < 1000:
+                return rows
+            start += 1000
+
+    return fetch(lambda q: q.like("governance_subtype", "GOV_4_%")) + fetch(
+        lambda q: q.eq("governance_subtype", "EXCLUDED_NON_SSE")
+        .contains("sse_details", {"flags": ["membership_unverified"]}))
 
 
 def read_verdicts(path: Path) -> dict[int, tuple[str, str]]:
@@ -146,7 +146,8 @@ def build_review(rows: list[dict], verdicts: dict[int, tuple[str, str]]) -> str:
         "# Membership check",
         "",
         f"Built {date.today().isoformat()} from {DB_TARGET} (read only). "
-        f"{len(rows)} employers are stored as member-governed non-profits (GOV_4):",
+        f"{len(rows)} employers are stored as member-governed non-profits (GOV_4), or were"
+        " excluded on a membership claim not found on their pages:",
         "",
         *(f"- {state}: {counts.get(state, 0)}" for state in ("open", "closed", "unconfirmed", "not checked")),
         "",

@@ -1151,12 +1151,19 @@ def verify_membership(result: AssessedOrgResult, owned: list[tuple[str, str]]) -
     subtype = result.get("governance_subtype") or ""
     state = result.get("membership") or "unconfirmed"
     quote = (result.get("membership_evidence") or "").strip()
-    if not subtype.startswith(MEMBER_GOVERNED_CATEGORY + "_"):
+    if subtype == EXCLUDED_SUBTYPE and state == "closed":
         # The model excluded a non-profit for its membership itself, against
-        # MEMBERSHIP RULES: leave a trace when its evidence is not on the
-        # org's pages, so the exclusion can be found and checked.
-        if subtype == EXCLUDED_SUBTYPE and state == "closed" and not _membership_source(quote, owned):
-            flags.append("membership_unverified")
+        # MEMBERSHIP RULES. With its quote on the org's pages that is the
+        # verified closed case: record it. Without, the exclusion stays (its
+        # GOV_4 subtype and SSE rating cannot be restored without inventing
+        # them) but reads unconfirmed, so membership_review lists it to check.
+        source = _membership_source(quote, owned)
+        if not source:
+            flags += ["membership_unverified", f"{MEMBERSHIP_FLAG}unconfirmed"]
+            return AssessedOrgResult(**{**result, "membership": "unconfirmed",
+                                        "membership_evidence": None, "flags": flags})
+        return _record_membership(result, flags, "closed", quote, source)
+    if not subtype.startswith(MEMBER_GOVERNED_CATEGORY + "_"):
         return AssessedOrgResult(**{**result, "membership": None, "membership_evidence": None,
                                     "flags": flags})
     source = None
@@ -1167,17 +1174,23 @@ def verify_membership(result: AssessedOrgResult, owned: list[tuple[str, str]]) -
                         state, result.get("canonical_name"))
             flags.append("membership_unverified")
             state, quote = "unconfirmed", ""
-    flags.append(f"{MEMBERSHIP_FLAG}{state}")
+    result = _record_membership(result, flags, state, quote, source)
+    if state == "closed":
+        result = _demote_org_to_excluded_no(
+            result, "governance_gate: directors are the only members (closed membership)")
+    return result
+
+
+def _record_membership(result: AssessedOrgResult, flags: list, state: str,
+                       quote: str, source: str | None) -> AssessedOrgResult:
+    """Set the membership flags, and its evidence when the quote was found."""
+    flags = [*flags, f"{MEMBERSHIP_FLAG}{state}"]
     updates: dict = {"membership": state, "membership_evidence": quote or None}
     if source:
         flags.append(f"membership_source={source}")
         updates["evidence"] = {**(result.get("evidence") or {}),
                                "membership": {"state": state, "quote": quote, "source_url": source}}
-    result = AssessedOrgResult(**{**result, **updates, "flags": flags})
-    if state == "closed":
-        result = _demote_org_to_excluded_no(
-            result, "governance_gate: directors are the only members (closed membership)")
-    return result
+    return AssessedOrgResult(**{**result, **updates, "flags": flags})
 
 
 # A few generic words ("Members", "Board of Directors") are on almost every

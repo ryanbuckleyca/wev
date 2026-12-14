@@ -2710,3 +2710,26 @@ def test_the_membership_quote_is_stored_with_the_row():
     stored = _result_to_db_fields(result)["sse_details"]["membership"]
     assert stored == {"state": "open", "quote": "Members vote at our Annual General Meeting",
                       "source_url": "https://shoresh.ca/membership"}
+
+
+def test_a_model_exclusion_with_a_found_closed_quote_keeps_the_membership_record():
+    from utils.organization_assessment import verify_membership
+
+    quote = "The members of the Corporation shall be the directors of the Corporation."
+    result = verify_membership(_npo("closed", quote, subtype="EXCLUDED_NON_SSE"),
+                               [("https://example.org/bylaws", quote)])
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+    assert result["membership"] == "closed"
+    assert "membership=closed" in result["flags"]
+    assert "membership_source=https://example.org/bylaws" in result["flags"]
+    assert result["evidence"]["membership"]["quote"] == quote
+
+
+def test_a_model_exclusion_with_an_unfound_closed_quote_is_listed_to_check():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(
+        _npo("closed", "Our directors are the members of the corporation.", subtype="EXCLUDED_NON_SSE"),
+        [_MEMBERS_PAGE])
+    assert result["membership"] == "unconfirmed"
+    assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
