@@ -1,0 +1,49 @@
+"""compare_org_models: where each text came from, and rebuilt review files."""
+
+from scripts.compare_org_models import _org_file, _provenance
+
+_FLAGS = ["description via=extracted", "description_source=https://x.ca/a-propos",
+          "description_translated=en", "mission via=extracted", "mission_source=search"]
+
+
+def _answer(**texts):
+    base = {"is_sse": True, "sse_rating": "strong_yes", "governance_subtype": "GOV_4_1_MEMBER_NPO",
+            "sector_id": "s", "language": "fr", "website": "https://x.ca", "values_raw": [], "values_list": [],
+            "description_en": "X helps families.", "description_fr": "X aide les familles.",
+            "mission_statement_en": None, "mission_statement_fr": "Aider les familles.", "text_flags": _FLAGS}
+    return {**base, **texts}
+
+
+def test_each_text_says_whether_it_was_found_or_translated():
+    a = _answer()
+    assert _provenance("description_fr", a) == "found on https://x.ca/a-propos"
+    assert _provenance("description_en", a) == "translated by the model"
+    assert _provenance("mission_statement_fr", a) == "found in the search results"
+    assert _provenance("mission_statement_en", a) is None  # no text
+    assert _provenance("description_fr", {"description_fr": "Old."}) is None  # not recorded then
+
+
+def _rec(**flash_texts):
+    return {"id": 1, "name": "X", "date": "2026-12-14", "human": {},
+            "flash": _answer(**flash_texts), "lite": _answer(), "stored": _answer(text_flags=[])}
+
+
+def test_a_rebuilt_file_keeps_verdicts_on_unchanged_answers_and_the_notes(tmp_path, monkeypatch):
+    monkeypatch.setattr("scripts.compare_org_models.ORG_DIR", tmp_path)
+    prev = _rec(description_fr="Ancien texte.")
+    _org_file(prev, {})
+    path = tmp_path / "1.md"
+    old = (path.read_text().replace("- ?: social economy", "- both: social economy")
+           .replace("- ?: description (fr)", "- neither: description (fr)").replace("reviewed: no", "reviewed: yes")
+           + "\n## Notes\n\n- my note\n")
+    path.write_text(old)
+
+    _org_file(_rec(), {}, prev)
+    text = path.read_text()
+    assert "- both: social economy (same answer)" in text
+    assert "- ?: description (fr)" in text  # flash's answer changed
+    assert "reviewed: no" in text
+    assert "- my note" in text
+    assert "back to ?: description (fr)." in text
+    assert "_found on https://x.ca/a-propos_" in text
+    assert "### mission (fr)" in text
