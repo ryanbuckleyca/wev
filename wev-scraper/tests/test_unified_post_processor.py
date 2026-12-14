@@ -629,3 +629,8 @@ def test_a_posting_with_only_the_boards_details_block_gets_no_skills():
                            "à la vie associative de l'organisme. Excellente connaissance du français."}
     data = _build_update_data("skills", {"skills_raw": ["alphabétisation populaire"]}, full)
     assert data["skills_raw"] == ["alphabétisation populaire"]
+
+
+def test_a_thin_posting_gets_no_skills_even_when_the_model_leaves_them_out():
+    thin = {"description": "Domaine: Santé et services sociaux 35h semaine Emploi Permanent En présentiel"}
+    assert _build_update_data("skills", {"summary": "x"}, thin)["skills_raw"] == []

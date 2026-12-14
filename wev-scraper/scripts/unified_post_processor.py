@@ -496,15 +496,17 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
             if items or (job or {}).get(column) is None:
                 update_data[column] = items
 
-    if task in ["all", "skills"] and "skills_raw" in job_result:
+    # A posting with almost no text of its own (only the board's details
+    # block) asks for no skills: whatever the model listed (or left out) was
+    # made up from the title.
+    thin = job is not None and len(posting_text(description)) < MIN_POSTING_CHARS
+    if task in ["all", "skills"] and thin:
+        update_data["skills_raw"] = []
+    elif task in ["all", "skills"] and "skills_raw" in job_result:
         # Persist intentional empty lists (thin teasers) so we do not re-extract forever.
         raw = job_result["skills_raw"]
         if isinstance(raw, list):
-            # A posting with almost no text of its own (only the board's
-            # details block) asks for no skills: whatever the model listed was
-            # made up from the title.
-            thin = job is not None and len(posting_text(description)) < MIN_POSTING_CHARS
-            update_data["skills_raw"] = [] if thin else [str(s).strip() for s in raw if str(s).strip()]
+            update_data["skills_raw"] = [str(s).strip() for s in raw if str(s).strip()]
 
     if task in ["all", "sse"] and "is_sse" in job_result:
         proposed = job_result["is_sse"]
