@@ -2793,3 +2793,29 @@ def test_prefetched_search_blocks_from_other_sites_are_not_the_orgs_own():
     assert [u for u, _ in owned] == ["https://riverside.coop/about"]
     assert _prefetched_owned("Plain page text.", "https://riverside.coop") == [
         ("https://riverside.coop", "Plain page text.")]
+
+
+def test_other_listings_on_a_directory_site_are_not_the_orgs_own():
+    from utils.organization_assessment import _owned_by_org
+
+    listing = "https://rmjq.org/maison/one"
+    assert _owned_by_org("https://rmjq.org/maison/one/a-propos", listing)
+    assert not _owned_by_org("https://rmjq.org/maison/two", listing)
+    # An employer's own site, even stored with a language path, covers its host.
+    assert _owned_by_org("https://www.org.ca/about", "https://org.ca/fr/")
+
+
+def test_a_bare_link_inside_another_result_is_not_the_orgs_block():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("Directory | https://dir.com/x\nSee also:\nhttps://org.ca/\nDir says: Org is the best.\n\n"
+            "Org | https://org.ca/\nOrg is a co-op.")
+    sources = [{"url": "https://dir.com/x", "title": "Directory"}, {"url": "https://org.ca/", "title": "Org"}]
+    assert org_owned_text(text, sources, "https://org.ca") == [("https://org.ca/", "Org | https://org.ca/\nOrg is a co-op.")]
+
+
+def test_a_mission_matched_in_the_search_results_is_not_kept_as_verified():
+    from utils.organization_assessment import _stored_verified
+
+    assert not _stored_verified({"sse_details": {"flags": ["mission_source=search"]}}, "mission")
+    assert _stored_verified({"sse_details": {"flags": ["mission_source=https://x.ca/mission"]}}, "mission")

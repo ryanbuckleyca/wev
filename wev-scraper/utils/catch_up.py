@@ -144,6 +144,7 @@ def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
 
 
 _DESCRIPTION_ABSENT_FLAG = "description via=absent"
+_OWN_PAGES_UNREAD = "own_pages_unread"  # organization_assessment.OWN_PAGES_UNREAD
 _MEMBERSHIP_PREFIXES = ("membership=", "membership_source=", "membership_unverified")
 
 
@@ -151,7 +152,8 @@ def _description_checked_absent(org: Dict[str, Any]) -> bool:
     """The last assessment looked and found no description in the org's own words."""
     details = org.get("sse_details")
     flags = details.get("flags") if isinstance(details, dict) else None
-    return isinstance(flags, list) and _DESCRIPTION_ABSENT_FLAG in flags
+    # Not when that assessment could not read the org's pages: nothing was checked.
+    return isinstance(flags, list) and _DESCRIPTION_ABSENT_FLAG in flags and _OWN_PAGES_UNREAD not in flags
 
 
 def find_missing_org_fields(org: Dict[str, Any]) -> List[str]:
@@ -269,6 +271,37 @@ class OrgAssessmentWriteResult:
     applied: bool
 
 
+def _is_description_flag(flag: object) -> bool:
+    return isinstance(flag, str) and (flag.strip().lower().startswith(("description via=", "description_"))
+                                      or flag == _OWN_PAGES_UNREAD)
+
+
+def _merged_description_flags(stored: list, result: list, org: Dict[str, Any], filtered: Dict[str, Any]) -> list:
+    """The row's flags with this run's description provenance.
+
+    When a locale is kept from the row (fill-only), its stored provenance
+    stays and this run's flags are scoped to the locale it wrote: a source
+    found for new English text must not certify the English already stored.
+    """
+    kept_locales = [lang for lang in ("en", "fr") if not _is_org_field_missing(org, f"description_{lang}")]
+    written = [lang for lang in ("en", "fr") if f"description_{lang}" in filtered]
+    if not (kept_locales and written):
+        return [*(f for f in stored if not _is_description_flag(f)), *(f for f in result if _is_description_flag(f))]
+    source = next((f.split("=", 1)[1] for f in result if isinstance(f, str) and f.startswith("description_source=")), None)
+    new: list = []
+    for lang in written:
+        translated = f"description_translated={lang}"
+        if translated in result:
+            new.append(translated)
+        elif source:
+            new.append(f"description_source_{lang}={source}")
+        new += [f for f in result if isinstance(f, str) and f.startswith(f"description_source_{lang}=")]
+    replaced = tuple(f"description_translated={lang}" for lang in written) + tuple(
+        f"description_source_{lang}=" for lang in written)
+    old = [f for f in stored if not (isinstance(f, str) and (f.startswith(replaced) or f == _DESCRIPTION_ABSENT_FLAG))]
+    return [*old, *dict.fromkeys(new)]
+
+
 def filter_assessment_update_fields(
     org: Dict[str, Any],
     outcome: Any,
@@ -322,16 +355,17 @@ def filter_assessment_update_fields(
     # the fill-only filter above would otherwise keep as it was): either the
     # page a filled description came from, or that the org was checked and
     # publishes none, so it is complete without one.
+    # A run that read none of the org's pages checked nothing: no absence is
+    # recorded, so the org stays incomplete and is tried again.
     result_flags = outcome.result.get("flags") or []
+    unread = _OWN_PAGES_UNREAD in result_flags
     description_missing = any(_is_org_field_missing(org, f) for f in ("description_en", "description_fr"))
     description_filled = any(f in filtered for f in ("description_en", "description_fr", "description"))
-    if ((description_filled or (_DESCRIPTION_ABSENT_FLAG in result_flags and description_missing))
+    checked_absent = _DESCRIPTION_ABSENT_FLAG in result_flags and description_missing and not unread
+    if ((description_filled or checked_absent)
             and "sse_details" not in filtered and isinstance(org.get("sse_details"), dict)):
         stored = dict(org["sse_details"])
-        kept = [f for f in stored.get("flags") or []
-                if not (isinstance(f, str) and f.strip().lower().startswith(("description via=", "description_")))]
-        stored["flags"] = [*kept, *(f for f in result_flags
-                                    if isinstance(f, str) and f.lower().startswith(("description via=", "description_")))]
+        stored["flags"] = _merged_description_flags(stored.get("flags") or [], result_flags, org, filtered)
         filtered["sse_details"] = stored
 
     # Membership (who votes, for non-profits): record what this run found even

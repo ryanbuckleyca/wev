@@ -1017,6 +1017,18 @@ def _norm_url(url: str | None) -> str:
     return base.rstrip("/") + ("?" + "&".join(ids) if ids else "")
 
 
+# Path parts that still mean the site's front page (language or home).
+_HOME_PATH_PARTS = frozenset({"en", "fr", "en-ca", "fr-ca", "home", "accueil", "index.html", "index.php"})
+
+
+def _is_listing_page(website: str) -> bool:
+    """The website is a page deep in another site (a directory listing such as
+    rmjq.org/maison/one), not an employer's own site: only that page is its own."""
+    path = re.sub(r"^https?://[^/]+", "", (website or "").strip().lower()).split("?", 1)[0].split("#", 1)[0]
+    parts = [p for p in path.split("/") if p and p not in _HOME_PATH_PARTS]
+    return len(parts) >= 2
+
+
 def _owned_by_org(url: str | None, website: str | None) -> bool:
     """*url* is the organization's own: on its website's host, or under its
     profile URL when its website is a page on a shared host (e.g. Facebook)."""
@@ -1025,7 +1037,7 @@ def _owned_by_org(url: str | None, website: str | None) -> bool:
     if not url or not website:
         return False
     hosts = employer_hosts(website)
-    if hosts:
+    if hosts and not _is_listing_page(website):
         return host_allowed(url, hosts)
     profile = _norm_url(website)
     return bool(profile) and (_norm_url(url) + "/").startswith(profile + "/")
@@ -1044,9 +1056,13 @@ def org_owned_text(read_text: str, sources: list, website: str | None) -> list[t
         url = (src or {}).get("url") if isinstance(src, dict) else None
         if not url:
             continue
-        # The block's own "title | url" header line, never a mention of the
-        # URL inside another result's text (a directory's "Website: …").
-        header = re.compile(rf"(?m)^(?:[^\n]* \| )?{re.escape(url)}[ \t]*$").search(read_text, pos)
+        # The block's own header line, never a mention of the URL inside
+        # another result's text (a directory's "Website: …" or a bare link):
+        # "title | url" when the result has a title, the URL alone when not.
+        title = str(src.get("title") or "").strip()
+        leads = [rf"{re.escape(title)} \| "] if title else [r"[^\n]* \| ", ""]
+        header = next((m for lead in leads
+                       if (m := re.compile(rf"(?m)^{lead}{re.escape(url)}[ \t]*$").search(read_text, pos))), None)
         if header:
             starts.append((header.start(), url))
             pos = header.end()
@@ -1111,7 +1127,9 @@ def _stored_verified(org: dict, field: str) -> bool:
     """The stored description / mission was found on the org's own pages."""
     details = org.get("sse_details")
     flags = details.get("flags") if isinstance(details, dict) else None
-    return any(isinstance(f, str) and f.startswith(f"{field}_source=") for f in flags or [])
+    # A page link, not "search": a match somewhere in the search results may
+    # have been another site's text.
+    return any(isinstance(f, str) and f.startswith(f"{field}_source=") and "://" in f for f in flags or [])
 
 
 def _restore_stored_text_flags(details: dict, org: dict, fields: list[str]) -> dict:
@@ -1232,10 +1250,10 @@ def _prefetched_owned(prefetched: str, website: str | None) -> list[tuple[str, s
     Plain page text is its website. Text in search-result form ("title | url"
     blocks) may mix in other sites, so only the org's own blocks count.
     """
-    headers = re.findall(r"(?m)^[^\n]* \| (https?://\S+)[ \t]*$", prefetched)
+    headers = re.findall(r"(?m)^([^\n]*) \| (https?://\S+)[ \t]*$", prefetched)
     if not headers:
         return [(website or "", prefetched)]
-    return org_owned_text(prefetched, [{"url": u} for u in headers], website)
+    return org_owned_text(prefetched, [{"title": t, "url": u} for t, u in headers], website)
 
 
 # A few generic words ("Members", "Board of Directors") are on almost every
