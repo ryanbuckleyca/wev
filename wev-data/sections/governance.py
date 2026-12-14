@@ -97,6 +97,59 @@ actually shapes the nature of work itself.
             pct = 100 * count / len(jobs_with_subtype)
             print(f"  {subtype_name(str(subtype))}: {count} jobs ({pct:.1f}%)")
 
+    _print_membership_note(data)
+
     namer.print_wording_notes(limit=12)
 
     return jobs_with_gov, n_jobs_with_gov, gov_counts
+
+
+MEMBERSHIP_STATES = ("open", "closed", "unconfirmed")
+
+
+def membership_state(sse_details: object) -> str:
+    """open / closed / unconfirmed from the assessor's flags; "not checked" before."""
+    flags = sse_details.get("flags") if isinstance(sse_details, dict) else None
+    for flag in flags or []:
+        if isinstance(flag, str) and flag.startswith("membership="):
+            state = flag[len("membership="):]
+            if state in MEMBERSHIP_STATES:
+                return state
+    return "not checked"
+
+
+def _print_membership_note(data: Dataset) -> None:
+    """How many member-governed non-profits are confirmed as member-governed."""
+    orgs = data.orgs_df
+    if "governance_subtype" not in orgs or "sse_details" not in orgs:
+        return
+    npo = orgs[orgs["governance_subtype"].fillna("").str.startswith("GOV_4_")]
+    if npo.empty:
+        return
+    states = npo["sse_details"].apply(membership_state)
+    counts = states.value_counts()
+    job_ids = set(npo.loc[states != "open", "id"])
+    affected = int(data.jobs_with_orgs["organization_id"].isin(job_ids).sum())
+    print("\n\nHow sure is \"member-governed\"?")
+    print("-" * 80)
+    print("""
+A non-profit counts as member-governed (Participatory Non-Profits, GOV_4) only
+when members wider than its board elect the board: the Quebec test (Loi sur
+l'economie sociale, art. 3, "gouvernance democratique par les membres"). Many
+charities are member-based on paper only: their directors are their only
+members and choose their own successors. Public pages rarely say which, so the
+assessor records what the organization's own pages show:
+  open         people beyond the board can join and vote (confirmed)
+  closed       the directors are the only members (Excluded, non-SSE)
+  unconfirmed  nothing either way (kept as GOV_4, to be checked)
+  not checked  assessed before this check existed
+""")
+    for state in ("open", "closed", "unconfirmed", "not checked"):
+        n = int(counts.get(state, 0))
+        print(f"  {state}: {n:,} organizations ({100 * n / len(npo):.1f}%)")
+    print(
+        f"\nSo the GOV_4 figures above count {affected:,} postings at non-profits whose"
+        "\nmember governance is not confirmed. Read GOV_4 as \"non-profit, membership"
+        "\nnot yet verified\" until wev-data/membership_check/review.md is worked"
+        "\nthrough; some of these may turn out not to be SSE under the Quebec test."
+    )
