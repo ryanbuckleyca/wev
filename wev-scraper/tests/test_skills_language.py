@@ -21,3 +21,7 @@ def test_english_skills_on_a_french_posting_are_noticed():
     assert not skills_in_english("fr", ["préparation des aliments", "planification des menus", "Excel"])
     assert not skills_in_english("en", ["food preparation", "menu planning"])
     assert not skills_in_english("fr", ["Excel"])
+    # French labels without accents or articles, and tool names, are not English.
+    assert not skills_in_english("fr", ["animation", "facturation", "intervention", "Excel"])
+    assert skills_in_english("fr", ["social intervention", "feminist approach", "psychosocial support",
+                                    "crisis management", "active listening"])

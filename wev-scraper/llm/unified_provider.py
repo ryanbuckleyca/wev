@@ -65,16 +65,20 @@ UNIFIED_MAX_DESC_CHARS = 8000
 TERMS_MAX_DESC_CHARS = 60000
 
 
-_FRENCH_HINT = re.compile(
-    r"[éèêëàâçùûôîï]|\b(?:de|des|du|la|le|les|et|en|au|aux|d'|l'|d’|l’)\b", re.IGNORECASE)
+# English words or endings: a label without them ("animation", "Excel") is not
+# counted as English, so French labels without accents are not flagged.
+_ENGLISH_HINT = re.compile(
+    r"\b(?:and|of|the|for|with)\b|\w{3,}ing\b|\b(?:management|planning|food|customer|safety"
+    r"|support|skills?|knowledge|writing|maintenance|storage|cleaning|preparation|approach)\b",
+    re.IGNORECASE)
 
 
 def skills_in_english(language: str | None, skills: list[str]) -> bool:
-    """A French posting whose skills are mostly English labels (no French
-    word or accent in more than half of them, with at least two to judge)."""
+    """A French posting whose skills are mostly English labels (more than half
+    show English words, with at least two to judge)."""
     if language != "fr" or len(skills) < 2:
         return False
-    return sum(1 for s in skills if not _FRENCH_HINT.search(s)) > len(skills) / 2
+    return sum(1 for s in skills if _ENGLISH_HINT.search(s)) > len(skills) / 2
 
 
 def _is_gemini_provider_name(name: str) -> bool:
