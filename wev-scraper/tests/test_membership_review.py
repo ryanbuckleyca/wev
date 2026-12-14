@@ -39,3 +39,13 @@ def test_verdicts_survive_when_an_employer_leaves_the_list(tmp_path):
     # 775 is confirmed open and drops off the list; its verdict stays archived.
     review.write_text(build_review([_row(9, "unconfirmed", "Other")], load_verdicts(review, archive)))
     assert load_verdicts(review, archive)[775] == ("unsure", "no AGM notice")
+
+
+def test_setting_a_verdict_back_to_unset_clears_it(tmp_path):
+    from scripts.membership_review import load_verdicts, save_verdicts
+
+    review, archive = tmp_path / "review.md", tmp_path / "verdicts.json"
+    review.write_text(build_review([_row(775, "unconfirmed")], {}).replace("- ?: membership", "- open: membership"))
+    save_verdicts(archive, load_verdicts(review, archive))
+    review.write_text(build_review([_row(775, "unconfirmed")], {}))  # set back to "?" by hand
+    assert 775 not in load_verdicts(review, archive)

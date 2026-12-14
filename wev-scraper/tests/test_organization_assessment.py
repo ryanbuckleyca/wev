@@ -2755,3 +2755,41 @@ def test_another_numbered_facebook_profile_is_not_the_orgs_own():
     assert _owned_by_org("https://facebook.com/profile.php?id=111&ref=share", website)
     assert not _owned_by_org("https://www.facebook.com/profile.php?id=222", website)
     assert not _owned_by_org("https://www.facebook.com/profile.php?id=1112", website)
+
+
+def _blind_run(subtype="GOV_4_1_MEMBER_NPO"):
+    return {**_npo("open", "", subtype=subtype),
+            "flags": ["membership_unverified", "membership=unconfirmed", "own_pages_unread"]}
+
+
+_STORED_CLOSED = {"sse_details": {
+    "flags": ["membership=closed", "membership_source=https://example.org/bylaws"],
+    "membership": {"state": "closed", "quote": "The members of the Corporation shall be the directors.",
+                   "source_url": "https://example.org/bylaws"}}}
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_keeps_its_verified_membership():
+    from utils.organization_assessment import keep_stored_membership
+
+    result = keep_stored_membership(_blind_run(), _STORED_CLOSED)
+    assert _membership_flags(result) == ["membership=closed", "membership_source=https://example.org/bylaws"]
+    assert result["evidence"]["membership"]["quote"].startswith("The members of the Corporation")
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+
+
+def test_a_run_that_read_the_orgs_pages_replaces_the_stored_membership():
+    from utils.organization_assessment import keep_stored_membership
+
+    run = {**_blind_run(), "flags": ["membership=open", "membership_source=https://example.org/join"]}
+    assert keep_stored_membership(run, _STORED_CLOSED) is run
+
+
+def test_prefetched_search_blocks_from_other_sites_are_not_the_orgs_own():
+    from utils.organization_assessment import _prefetched_owned
+
+    text = ("About | https://riverside.coop/about\nMembers vote at our AGM every June.\n\n"
+            "Other | https://elsewhere.example/bylaws\nThe members shall be the directors.")
+    owned = _prefetched_owned(text, "https://riverside.coop")
+    assert [u for u, _ in owned] == ["https://riverside.coop/about"]
+    assert _prefetched_owned("Plain page text.", "https://riverside.coop") == [
+        ("https://riverside.coop", "Plain page text.")]

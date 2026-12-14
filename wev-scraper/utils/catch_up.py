@@ -274,11 +274,18 @@ def filter_assessment_update_fields(
     outcome: Any,
 ) -> Dict[str, Any]:
     """Return assessor DB fields to write — only those still missing on *org*."""
-    from utils.organization_assessment import _attach_org_language, _result_to_db_fields
+    from utils.organization_assessment import (
+        AssessmentOutcome,
+        _attach_org_language,
+        _result_to_db_fields,
+        keep_stored_membership,
+    )
 
     filtered: Dict[str, Any] = {}
     if not outcome.result:
         return filtered
+    # A run that read none of the org's pages keeps its verified membership.
+    outcome = AssessmentOutcome(keep_stored_membership(outcome.result, org), getattr(outcome, "skip_reason", None))
     db_fields = _result_to_db_fields(outcome.result)
 
     # Catch-up used to skip name-based language classification; LLM public_language

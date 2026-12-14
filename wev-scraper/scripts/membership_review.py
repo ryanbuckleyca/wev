@@ -106,8 +106,8 @@ def load_member_governed() -> list[dict]:
         .contains("sse_details", {"flags": ["membership_unverified"]}))
 
 
-def read_verdicts(path: Path) -> dict[int, tuple[str, str]]:
-    """{org id: (verdict, note)} from an earlier review.md."""
+def read_verdicts(path: Path, *, keep_unset: bool = False) -> dict[int, tuple[str, str]]:
+    """{org id: (verdict, note)} from an earlier review.md (with ``?`` lines if *keep_unset*)."""
     verdicts: dict[int, tuple[str, str]] = {}
     if not path.exists():
         return verdicts
@@ -118,7 +118,7 @@ def read_verdicts(path: Path) -> dict[int, tuple[str, str]]:
             current = int(header.group(1))
             continue
         verdict = VERDICT_RE.match(line)
-        if verdict and current is not None and verdict.group(1) != "?":
+        if verdict and current is not None and (keep_unset or verdict.group(1) != "?"):
             verdicts[current] = (verdict.group(1), verdict.group(2).lstrip(" :").strip())
     return verdicts
 
@@ -129,7 +129,13 @@ def load_verdicts(review: Path, archive: Path) -> dict[int, tuple[str, str]]:
     if archive.exists():
         for key, (verdict, note) in json.loads(archive.read_text(encoding="utf-8")).items():
             verdicts[int(key)] = (verdict, note)
-    verdicts.update(read_verdicts(review))
+    # An employer on the list with "?" was set back by hand: that clears its
+    # saved verdict. One no longer on the list keeps it.
+    for org_id, (verdict, note) in read_verdicts(review, keep_unset=True).items():
+        if verdict == "?":
+            verdicts.pop(org_id, None)
+        else:
+            verdicts[org_id] = (verdict, note)
     return verdicts
 
 

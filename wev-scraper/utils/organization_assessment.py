@@ -1200,6 +1200,44 @@ def _record_membership(result: AssessedOrgResult, flags: list, state: str,
     return AssessedOrgResult(**{**result, **updates, "flags": flags})
 
 
+def keep_stored_membership(result: AssessedOrgResult, org: dict) -> AssessedOrgResult:
+    """A run that read none of the org's own pages keeps its verified membership.
+
+    Like a verified description (see OWN_PAGES_UNREAD), membership found on the
+    org's pages earlier is not overruled by a run that could not read them:
+    its flags and quote are restored, and a verified closed membership keeps
+    the org excluded.
+    """
+    flags = list(result.get("flags") or [])
+    details = org.get("sse_details") if isinstance(org.get("sse_details"), dict) else {}
+    stored_flags = [f for f in details.get("flags") or [] if isinstance(f, str)]
+    record = details.get("membership") if isinstance(details.get("membership"), dict) else {}
+    source = next((f.split("=", 1)[1] for f in stored_flags if f.startswith("membership_source=")), None)
+    state = next((f.split("=", 1)[1] for f in stored_flags if f.startswith(MEMBERSHIP_FLAG)), None)
+    if (OWN_PAGES_UNREAD not in flags or not source or state not in ("open", "closed")
+            or any(isinstance(f, str) and f.startswith("membership_source=") for f in flags)):
+        return result
+    flags = [f for f in flags if not (isinstance(f, str) and f.startswith(
+        (MEMBERSHIP_FLAG, "membership_source=", "membership_unverified")))]
+    result = _record_membership(result, flags, state, str(record.get("quote") or ""), source)
+    if state == "closed":
+        result = _demote_org_to_excluded_no(
+            result, "governance_gate: directors are the only members (closed membership)")
+    return result
+
+
+def _prefetched_owned(prefetched: str, website: str | None) -> list[tuple[str, str]]:
+    """The org's own pages in prefetched text.
+
+    Plain page text is its website. Text in search-result form ("title | url"
+    blocks) may mix in other sites, so only the org's own blocks count.
+    """
+    headers = re.findall(r"(?m)^[^\n]* \| (https?://\S+)[ \t]*$", prefetched)
+    if not headers:
+        return [(website or "", prefetched)]
+    return org_owned_text(prefetched, [{"url": u} for u in headers], website)
+
+
 # A few generic words ("Members", "Board of Directors") are on almost every
 # non-profit site; membership evidence must be a real statement.
 _MIN_MEMBERSHIP_EVIDENCE_WORDS = 5
@@ -3030,7 +3068,7 @@ class OrganizationAssessor(BaseGroundedClassifier):
         website = result.get("website") or known_website
         owned = org_owned_text(search.get("text") or "", search.get("sources") or [], website)
         if prefetched:
-            owned.append((website or "", prefetched))
+            owned += _prefetched_owned(prefetched, website)
         values_step = (result.get("evidence") or {}).get("values") or {}
         if values_step.get("page_excerpt"):
             owned.append((values_step.get("source_url") or website or "", str(values_step["page_excerpt"])))
@@ -3231,6 +3269,7 @@ class OrganizationAssessor(BaseGroundedClassifier):
         )
         if result is None:
             return None
+        result = keep_stored_membership(result, org)
 
         updates = _result_to_db_fields(result)
         updates = _omit_null_locale_fields_from_update(updates)
