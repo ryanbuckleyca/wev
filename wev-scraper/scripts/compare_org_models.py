@@ -17,8 +17,13 @@ employers of the other ``wev-data/skill_check`` postings.
 
 Results are kept per employer in ``results.jsonl``; a later run skips the
 employers already compared, so a run stopped by a quota limit picks up where
-it left off. Each employer also gets a file in ``orgs/`` to judge (never
-overwritten), and ``summary.md`` counts how often the models agree.
+it left off. Each employer also gets a file in ``orgs/`` to judge, and
+``summary.md`` counts how often the models agree.
+
+Each description and mission says where it came from: found on the employer's
+own page (with the link), or translated by the model. Results from before that
+was recorded are compared again on the next run; the file is rebuilt, keeping
+your verdict on every answer that did not change and your notes.
 """
 
 from __future__ import annotations
@@ -64,7 +69,7 @@ LITE = "gemini-3.5-flash-lite"
 VALUE_FIELDS = ["values_raw", "values_list"]
 EXACT_FIELDS = ["is_sse", "sse_rating", "governance_subtype", "sector_id", "language", "website", *VALUE_FIELDS]
 # Free text: you judge which reads better.
-TEXT_FIELDS = ["description_en", "description_fr", "mission_statement_en"]
+TEXT_FIELDS = ["description_en", "description_fr", "mission_statement_en", "mission_statement_fr"]
 JUDGED_FIELDS = ["is_sse", "governance_subtype", "sector_id", *TEXT_FIELDS, *VALUE_FIELDS]
 VERDICTS = ("flash", "lite", "both", "neither", "unsure")
 
@@ -88,6 +93,7 @@ LABELS = {
     "description_en": "description (en)",
     "description_fr": "description (fr)",
     "mission_statement_en": "mission (en)",
+    "mission_statement_fr": "mission (fr)",
     "values_raw": "values found",
     "values_list": "work values",
 }
@@ -185,12 +191,38 @@ def _run_one(assessor, model: str, org: dict) -> tuple[dict | None, str]:
     used = assessor.provider.current_model
     if used != model:
         return None, f"answered by {used}, not {model}"
-    return {f: update.get(f) for f in EXACT_FIELDS + TEXT_FIELDS}, ""
+    return _answer(update), ""
+
+
+def _text_flags(details) -> list[str]:
+    """The flags saying where a description or mission came from."""
+    flags = details.get("flags") if isinstance(details, dict) else None
+    return [f for f in flags or [] if isinstance(f, str) and f.startswith(("description", "mission"))]
+
+
+def _answer(row: dict) -> dict:
+    """The compared fields of an assessment (or a stored row), with their text flags."""
+    return {**{f: row.get(f) for f in EXACT_FIELDS + TEXT_FIELDS}, "text_flags": _text_flags(row.get("sse_details"))}
 
 
 def _complete(rec: dict) -> bool:
-    """Both models answered, values included (records from before values were compared are redone)."""
-    return all(rec.get(m) and all(f in rec[m] for f in VALUE_FIELDS) for m in ("flash", "lite"))
+    """Both models answered, with values and text sources (older records are redone)."""
+    return all(rec.get(m) and all(f in rec[m] for f in [*VALUE_FIELDS, "text_flags"]) for m in ("flash", "lite"))
+
+
+def _provenance(field: str, answer: dict) -> str | None:
+    """Where a description or mission came from, from its flags; None if not recorded."""
+    flags = answer.get("text_flags")
+    if flags is None or not answer.get(field):
+        return None
+    base, lang = ("description" if field.startswith("description") else "mission"), field[-2:]
+    if f"{base}_translated={lang}" in flags:
+        return "translated by the model"
+    for prefix in (f"{base}_source_{lang}=", f"{base}_source="):
+        url = next((f.split("=", 1)[1] for f in flags if f.startswith(prefix)), None)
+        if url:
+            return "found in the search results" if url == "search" else f"found on {url}"
+    return "no source recorded"
 
 
 def _load_results() -> list[dict]:
@@ -231,22 +263,42 @@ def _verdict_line(rec: dict, f: str) -> str:
     return f"- ?: {LABELS[f]}" + (" (same answer)" if same else "")
 
 
-def _add_values_to_file(path: Path, rec: dict) -> None:
-    """Give a file made before values were compared its values lines; keep every verdict."""
-    text = path.read_text(encoding="utf-8")
-    if f": {LABELS['values_raw']}" in text:
-        return
-    lines = text.split("\n")
-    last = max(i for i, line in enumerate(lines) if re.match(r"^- \w+: ", line) and i < lines.index("## Answers"))
-    lines[last + 1:last + 1] = [_verdict_line(rec, f) for f in VALUE_FIELDS]
-    path.write_text("\n".join(lines).rstrip("\n") + "\n\n" + "\n".join(_values_section(rec)), encoding="utf-8")
+def _file_verdicts(text: str) -> dict[str, str]:
+    """{field: verdict} from a review file, answered lines only."""
+    out = {}
+    for field in JUDGED_FIELDS:
+        m = re.search(rf"^- (\w+): {re.escape(LABELS[field])}(?: \(same answer\))?$", text, re.M)
+        if m and m.group(1) in VERDICTS:
+            out[field] = m.group(1)
+    return out
 
 
-def _org_file(rec: dict, sectors: dict[str, str]) -> None:
+def _rebuilt(old_text: str, new_text: str, prev: dict | None, rec: dict) -> str:
+    """The new file, with each verdict whose answers did not change and the old notes."""
+    kept = {f: v for f, v in _file_verdicts(old_text).items()
+            if prev and all((prev.get(m) or {}).get(f) == rec[m].get(f) for m in ("flash", "lite"))}
+    lines = new_text.split("\n")
+    for i, line in enumerate(lines):
+        for f, verdict in kept.items():
+            if re.match(rf"^- \?: {re.escape(LABELS[f])}(?: \(same answer\))?$", line):
+                lines[i] = line.replace("- ?:", f"- {verdict}:", 1)
+    if re.search(r"^reviewed: yes", old_text, re.M) and set(kept) == set(JUDGED_FIELDS):
+        lines = ["reviewed: yes" if line == "reviewed: no" else line for line in lines]
+    notes = old_text.split("\n## Notes\n", 1)[1].strip("\n").split("\n") if "\n## Notes\n" in old_text else []
+    reset = sorted(set(_file_verdicts(old_text)) - set(kept), key=JUDGED_FIELDS.index)
+    if reset:
+        notes.append(f"- compared again {rec['date']}: the answers changed, so these are back to ?: "
+                     + ", ".join(LABELS[f] for f in reset) + ".")
+    text = "\n".join(lines).rstrip("\n")
+    if notes:
+        text += "\n\n## Notes\n\n" + "\n".join(notes).strip("\n")
+    return text + "\n"
+
+
+def _org_file(rec: dict, sectors: dict[str, str], prev: dict | None = None) -> None:
+    """Write the employer's review file; an existing one is rebuilt, keeping what still applies."""
     path = ORG_DIR / f"{rec['id']}.md"
-    if path.exists():
-        _add_values_to_file(path, rec)
-        return
+    old_text = path.read_text(encoding="utf-8") if path.exists() else None
     stored, flash, lite, human = rec["stored"], rec["flash"], rec["lite"], rec.get("human") or {}
     lines = [
         f"# {rec['name']}",
@@ -283,35 +335,27 @@ def _org_file(rec: dict, sectors: dict[str, str]) -> None:
             "",
         ]
     for f in TEXT_FIELDS:
-        lines += [
-            f"### {LABELS[f]}",
-            "",
-            f"flash:\n\n> {_show(f, flash.get(f), sectors)}",
-            "",
-            f"flash-lite:\n\n> {_show(f, lite.get(f), sectors)}",
-            "",
-            "stored now"
-            + (f" (you marked it `{human[f]}`)" if f in human else "")
-            + f":\n\n> {_show(f, stored.get(f), sectors)}",
-            "",
-        ]
+        lines += [f"### {LABELS[f]}", ""]
+        for title, answer in (("flash", flash), ("flash-lite", lite), (
+                "stored now" + (f" (you marked it `{human[f]}`)" if f in human else ""), stored)):
+            lines += [f"{title}:", "", f"> {_show(f, answer.get(f), sectors)}", ""]
+            source = _provenance(f, answer)
+            if source:
+                lines += [f"_{source}_", ""]
     lines += _values_section(rec)
+    text = "\n".join(lines)
+    if old_text is not None:
+        text = _rebuilt(old_text, text, prev, rec)
     ORG_DIR.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines), encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
 
 
 def _read_verdicts() -> dict[int, dict[str, str]]:
     out: dict[int, dict[str, str]] = {}
     for path in ORG_DIR.glob("*.md"):
         text = path.read_text(encoding="utf-8")
-        if not re.search(r"^reviewed: yes", text, re.M):
-            continue
-        got = {}
-        for field in JUDGED_FIELDS:
-            m = re.search(rf"^- (\w+): {re.escape(LABELS[field])}(?: \(same answer\))?$", text, re.M)
-            if m and m.group(1) in VERDICTS:
-                got[field] = m.group(1)
-        out[int(path.stem)] = got
+        if re.search(r"^reviewed: yes", text, re.M):
+            out[int(path.stem)] = _file_verdicts(text)
     return out
 
 
@@ -402,7 +446,7 @@ def main() -> int:
             "id": org["id"],
             "name": name,
             "date": date.today().isoformat(),
-            "stored": {f: org.get(f) for f in EXACT_FIELDS + TEXT_FIELDS},
+            "stored": _answer(org),
             "human": human,
             "flash": f_ans,
             "lite": l_ans,
@@ -417,16 +461,13 @@ def main() -> int:
                 break
             continue
         if prev:
-            # Compared before values were: keep the answers you're judging, add the values.
-            rec = {**prev, "flash": {**prev["flash"], **{f: f_ans[f] for f in VALUE_FIELDS}},
-                   "lite": {**prev["lite"], **{f: l_ans[f] for f in VALUE_FIELDS}},
-                   "stored": {**prev["stored"], **{f: org.get(f) for f in VALUE_FIELDS}},
-                   "human": {**(prev.get("human") or {}), **human}}
-            f_ans, l_ans = rec["flash"], rec["lite"]
+            # Compared before text sources were recorded: these answers replace
+            # the earlier ones; the file keeps your verdicts where they still apply.
+            rec["human"] = {**(prev.get("human") or {}), **human}
         kept = [r for r in kept if r["id"] != org["id"]] + [rec]
         RESULTS.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept), encoding="utf-8")
         if f_ans and l_ans:
-            _org_file(rec, sectors)
+            _org_file(rec, sectors, prev)
             diffs = [LABELS[f] for f in EXACT_FIELDS if f_ans.get(f) != l_ans.get(f)]
             print(f"  → differ on: {', '.join(diffs)}" if diffs else "  → same choices", flush=True)
             flash_failures = 0
