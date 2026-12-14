@@ -12,6 +12,10 @@ employers of the other ``wev-data/skill_check`` postings.
     # production (reads only)
     venv/bin/python -m scripts.compare_org_models --prod --limit 15
 
+    # after a prompt or code change: compare everything again (verdicts are kept
+    # where the answers did not change); repeat with the same date to resume
+    venv/bin/python -m scripts.compare_org_models --prod --again 2026-12-15
+
     # rebuild summary.md and count your verdicts, no model calls
     venv/bin/python -m scripts.compare_org_models --score
 
@@ -414,6 +418,9 @@ def main() -> int:
     ap.add_argument("--prod", action="store_true", help="read employers from production (nothing is written there)")
     ap.add_argument("--limit", type=int, default=15, help="employers to compare this run (default 15)")
     ap.add_argument("--score", action="store_true", help="only rebuild summary.md from saved results and your verdicts")
+    ap.add_argument("--again", metavar="YYYY-MM-DD",
+                    help="compare again the employers last compared before this date (after a code change); "
+                         "use the same date on later days to pick up where a quota limit stopped it")
     args = ap.parse_args()
 
     sectors = _sector_names()
@@ -423,7 +430,7 @@ def main() -> int:
         print(f"Wrote {SUMMARY.relative_to(ROOT)}")
         return 0
 
-    done = {r["id"] for r in records if _complete(r)}
+    done = {r["id"] for r in records if _complete(r) and (not args.again or str(r.get("date") or "") >= args.again)}
     sample = _sample(args.limit, done)
     if not sample:
         print("Every employer in the sample is already compared. Use --score to rebuild the summary.")
