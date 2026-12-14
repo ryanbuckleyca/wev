@@ -53,12 +53,17 @@ citation for this rule.
 
 **Decision.** An organization's mission is the text it labels "Mission" or
 "Mission statement". A "Purpose" / "Raison d'être" or "North Star" is
-accepted as its mission, but recorded as such. A "Mandate" is used only when
-no mission is published anywhere, and is flagged. A "Vision" is never the
-mission. Principles and beliefs ("Guiding Principles", "What We Stand For")
-are kept with values but recorded as what they are called.
+accepted as its mission, and flagged with which it was. A "Mandate" is used
+only when no mission is published anywhere, and is flagged. A "Vision" is
+never the mission. Lists headed "Principles" are kept with values but
+recorded as principles. A heading that says what it is ("Our Values",
+"Values we abide by", "Our Mission", "Our Vision") needs nothing more. When
+the employer uses a synonym, its own term is recorded, never a label we made
+up: "what we stand for", "ce qui nous guide", "guiding principles", "raison
+d'être", "north star".
 
 **Where.** [statement_terms.json](statement_terms.json) lists every heading we
-accept, what it is described as, and whether it is accepted, a fallback or
-not accepted. The scraper reads its heading patterns from that file. When a
-new synonym turns up in a review, add it there, with an example and the date.
+accept, how our rules treat it (its kind) and whether it is accepted, a
+fallback or not accepted. The scraper reads its heading patterns from that
+file. When a new synonym turns up in a review, add it there, with an example
+and the date.

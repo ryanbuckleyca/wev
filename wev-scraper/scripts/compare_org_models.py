@@ -209,7 +209,7 @@ def _answer(row: dict) -> dict:
     details = row.get("sse_details") if isinstance(row.get("sse_details"), dict) else {}
     values = (details.get("evidence") or {}).get("values") or {}
     return {**{f: row.get(f) for f in EXACT_FIELDS + TEXT_FIELDS}, "text_flags": _text_flags(row.get("sse_details")),
-            "values_described_as": values.get("described_as") or values.get("kind")}
+            "values_described_as": values.get("described_as")}
 
 
 def _complete(rec: dict) -> bool:
@@ -224,8 +224,9 @@ def _provenance(field: str, answer: dict) -> str | None:
         return None
     base, lang = ("description" if field.startswith("description") else "mission"), field[-2:]
     kind = next((f.split("=", 1)[1] for f in flags if base == "mission" and f.startswith("mission_from=")), None)
+    term = next((f.split("=", 1)[1] for f in flags if base == "mission" and f.startswith("mission_described_as=")), None)
     mandate = (" (its mandate: no mission published)" if kind == "mandate"
-               else f" (described as: {kind.replace('_', ' ')})" if kind else "")
+               else f' (described as "{term}")' if term else "")
     if f"{base}_translated={lang}" in flags:
         return "translated by the model" + mandate
     for prefix in (f"{base}_source_{lang}=", f"{base}_source="):
@@ -252,9 +253,9 @@ def _show(field: str, value, sectors: dict[str, str]) -> str:
 
 
 def _described(field: str, answer: dict) -> str:
-    """What the page called a published list, when it wasn't "values" (e.g. principles)."""
-    kind = answer.get("values_described_as")
-    return f" (described as: {kind})" if field == "values_raw" and answer.get(field) and kind not in (None, "values") else ""
+    """The employer's own term for a published list, when it used a synonym ("guiding principles")."""
+    term = answer.get("values_described_as")
+    return f' (described as "{term}")' if field == "values_raw" and answer.get(field) and term else ""
 
 
 def _values_section(rec: dict) -> list[str]:

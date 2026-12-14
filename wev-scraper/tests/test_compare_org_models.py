@@ -70,11 +70,19 @@ def test_a_mission_from_a_mandate_says_so():
     assert _provenance("mission_statement_en", answer) == "found on https://x.ca/about (its mandate: no mission published)"
 
 
-def test_described_as_shows_for_principles_and_a_north_star():
+def test_a_synonym_is_shown_as_the_employer_wrote_it():
     from scripts.compare_org_models import _described, _provenance
 
-    assert _described("values_raw", {"values_raw": "Respect", "values_described_as": "principles"}) == \
-        " (described as: principles)"
-    assert _described("values_raw", {"values_raw": "Respect", "values_described_as": "values"}) == ""
-    answer = {"mission_statement_en": "x", "text_flags": ["mission_source=https://x.ca", "mission_from=north_star"]}
-    assert _provenance("mission_statement_en", answer) == "found on https://x.ca (described as: north star)"
+    assert _described("values_raw", {"values_raw": "Respect", "values_described_as": "what we stand for"}) == \
+        ' (described as "what we stand for")'
+    assert _described("values_raw", {"values_raw": "Respect", "values_described_as": None}) == ""
+    answer = {"mission_statement_en": "x", "text_flags": ["mission_source=https://x.ca", "mission_described_as=north star"]}
+    assert _provenance("mission_statement_en", answer) == 'found on https://x.ca (described as "north star")'
+
+
+
+def test_without_its_heading_a_mission_shows_the_employers_term():
+    from scripts.compare_org_models import _provenance
+
+    answer = {"mission_statement_fr": "x", "text_flags": ["mission_source=https://x.ca", "mission_described_as=raison d’être"]}
+    assert _provenance("mission_statement_fr", answer) == 'found on https://x.ca (described as "raison d’être")'

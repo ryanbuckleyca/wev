@@ -61,14 +61,34 @@ _WE_VALUE_LINE_RE = re.compile(
 # Headings of mission / vision / purpose statements. Only used to widen the text
 # shown for pages that already have a values window.
 _STATEMENT_HEADING_RE = _heading_re(_MISSION_TERMS)
-STATEMENT_KINDS = tuple(dict.fromkeys(t["described_as"] for t in _MISSION_TERMS))
+STATEMENT_KINDS = tuple(dict.fromkeys(t["kind"] for t in _MISSION_TERMS))
 
 
-def values_described_as(heading: str | None) -> str | None:
-    """What a values list's heading calls it (values, principles, beliefs), or None."""
+def described_as(heading: str | None, field: str) -> str | None:
+    """The synonym the employer used for its *field* ("values" or "mission")
+    heading, in its own words without "our" / "notre": "What We Stand For" →
+    "what we stand for", "Notre raison d’être" → "raison d’être". None when the
+    heading says what it is ("Our Values", "Our Mission"; names_itself in
+    statement_terms.json). A heading with no listed term is kept whole."""
+    if not heading or not heading.strip():
+        return None
+    terms = _VALUES_TERMS if field == "values" else _MISSION_TERMS
+    for term in terms:
+        m = re.search(rf"(?i)(?<![\w-])(?:{_alternation([term])})(?![\w-])", heading)
+        if m:
+            if term["names_itself"]:
+                return None  # "Our Values", "Our Mission": it says what it is
+            break
+    phrase = m.group(0) if m else heading.strip().strip(":").strip()
+    phrase = re.sub(r"(?i)^(?:our|notre|nos|la|le|les)\s+", "", " ".join(phrase.split()))
+    return phrase.lower()
+
+
+def values_term_kind(heading: str | None) -> str | None:
+    """How our rules treat a values list's heading (values or principles), or None."""
     for term in _VALUES_TERMS:
         if heading and re.search(rf"(?i)(?<![\w-])(?:{_alternation([term])})(?![\w-])", heading):
-            return term["described_as"]
+            return term["kind"]
     return None
 
 MAX_ITEMS = 12
@@ -568,8 +588,10 @@ def verify_statements(raw: object, pages: list[ValuesPage]) -> list[dict]:
         if kind in seen:
             continue
         seen.add(kind)
-        # "kind" is what the heading calls it (statement_terms.json described_as).
-        out.append({"kind": kind, "heading": heading, "text": text, "url": page.url})
+        # "kind" is how statement_terms.json treats the heading; "heading" is the
+        # employer's own words.
+        out.append({"kind": kind, "described_as": described_as(heading, "mission"), "heading": heading,
+                    "text": text, "url": page.url})
     return out
 
 
@@ -578,7 +600,7 @@ def _statement_kind(heading: str) -> str:
     statement_terms.json ("Mission & Vision" is a vision heading)."""
     for term in _MISSION_TERMS:
         if re.search(rf"(?i)(?<![\w-])(?:{_alternation([term])})(?![\w-])", heading):
-            return term["described_as"]
+            return term["kind"]
     return "purpose"
 
 
@@ -856,7 +878,9 @@ def _finalize(data: dict | None, pages: list[ValuesPage]) -> ValuesExtraction:
 
     heading = data.get("heading")
     heading = clean_item(heading) if isinstance(heading, str) and heading.strip() else None
-    kind = "principles" if str(data.get("kind") or "").strip().lower() == "principles" else "values"
+    # The heading decides when it is in statement_terms.json; else the model's word.
+    kind = values_term_kind(heading) or (
+        "principles" if str(data.get("kind") or "").strip().lower() == "principles" else "values")
 
     if not kept or len(dropped) > len(kept):
         logger.info("org_values: unverified items for %s: kept=%s dropped=%s", page.url, kept, dropped)
@@ -1309,7 +1333,7 @@ LONG_ITEM_CHARS = 50
 
 
 # Kinds usable as the mission, best first (statement_terms.json "rank").
-MISSION_KINDS = tuple(t["described_as"] for t in sorted(
+MISSION_KINDS = tuple(t["kind"] for t in sorted(
     (t for t in _MISSION_TERMS if t["status"] in ("accepted", "fallback")), key=lambda t: t["rank"]))
 
 

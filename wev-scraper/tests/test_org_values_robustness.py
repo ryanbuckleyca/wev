@@ -19,7 +19,7 @@ def test_statement_kind_and_heading_come_from_the_page():
         {"kind": "vision", "heading": "Our Vision", "text": "Lorem ipsum dolor sit."},  # not on the page
     ]}
     out = finalize_extraction(data, [page]).statements
-    assert out == [{"kind": "vision", "heading": "Our Vision", "text": "A city without hunger.",
+    assert out == [{"kind": "vision", "described_as": None, "heading": "Our Vision", "text": "A city without hunger.",
                     "url": "https://org.example/about"}]
 
 
