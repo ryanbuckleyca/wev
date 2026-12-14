@@ -1175,3 +1175,11 @@ def test_a_description_language_link_to_another_site_is_not_followed():
         "EFC", _EFC_EN, "https://environmentfunders.ca/about/", "fr",
         fetch_direct=_efc_site(alternates=(("fr", "https://translate.example.com/efc"),)),
         complete=never) is None
+
+
+def test_we_value_on_its_own_line_heads_a_values_list_but_not_in_a_sentence():
+    from utils.org_values import values_windows
+
+    page = "Our Vision\nA healthy planet.\nWe Value\nHands-on learning and teaching\nDiversity in participation"
+    assert any("Hands-on learning" in w for w in values_windows(page))
+    assert values_windows("At our camp we value our freedom and our staff.") == []

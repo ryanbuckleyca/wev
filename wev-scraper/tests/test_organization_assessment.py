@@ -2627,7 +2627,8 @@ def test_a_membership_claim_not_on_the_orgs_pages_is_unconfirmed():
     result = verify_membership(_npo("open", "Anyone can join and vote"), [_MEMBERS_PAGE])
     assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
     assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
-    assert result["sse_rating"] == "strong_yes"
+    assert result["sse_rating"] == "weak_yes"  # capped: members not shown to vote
+    assert "rating_capped: membership not confirmed open" in result["flags"]
 
 
 def test_no_membership_evidence_keeps_the_subtype_but_marks_it_unconfirmed():
@@ -2793,3 +2794,49 @@ def test_prefetched_search_blocks_from_other_sites_are_not_the_orgs_own():
     assert [u for u, _ in owned] == ["https://riverside.coop/about"]
     assert _prefetched_owned("Plain page text.", "https://riverside.coop") == [
         ("https://riverside.coop", "Plain page text.")]
+
+
+def test_a_non_profit_whose_members_are_not_shown_to_vote_is_a_weak_yes():
+    from utils.organization_assessment import RATING_CAPPED_FLAG, verify_membership
+
+    page = ("https://x.ca/join", "Become a member! Members vote at our Annual General Meeting and elect the board.")
+    open_ = verify_membership(_npo("open", "Members vote at our Annual General Meeting and elect the board."), [page])
+    unconfirmed = verify_membership(_npo("unconfirmed"), [page])
+    assert open_["sse_rating"] == "strong_yes" and RATING_CAPPED_FLAG not in open_["flags"]
+    assert unconfirmed["sse_rating"] == "weak_yes" and RATING_CAPPED_FLAG in unconfirmed["flags"]
+
+
+def test_the_prompt_says_a_non_voting_supporter_membership_is_not_open():
+    from utils.organization_assessment import _MEMBERSHIP_RULES
+
+    assert "non-voting" in _MEMBERSHIP_RULES and "is NOT open" in _MEMBERSHIP_RULES
+
+
+def test_a_description_found_only_on_a_policy_page_or_document_is_not_kept():
+    from utils.organization_assessment import verify_description
+
+    text = "Environment Funders Canada catalyzes funders to respond to environmental crises."
+    base = {"canonical_name": "EFC", "description_en": text, "description_fr": None, "flags": []}
+    for url in ("https://environmentfunders.ca/privacy-policy", "https://x.ca/wp-content/uploads/job.pdf",
+                "https://x.ca/careers/worker"):
+        assert verify_description(dict(base), [(url, f"Footer. {text}")])["description_en"] is None
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        kept = verify_description(dict(base), [("https://environmentfunders.ca/privacy-policy", text),
+                                               ("https://environmentfunders.ca/about/", text)])
+    assert "description_source=https://environmentfunders.ca/about/" in kept["flags"]
+
+
+def test_a_mission_from_a_policy_page_is_not_used_and_a_tagline_is_trimmed():
+    from utils.organization_assessment import verify_mission
+
+    policy = {"kind": "mission", "heading": "Mission", "lang": "en",
+              "url": "https://environmentfunders.ca/about/conflict-of-interest-policy/",
+              "text": "The mission of this policy is to avoid conflicts of interest."}
+    tagged = {"kind": "mission", "heading": "Notre mission", "lang": "fr", "url": "https://regroupelles.org/a-propos/",
+              "text": "Écouter · Soutenir · Accompagner Un lieu sécuritaire pour avancer à son rythme. "
+                      "La mission de Regroup’elles est d’offrir aux femmes un hébergement sécuritaire."}
+    with patch("utils.organization_assessment._translate_text", return_value="Translated."):
+        dropped = verify_mission(_with_mission(statements=[policy]), "")
+        trimmed = verify_mission(_with_mission(statements=[tagged]), "")
+    assert dropped["mission_statement_en"] is None
+    assert trimmed["mission_statement_fr"] == "La mission de Regroup’elles est d’offrir aux femmes un hébergement sécuritaire."

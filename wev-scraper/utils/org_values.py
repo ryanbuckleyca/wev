@@ -42,6 +42,10 @@ _VALUES_HEADING_RE = re.compile(
     r")(?![\w-])"
 )
 
+# "We Value" heads a values list only as a line of its own: in a sentence
+# ("we value our freedom") it is running text.
+_WE_VALUE_LINE_RE = re.compile(r"(?im)^[ \t*#]*(?:we\s+value|nous\s+valorisons)[ \t*]*:?[ \t]*$")
+
 # Headings of mission / vision / purpose statements. Only used to widen the text
 # shown for pages that already have a values window.
 _STATEMENT_HEADING_RE = re.compile(
@@ -233,7 +237,7 @@ def values_windows(text: str, *, with_statements: bool = False) -> list[str]:
         return []
     raw: list[tuple[int, int]] = [
         (max(0, m.start() - WINDOW_BEFORE), min(len(text), m.end() + WINDOW_AFTER))
-        for m in _VALUES_HEADING_RE.finditer(text)
+        for rx in (_VALUES_HEADING_RE, _WE_VALUE_LINE_RE) for m in rx.finditer(text)
     ]
     raw += [(max(0, a - WINDOW_BEFORE), min(len(text), b + WINDOW_BEFORE)) for a, b in _label_runs(text)]
     pos = 0
@@ -424,8 +428,9 @@ _VALUES_PROMPT = """Below is text copied from web pages owned by the organizatio
 Decide whether the organization publishes its own list of values or guiding principles, and if so copy the items. **Double asterisks** mark text the page shows in bold.
 
 COUNTS as a values list:
-- A heading or label that introduces values or principles, followed by the named items. Examples of headings: "Our Values", "Core Values", "Values", "Nos valeurs", "Valeurs", "Des valeurs qui inspirent nos actions", "Le [org] adhère aux valeurs suivantes", "Guiding Principles", "Principes directeurs", "What We Stand For", or a Values block inside a "Mission, Vision & Values" section.
+- A heading or label that introduces values or principles, followed by the named items. Examples of headings: "Our Values", "Core Values", "Values", "We Value", "Nos valeurs", "Valeurs", "Des valeurs qui inspirent nos actions", "Le [org] adhère aux valeurs suivantes", "Guiding Principles", "Principes directeurs", "What We Stand For", or a Values block inside a "Mission, Vision & Values" section.
 - The items can be short labels ("Integrity"), labels with an explanation ("Community Building: We believe…"), or principle sentences.
+- The heading may run over two lines ("Des valeurs qui se | vivent au quotidien.") or sit under a short kicker ("Ce qui nous guide"), and items may be numbered ("01 | Intégrité | Agir avec cohérence…"): the number is not part of the label.
 
 Does NOT count:
 - A mission statement, vision statement, mandate, or About paragraph.
@@ -447,7 +452,7 @@ How to copy each item:
 4. Never add items that are not in the text.
 5. If the text has several values lists, copy the one presented as the organization's own current values (e.g. "Our Values" in the current strategic plan), not an older or secondary one; if unclear, the first.
 
-Also copy, from the same pages, any statement under its own heading of mission, vision, purpose (also "raison d’être", "why we exist") or mandate: "kind" is one of mission, vision, purpose, mandate; "heading" as written; "text" copied exactly. Skip statements without such a heading.
+Also copy, from the same pages, any statement under its own heading of mission, vision, purpose (also "raison d’être", "why we exist") or mandate: "kind" is one of mission, vision, purpose, mandate; "heading" as written; "text" copied exactly, starting at the statement itself: leave out a tagline or slogan shown between the heading and the statement ("Écouter · Soutenir · Accompagner"). Skip statements without such a heading.
 
 "kind" is "principles" when the heading calls the items principles, else "values". "language" is the two-letter code of the copied text ("en", "fr").
 
@@ -594,7 +599,7 @@ def _is_heading_line(line: str) -> bool:
     if not line or len(line) > 70:
         return False
     m = _VALUES_HEADING_RE.search(line)
-    return bool(m) and m.start() <= 25
+    return (bool(m) and m.start() <= 25) or bool(_WE_VALUE_LINE_RE.fullmatch(line))
 
 
 # Sentences that explicitly declare the organization's values, matched on

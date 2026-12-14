@@ -171,7 +171,7 @@ _JSON_FIELDS = """{
   "website": "Employer's own homepage URL (https://...), or null — see WEBSITE RULES",
   "description_en": "What the organization says about itself, in English: one or two consecutive sentences copied WORD FOR WORD from its own website or its own profile page (About / Who we are / home page), strictly under 400 chars. Never compose, summarize or reword. If it only says it in French, translate that French text. null if the organization publishes no description of itself in the evidence. Record provenance in flags as 'description via=extracted|absent'",
   "description_fr": "Same, in French: copied word for word if the organization publishes it in French; otherwise an accurate translation of description_en. null when description_en is null",
-  "mission_statement_en": "Organization mission/purpose in English (strictly under 400 chars / ~45 words — ONLY extract if the organization explicitly states their mission/purpose on their own website or materials. Do NOT infer or compose a mission statement. If not found, use null. Record provenance in flags as 'mission via=extracted|absent'), or null",
+  "mission_statement_en": "Organization mission/purpose in English (strictly under 400 chars / ~45 words — ONLY extract if the organization explicitly states their mission/purpose on their own website or materials. Copy the sentence that states the mission (\"Our mission is…\", \"The mission of X…\", \"La mission de X est…\"), not the page's introduction, and leave out taglines or slogans shown above it (\"Listen · Support · Accompany\"). Do NOT infer or compose a mission statement. If not found, use null. Record provenance in flags as 'mission via=extracted|absent'), or null",
   "mission_statement_fr": "Same mission/purpose in French (strictly under 400 chars / ~45 words — translate accurately if found in English, or extract if present in French on source. If not found, use null), or null",
   "governance_subtype_code": "One subtype code from the GOVERNANCE TAXONOMY above, or EXCLUDED_NON_SSE, or null. Classify by ownership/voting control, not sector or platform. Governance is a filter, not a Yes by itself.",
   "governance_category_id": "Parent category of that subtype (GOV_1..GOV_5 or EXCLUDED).",
@@ -242,6 +242,8 @@ successors; that is a self-perpetuating board, not member governance.
   can become voting members: a "become a member" / "devenir membre" page or
   membership fee, members invited to vote at an AGM / assemblée générale,
   members electing the board, or board seats elected by participants or staff.
+  A supporter, donor or "friends" membership the page calls non-voting (or that
+  only gives perks, newsletters or discounts) is NOT open.
 - membership "closed": its OWN pages say its members are its directors, or
   that it has no members (e.g. a foundation run by appointed trustees).
 - membership "unconfirmed": anything else. "Non-profit", "charity",
@@ -905,6 +907,19 @@ def _in_read_text(mission: str, read_text: str) -> bool:
     return bool(needle) and f" {needle} " in f" {normalize_for_match(read_text or '')} "
 
 
+_TAGLINE_SEPARATORS = re.compile(r"\s[·•|]\s")
+
+
+def _without_tagline(text: str) -> str:
+    """*text* without a slogan shown above the mission under its heading
+    ("Écouter · Soutenir · Accompagner Un lieu sécuritaire… La mission de …")."""
+    m = re.search(r"(?i)\b(?:(?:our|the|notre|la|sa)\s+mission|[\w’'-]+[’']s?\s+mission)\b", text)
+    if not m or m.start() == 0 or not _TAGLINE_SEPARATORS.search(text[:m.start()]):
+        return text
+    rest = text[m.start():]
+    return rest[0].upper() + rest[1:] if len(rest) >= 40 else text
+
+
 def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResult:
     """Keep a mission only if the organization's own words back it.
 
@@ -922,7 +937,8 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
 
     values_step = (result.get("evidence") or {}).get("values") or {}
     found_on_site = [st for st in values_step.get("statements") or [] if isinstance(st, dict) and st.get("text")]
-    statements = [st for st in found_on_site if st.get("kind") in MISSION_KINDS]
+    statements = [st for st in found_on_site if st.get("kind") in MISSION_KINDS
+                  and _about_page(st.get("url"), allow_documents=True)]
     # Text the values step found under a vision heading is a vision, however
     # it is worded ("A city without hunger." under "Our Vision").
     site_visions = {
@@ -939,7 +955,7 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
 
     if statements:
         primary = min(statements, key=lambda st: MISSION_KINDS.index(st["kind"]))
-        text = str(primary["text"]).strip()
+        text = _without_tagline(str(primary["text"]).strip())
         # Short texts are too short to detect: fall back to the language the
         # values step recorded for the employer's pages.
         lang = primary.get("lang") or _detect_text_language(text).language
@@ -1058,6 +1074,21 @@ def org_owned_text(read_text: str, sources: list, website: str | None) -> list[t
     return out
 
 
+# URL path parts of pages that are not where an organization says who it is or
+# what its mission is (policies, legal notices, job postings).
+_NOT_ABOUT_PATH_RE = re.compile(
+    r"(?i)(?:^|/)[^/]*(?:privacy|polic(?:y|ies)|politique|confidentialit|terms|conditions-d|cookie"
+    r"|careers?|jobs?|emplois?|carri[eè]res?|recrutement|hiring)[^/]*(?:/|$)")
+
+
+def _about_page(url: str | None, *, allow_documents: bool) -> bool:
+    """*url* can hold the org's own description / mission (not a policy or job page)."""
+    path = re.sub(r"^(?:https?://)?[^/]*", "", (url or "").strip()).split("?", 1)[0].split("#", 1)[0]
+    if not allow_documents and re.search(r"(?i)\.(?:pdf|docx?)$", path):
+        return False
+    return not _NOT_ABOUT_PATH_RE.search(path)
+
+
 def verify_description(result: AssessedOrgResult, owned: list[tuple[str, str]]) -> AssessedOrgResult:
     """Keep a description only if it is the organization's own words.
 
@@ -1070,6 +1101,9 @@ def verify_description(result: AssessedOrgResult, owned: list[tuple[str, str]]) 
     ``description_unverified``): no description beats one the model wrote.
     """
     flags = list(result.get("flags") or [])
+    # Who the org says it is, on its own site: not boilerplate repeated on a
+    # privacy policy or job posting, or in a PDF.
+    owned = [(u, page) for u, page in owned if _about_page(u, allow_documents=False)]
     current = {"en": result.get("description_en"), "fr": result.get("description_fr")}
     candidates = {lang: d.strip() for lang, d in current.items() if isinstance(d, str) and d.strip()}
     found: dict[str, str] = {}
@@ -1121,6 +1155,8 @@ def _restore_stored_text_flags(details: dict, org: dict, fields: list[str]) -> d
     flags += [f for f in stored if any(_text_flag(f, x) for x in fields)]
     return {**details, "flags": flags}
 MEMBERSHIP_STATES = ("open", "closed", "unconfirmed")
+# A non-profit's strong_yes lowered to weak_yes: its members are not shown to vote.
+RATING_CAPPED_FLAG = "rating_capped: membership not confirmed open"
 MEMBERSHIP_FLAG = "membership="
 MEMBER_GOVERNED_CATEGORY = "GOV_4"
 
@@ -1185,6 +1221,11 @@ def verify_membership(result: AssessedOrgResult, owned: list[tuple[str, str]]) -
     if state == "closed":
         result = _demote_org_to_excluded_no(
             result, "governance_gate: directors are the only members (closed membership)")
+    elif state != "open" and result.get("sse_rating") == "strong_yes":
+        # Member governance is part of what makes a non-profit a strong case:
+        # without its own word that members vote, it is a weak yes.
+        result = AssessedOrgResult(**{**result, "sse_rating": "weak_yes",
+                                      "flags": [*(result.get("flags") or []), RATING_CAPPED_FLAG]})
     return result
 
 
@@ -1223,6 +1264,10 @@ def keep_stored_membership(result: AssessedOrgResult, org: dict) -> AssessedOrgR
     if state == "closed":
         result = _demote_org_to_excluded_no(
             result, "governance_gate: directors are the only members (closed membership)")
+    elif RATING_CAPPED_FLAG in (result.get("flags") or []):
+        # Its members were shown to vote before: the cap this run applied goes.
+        result = AssessedOrgResult(**{**result, "sse_rating": "strong_yes", "flags": [
+            f for f in result.get("flags") or [] if f != RATING_CAPPED_FLAG]})
     return result
 
 
