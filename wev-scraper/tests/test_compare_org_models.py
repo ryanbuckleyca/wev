@@ -47,3 +47,11 @@ def test_a_rebuilt_file_keeps_verdicts_on_unchanged_answers_and_the_notes(tmp_pa
     assert "back to ?: description (fr)." in text
     assert "_found on https://x.ca/a-propos_" in text
     assert "### mission (fr)" in text
+
+
+def test_a_mission_from_a_mandate_says_so():
+    from scripts.compare_org_models import _provenance
+
+    answer = {"mission_statement_en": "To monitor birds.",
+              "text_flags": ["mission via=extracted", "mission_source=https://x.ca/about", "mission_from=mandate"]}
+    assert _provenance("mission_statement_en", answer) == "found on https://x.ca/about (its mandate: no mission published)"

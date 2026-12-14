@@ -216,13 +216,14 @@ def _provenance(field: str, answer: dict) -> str | None:
     if flags is None or not answer.get(field):
         return None
     base, lang = ("description" if field.startswith("description") else "mission"), field[-2:]
+    mandate = " (its mandate: no mission published)" if base == "mission" and "mission_from=mandate" in flags else ""
     if f"{base}_translated={lang}" in flags:
-        return "translated by the model"
+        return "translated by the model" + mandate
     for prefix in (f"{base}_source_{lang}=", f"{base}_source="):
         url = next((f.split("=", 1)[1] for f in flags if f.startswith(prefix)), None)
         if url:
-            return "found in the search results" if url == "search" else f"found on {url}"
-    return "no source recorded"
+            return ("found in the search results" if url == "search" else f"found on {url}") + mandate
+    return "no source recorded" + mandate
 
 
 def _load_results() -> list[dict]:
