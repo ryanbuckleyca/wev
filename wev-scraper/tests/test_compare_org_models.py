@@ -68,3 +68,13 @@ def test_a_mission_from_a_mandate_says_so():
     answer = {"mission_statement_en": "To monitor birds.",
               "text_flags": ["mission via=extracted", "mission_source=https://x.ca/about", "mission_from=mandate"]}
     assert _provenance("mission_statement_en", answer) == "found on https://x.ca/about (its mandate: no mission published)"
+
+
+def test_described_as_shows_for_principles_and_a_north_star():
+    from scripts.compare_org_models import _described, _provenance
+
+    assert _described("values_raw", {"values_raw": "Respect", "values_described_as": "principles"}) == \
+        " (described as: principles)"
+    assert _described("values_raw", {"values_raw": "Respect", "values_described_as": "values"}) == ""
+    answer = {"mission_statement_en": "x", "text_flags": ["mission_source=https://x.ca", "mission_from=north_star"]}
+    assert _provenance("mission_statement_en", answer) == "found on https://x.ca (described as: north star)"

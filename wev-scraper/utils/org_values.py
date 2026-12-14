@@ -23,6 +23,7 @@ import time
 import unicodedata
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Callable, Iterable
 from urllib.parse import urljoin, urlparse
 
@@ -30,31 +31,45 @@ from utils.organization_cache import evidence_domain, extract_domain
 
 logger = logging.getLogger(__name__)
 
+# The headings we accept for values and mission, and what each is described
+# as, live in shared/taxonomy/statement_terms.json (see DECISIONS.md there).
+STATEMENT_TERMS_PATH = Path(__file__).resolve().parents[2] / "shared" / "taxonomy" / "statement_terms.json"
+STATEMENT_TERMS = json.loads(STATEMENT_TERMS_PATH.read_text(encoding="utf-8"))
+
+
+def _alternation(terms: list[dict]) -> str:
+    return "|".join(p for t in terms for p in t["patterns"])
+
+
+def _heading_re(terms: list[dict]) -> re.Pattern:
+    return re.compile(rf"(?i)(?<![\w-])({_alternation(terms)})(?![\w-])")
+
+
+_VALUES_TERMS = STATEMENT_TERMS["values"]["terms"]
+_MISSION_TERMS = STATEMENT_TERMS["mission"]["terms"]
+
 # Headings that introduce a values / principles list. Used to cut page text
 # down to the part worth showing the model, and to skip the model entirely
 # when no page mentions values at all.
-_VALUES_HEADING_RE = re.compile(
-    r"(?i)(?<![\w-])("
-    r"nos\s+valeurs|valeurs|our\s+(?:core\s+)?values|core\s+values|values"
-    r"|principes(?:\s+directeurs)?|guiding\s+principles|principles"
-    r"|what\s+we\s+stand\s+for|ce\s+qui\s+nous\s+(?:guide|anime|rassemble)"
-    r"|what\s+we\s+believe(?:\s+in)?|ce\s+en\s+quoi\s+nous\s+croyons"
-    r")(?![\w-])"
-)
+_VALUES_HEADING_RE = _heading_re([t for t in _VALUES_TERMS if not t.get("heading_line_only")])
 
-# "We Value" heads a values list only as a line of its own: in a sentence
-# ("we value our freedom") it is running text.
-_WE_VALUE_LINE_RE = re.compile(r"(?im)^[ \t*#]*(?:we\s+value|nous\s+valorisons)[ \t*]*:?[ \t]*$")
+# Terms such as "We Value" head a values list only as a line of their own: in a
+# sentence ("we value our freedom") they are running text.
+_WE_VALUE_LINE_RE = re.compile(
+    rf"(?im)^[ \t*#]*(?:{_alternation([t for t in _VALUES_TERMS if t.get('heading_line_only')])})[ \t*]*:?[ \t]*$")
 
 # Headings of mission / vision / purpose statements. Only used to widen the text
 # shown for pages that already have a values window.
-_STATEMENT_HEADING_RE = re.compile(
-    r"(?i)(?<![\w-])("
-    r"(?:our|notre)\s+(?:mission|vision|purpose|mandate|mandat)|mission|vision|purpose|mandate|mandat"
-    r"|raison\s+d['’]être|why\s+we\s+exist"
-    r")(?![\w-])"
-)
-STATEMENT_KINDS = ("mission", "vision", "purpose", "mandate")
+_STATEMENT_HEADING_RE = _heading_re(_MISSION_TERMS)
+STATEMENT_KINDS = tuple(dict.fromkeys(t["described_as"] for t in _MISSION_TERMS))
+
+
+def values_described_as(heading: str | None) -> str | None:
+    """What a values list's heading calls it (values, principles, beliefs), or None."""
+    for term in _VALUES_TERMS:
+        if heading and re.search(rf"(?i)(?<![\w-])(?:{_alternation([term])})(?![\w-])", heading):
+            return term["described_as"]
+    return None
 
 MAX_ITEMS = 12
 MAX_ITEM_CHARS = 200
@@ -452,7 +467,7 @@ How to copy each item:
 4. Never add items that are not in the text.
 5. If the text has several values lists, copy the one presented as the organization's own current values (e.g. "Our Values" in the current strategic plan), not an older or secondary one; if unclear, the first.
 
-Also copy, from the same pages, any statement under its own heading of mission, vision, purpose (also "raison d’être", "why we exist") or mandate: "kind" is one of mission, vision, purpose, mandate; "heading" as written; "text" copied exactly, starting at the statement itself: leave out a tagline or slogan shown between the heading and the statement ("Écouter · Soutenir · Accompagner"). Skip statements without such a heading.
+Also copy, from the same pages, any statement under its own heading of mission, vision, purpose (also "raison d’être", "why we exist"), north star or mandate: "kind" is one of mission, vision, purpose, north_star, mandate; "heading" as written; "text" copied exactly, starting at the statement itself: leave out a tagline or slogan shown between the heading and the statement ("Écouter · Soutenir · Accompagner"). Skip statements without such a heading.
 
 "kind" is "principles" when the heading calls the items principles, else "values". "language" is the two-letter code of the copied text ("en", "fr").
 
@@ -553,19 +568,18 @@ def verify_statements(raw: object, pages: list[ValuesPage]) -> list[dict]:
         if kind in seen:
             continue
         seen.add(kind)
+        # "kind" is what the heading calls it (statement_terms.json described_as).
         out.append({"kind": kind, "heading": heading, "text": text, "url": page.url})
     return out
 
 
 def _statement_kind(heading: str) -> str:
-    h = heading.lower()
-    if "vision" in h:
-        return "vision"
-    if "mandat" in h or "mandate" in h:
-        return "mandate"
-    if "mission" in h:
-        return "mission"
-    return "purpose"  # purpose, raison d'être, why we exist
+    """What a statement heading calls it: the first matching term in
+    statement_terms.json ("Mission & Vision" is a vision heading)."""
+    for term in _MISSION_TERMS:
+        if re.search(rf"(?i)(?<![\w-])(?:{_alternation([term])})(?![\w-])", heading):
+            return term["described_as"]
+    return "purpose"
 
 
 def _statement_section(text: str, page_text: str) -> tuple[str, str] | None:
@@ -1294,7 +1308,9 @@ def _ask_model(name: str, candidates: list[ValuesPage], complete: Completer) -> 
 LONG_ITEM_CHARS = 50
 
 
-MISSION_KINDS = ("mission", "purpose", "mandate")
+# Kinds usable as the mission, best first (statement_terms.json "rank").
+MISSION_KINDS = tuple(t["described_as"] for t in sorted(
+    (t for t in _MISSION_TERMS if t["status"] in ("accepted", "fallback")), key=lambda t: t["rank"]))
 
 
 def _statement_lang(text: str, *fallbacks: str | None) -> str | None:

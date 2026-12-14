@@ -2955,3 +2955,14 @@ def test_the_models_copy_of_the_mandate_does_not_beat_it():
     assert result["mission_statement_en"] == text
     assert "mission_from=mandate" in result["flags"]
     assert "mission_source=https://pibo.ca/en/about-pibo/" in result["flags"]
+
+
+def test_a_mission_headed_north_star_or_purpose_says_so():
+    from utils.organization_assessment import verify_mission
+
+    star = {"kind": "north_star", "heading": "Our North Star", "url": "https://x.ca/about", "lang": "en",
+            "text": "Every child in our city has a safe place to learn and play."}
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        result = verify_mission(_with_mission(statements=[star]), "")
+    assert result["mission_statement_en"] == star["text"]
+    assert "mission_from=north_star" in result["flags"]

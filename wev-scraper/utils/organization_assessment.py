@@ -827,11 +827,16 @@ def values_evidence(extraction: Any) -> dict:
     not on the page, review flags, the page text around the first item, and
     mission/vision statements found verbatim on the same pages.
     """
+    from utils.org_values import values_described_as
+
     return {
         "status": extraction.status,
         "reason": extraction.reason or None,
         "source_url": extraction.source_url,
         "kind": extraction.kind,
+        # What the page calls the list (values, principles, beliefs): see
+        # shared/taxonomy/statement_terms.json.
+        "described_as": values_described_as(extraction.heading) or extraction.kind,
         "heading": extraction.heading,
         "language": extraction.language,
         "items": list(extraction.items),
@@ -993,9 +998,10 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
             None,
         )
         extra = [f"mission_source={primary.get('url')}"]
-        if primary["kind"] == "mandate":
-            # No mission or purpose was found: say this one is a mandate.
-            extra.append(MISSION_FROM_MANDATE)
+        if primary["kind"] != "mission":
+            # Not headed "Mission": say what it is (purpose, north_star, or a
+            # mandate when no mission was found; see statement_terms.json).
+            extra.append(f"mission_from={primary['kind']}")
         if published:
             other_text = published
         else:
@@ -1032,7 +1038,7 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
             f"mission_translated={lang}" for lang in ("en", "fr")
             if lang not in found and (updates.get(f"mission_statement_{lang}") or lang in missions)
         ]
-        from_mandate = [MISSION_FROM_MANDATE] if MISSION_FROM_MANDATE in flags else []
+        from_mandate = [f for f in flags if isinstance(f, str) and f.startswith("mission_from=")][:1]
         return AssessedOrgResult(**{**result, **updates, "flags": _set_mission_flags(
             flags, "extracted", "mission_source=search", *translated, *from_mandate)})
 

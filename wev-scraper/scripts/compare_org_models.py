@@ -206,7 +206,10 @@ def _text_flags(details) -> list[str]:
 
 def _answer(row: dict) -> dict:
     """The compared fields of an assessment (or a stored row), with their text flags."""
-    return {**{f: row.get(f) for f in EXACT_FIELDS + TEXT_FIELDS}, "text_flags": _text_flags(row.get("sse_details"))}
+    details = row.get("sse_details") if isinstance(row.get("sse_details"), dict) else {}
+    values = (details.get("evidence") or {}).get("values") or {}
+    return {**{f: row.get(f) for f in EXACT_FIELDS + TEXT_FIELDS}, "text_flags": _text_flags(row.get("sse_details")),
+            "values_described_as": values.get("described_as") or values.get("kind")}
 
 
 def _complete(rec: dict) -> bool:
@@ -220,7 +223,9 @@ def _provenance(field: str, answer: dict) -> str | None:
     if flags is None or not answer.get(field):
         return None
     base, lang = ("description" if field.startswith("description") else "mission"), field[-2:]
-    mandate = " (its mandate: no mission published)" if base == "mission" and "mission_from=mandate" in flags else ""
+    kind = next((f.split("=", 1)[1] for f in flags if base == "mission" and f.startswith("mission_from=")), None)
+    mandate = (" (its mandate: no mission published)" if kind == "mandate"
+               else f" (described as: {kind.replace('_', ' ')})" if kind else "")
     if f"{base}_translated={lang}" in flags:
         return "translated by the model" + mandate
     for prefix in (f"{base}_source_{lang}=", f"{base}_source="):
@@ -246,6 +251,12 @@ def _show(field: str, value, sectors: dict[str, str]) -> str:
     return str(value).replace("\n", " ")
 
 
+def _described(field: str, answer: dict) -> str:
+    """What the page called a published list, when it wasn't "values" (e.g. principles)."""
+    kind = answer.get("values_described_as")
+    return f" (described as: {kind})" if field == "values_raw" and answer.get(field) and kind not in (None, "values") else ""
+
+
 def _values_section(rec: dict) -> list[str]:
     flash, lite, stored, human = rec["flash"], rec["lite"], rec["stored"], rec.get("human") or {}
     lines = []
@@ -254,9 +265,9 @@ def _values_section(rec: dict) -> list[str]:
         lines += [
             f"### {LABELS[f]}{mark}",
             "",
-            f"- flash: {_show(f, flash.get(f), {})}",
-            f"- flash-lite: {_show(f, lite.get(f), {})}",
-            f"- stored now: {_show(f, stored.get(f), {})}"
+            f"- flash: {_show(f, flash.get(f), {})}{_described(f, flash)}",
+            f"- flash-lite: {_show(f, lite.get(f), {})}{_described(f, lite)}",
+            f"- stored now: {_show(f, stored.get(f), {})}{_described(f, stored)}"
             + (f" (you marked it `{human[f]}`)" if f in human else ""),
             "",
         ]

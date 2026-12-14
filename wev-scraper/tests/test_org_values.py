@@ -1183,3 +1183,22 @@ def test_we_value_on_its_own_line_heads_a_values_list_but_not_in_a_sentence():
     page = "Our Vision\nA healthy planet.\nWe Value\nHands-on learning and teaching\nDiversity in participation"
     assert any("Hands-on learning" in w for w in values_windows(page))
     assert values_windows("At our camp we value our freedom and our staff.") == []
+
+
+def test_the_heading_terms_come_from_the_shared_list():
+    from utils.org_values import (
+        MISSION_KINDS,
+        STATEMENT_KINDS,
+        _statement_kind,
+        values_described_as,
+    )
+
+    assert MISSION_KINDS == ("mission", "purpose", "north_star", "mandate")
+    assert "vision" in STATEMENT_KINDS and "vision" not in MISSION_KINDS
+    assert _statement_kind("Our North Star") == "north_star"
+    assert _statement_kind("Mission & Vision") == "vision"
+    assert _statement_kind("Notre mandat") == "mandate"
+    assert _statement_kind("Raison d’être") == "purpose"
+    assert values_described_as("Core Principles") == "principles"
+    assert values_described_as("Nos valeurs") == "values"
+    assert values_described_as("What We Stand For") == "beliefs"

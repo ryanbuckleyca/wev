@@ -1,0 +1,117 @@
+{
+  "about": "Headings we accept for an organization's own values and mission, and what each is described as. The scraper reads its heading patterns from this file, so a new synonym is added here (patterns are case-insensitive regular expressions; use \\s+ between words). status: accepted = used as found; fallback = used only when nothing accepted is published, and flagged; not_accepted = never stored as this field. described_as is saved with what was found (sse_details.evidence.values.described_as, each statement's kind, and mission_from=<described_as> when the mission is not headed \"Mission\"). See DECISIONS.md.",
+  "values": {
+    "stored_in": "values_raw (the organization's own published list)",
+    "terms": [
+      {
+        "described_as": "values",
+        "status": "accepted",
+        "examples": ["Our Values", "Core Values", "Nos valeurs", "Valeurs"],
+        "patterns": [
+          "nos\\s+valeurs",
+          "valeurs",
+          "our\\s+(?:core\\s+)?values",
+          "core\\s+values",
+          "values"
+        ]
+      },
+      {
+        "described_as": "values",
+        "status": "accepted",
+        "heading_line_only": true,
+        "note": "Only as a heading on its own line: in a sentence (\"we value our freedom\") it is running text.",
+        "examples": ["We Value", "Nous valorisons"],
+        "patterns": ["we\\s+value", "nous\\s+valorisons"]
+      },
+      {
+        "described_as": "principles",
+        "status": "accepted",
+        "note": "Counted with values, but called principles: they say how the organization acts, not only what it cares about.",
+        "examples": [
+          "Guiding Principles",
+          "Core Principles",
+          "Principes directeurs"
+        ],
+        "patterns": [
+          "principes(?:\\s+directeurs)?",
+          "guiding\\s+principles",
+          "principles"
+        ]
+      },
+      {
+        "described_as": "beliefs",
+        "status": "accepted",
+        "examples": [
+          "What We Stand For",
+          "What We Believe",
+          "Ce qui nous guide",
+          "Ce en quoi nous croyons"
+        ],
+        "patterns": [
+          "what\\s+we\\s+stand\\s+for",
+          "ce\\s+qui\\s+nous\\s+(?:guide|anime|rassemble)",
+          "what\\s+we\\s+believe(?:\\s+in)?",
+          "ce\\s+en\\s+quoi\\s+nous\\s+croyons"
+        ]
+      }
+    ]
+  },
+  "mission": {
+    "stored_in": "mission_statement_en / mission_statement_fr",
+    "note": "A heading is classified by the first entry below whose pattern it contains (so \"Mission & Vision\" is a vision heading). When several are published, the lowest rank wins.",
+    "terms": [
+      {
+        "described_as": "vision",
+        "status": "not_accepted",
+        "note": "Where the organization wants the world to be, not what it does. Never stored as the mission.",
+        "examples": ["Our Vision", "Notre vision"],
+        "patterns": ["(?:our|notre)\\s+vision", "vision"]
+      },
+      {
+        "described_as": "mandate",
+        "status": "fallback",
+        "rank": 4,
+        "note": "Only when no mission is published anywhere; flagged mission_from=mandate.",
+        "examples": ["Our Mandate", "Mandat"],
+        "patterns": ["(?:our|notre)\\s+(?:mandate|mandat)", "mandate", "mandat"]
+      },
+      {
+        "described_as": "mission",
+        "status": "accepted",
+        "rank": 1,
+        "examples": [
+          "Our Mission",
+          "Mission Statement",
+          "Notre mission",
+          "Énoncé de mission"
+        ],
+        "patterns": ["(?:our|notre)\\s+mission", "mission"]
+      },
+      {
+        "described_as": "north_star",
+        "status": "accepted",
+        "rank": 3,
+        "note": "Added 2026-12-14 at the reviewer's request; flagged mission_from=north_star.",
+        "examples": ["Our North Star", "Notre étoile du Nord"],
+        "patterns": [
+          "(?:our|notre)\\s+north\\s+star",
+          "north\\s+star",
+          "(?:notre\\s+)?étoile\\s+du\\s+nord"
+        ]
+      },
+      {
+        "described_as": "purpose",
+        "status": "accepted",
+        "rank": 2,
+        "note": "Flagged mission_from=purpose.",
+        "examples": ["Our Purpose", "Raison d'être", "Why We Exist"],
+        "patterns": [
+          "(?:our|notre)\\s+purpose",
+          "purpose",
+          "raison\\s+d['’]être",
+          "why\\s+we\\s+exist"
+        ]
+      }
+    ]
+  }
+}
