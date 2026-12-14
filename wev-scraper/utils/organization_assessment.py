@@ -1119,7 +1119,21 @@ def _owned_by_org(url: str | None, website: str | None) -> bool:
 
 
 def org_owned_text(read_text: str, sources: list, website: str | None) -> list[tuple[str, str]]:
-    """(url, text) for each search result in *read_text* from the org's own pages.
+    """(url, text) for each search result in *read_text* from the org's own pages."""
+    return [(url, text) for url, text in _result_blocks(read_text, sources) if _owned_by_org(url, website)]
+
+
+def mission_evidence(read_text: str, sources: list) -> str:
+    """*read_text* without the search results from policy, careers or legal
+    pages (``_about_page``), where a sentence is not the organization's mission."""
+    read_text = read_text or ""
+    for _url, text in (b for b in _result_blocks(read_text, sources) if not _about_page(b[0], allow_documents=True)):
+        read_text = read_text.replace(text, "\n", 1)
+    return read_text
+
+
+def _result_blocks(read_text: str, sources: list) -> list[tuple[str, str]]:
+    """(url, text) for each search result in *read_text*.
 
     The search text is one block per result, each starting with its
     "title | url" header line, in the order of *sources*.
@@ -1141,19 +1155,15 @@ def org_owned_text(read_text: str, sources: list, website: str | None) -> list[t
         if header:
             starts.append((header.start(), url))
             pos = header.end()
-    out = []
-    for i, (start, url) in enumerate(starts):
-        end = starts[i + 1][0] if i + 1 < len(starts) else len(read_text)
-        if _owned_by_org(url, website):
-            out.append((url, read_text[start:end]))
-    return out
+    return [(url, read_text[start:(starts[i + 1][0] if i + 1 < len(starts) else len(read_text))])
+            for i, (start, url) in enumerate(starts)]
 
 
 # URL path parts of pages that are not where an organization says who it is or
 # what its mission is (policies, legal notices, job postings).
-# A whole path segment ("/careers/", "/terms-of-use") or a policy-page word in
-# one ("/conflict-of-interest-policy"); never a topic such as "/policy-advocacy"
-# or "/aide-a-lemploi".
+# A whole path segment ("/careers/", "/terms-of-use"), a policy-page word in
+# one ("/conflict-of-interest-policy", "/safeguarding-policy"); never a topic
+# such as "/policy-advocacy", "/public-policy" or "/aide-a-lemploi".
 _NOT_ABOUT_PATH_RE = re.compile(
     r"(?i)(?:^|/)(?:"
     r"(?:careers?|jobs?|emplois|carri[eè]res?|recrutement|hiring|join-our-team|work-with-us"
@@ -1161,7 +1171,11 @@ _NOT_ABOUT_PATH_RE = re.compile(
     r"|conditions-generales(?:-d-utilisation)?|legal|mentions-legales|policies|politiques|cookies?)"
     r"|(?:careers?|jobs?|offres?-d-emploi)-[^/]*"
     r"|[^/]*(?:privacy|confidentialit|cookie-policy|conflict-of-interest|conflits?-d-interets?"
+    r"|safeguarding|code-of-conduct|codes?-de-conduite|data-protection|refund-policy|disclaimer"
     r"|accessibility-policy|harassment|harcelement|whistleblow)[^/]*"
+    # Any other "<thing>-policy" page, except a policy area the org works on.
+    r"|(?!(?:public|social|food|health|housing|climate|energy|economic|environmental|drug|fiscal|tax"
+    r"|education|transit|transport)-polic)[^/]*-polic(?:y|ies)"
     r")(?:/|$)")
 
 
@@ -2450,6 +2464,9 @@ def _result_to_db_fields(result: AssessedOrgResult) -> dict:
             # The org's own words behind membership=open|closed (state, quote,
             # source_url); kept with the row, not only in the search text.
             "membership": (result.get("evidence") or {}).get("membership"),
+            # The employer's own term for its values list when it used a
+            # synonym ("what we stand for"); None when headed "Values".
+            "values_described_as": ((result.get("evidence") or {}).get("values") or {}).get("described_as"),
         },
     }
     public_language = result.get("public_language")
@@ -3220,7 +3237,9 @@ class OrganizationAssessor(BaseGroundedClassifier):
             "sources": search.get("sources") or [],
         }})
         # What the model read: the search text, or the prefetched website text.
-        result = verify_mission(result, search.get("text") or prefetched)
+        # Not policy, careers or legal pages: a sentence there is not its mission.
+        result = verify_mission(result, mission_evidence(search.get("text") or "", search.get("sources") or [])
+                                if search.get("text") else prefetched)
         # Description: the organization's own words only. Prefetched text is
         # its website; the values step's page text is from its own pages too.
         website = result.get("website") or known_website
