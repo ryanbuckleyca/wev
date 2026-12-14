@@ -282,6 +282,10 @@ def source_key(header: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
 
 
+# The note under the SSSOM table ("SSSOM v0.9 namespace note: sse_tax: expands to …").
+SSSOM_FOOTER_RE = re.compile(r"^SSSOM\b.*\bnote\b", re.I)
+
+
 def split_list(text: str) -> list[str]:
     """Split a scope-note list on commas and semicolons outside brackets,
     so "shelters (SSE_SEC_01, RULE_07)" stays one item."""
@@ -681,9 +685,13 @@ def main() -> int:
     while row <= sssom_header_row + 1000:  # Safety limit to prevent infinite loop
         record = {header: cell_value(sssom_ws, row, col) for col, header in sssom_columns}
         subject_id = str(record.get("subject_id") or "").strip()
-        # Stop at a blank row or the namespace note under the table.
-        if not re.match(r"^sse_tax:\S+$", subject_id):
+        # The table ends at a blank row or at the namespace note under it.
+        if not subject_id or SSSOM_FOOTER_RE.match(subject_id):
             break
+        if not re.match(r"^sse_tax:\S+$", subject_id):
+            # A mistyped id must not quietly end the table and drop the rows after it.
+            print(f"ERROR: SSSOM row {row}: subject_id {subject_id!r} is not an sse_tax: id", file=sys.stderr)
+            raise SystemExit(1)
         confidence = record.get("confidence")
         if confidence is not None:
             record["confidence"] = float(confidence)
