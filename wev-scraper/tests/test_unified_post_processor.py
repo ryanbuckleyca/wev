@@ -616,3 +616,16 @@ def test_parser_discards_values_the_model_volunteers():
     parsed = proc._parse_unified_response(response, expected_jobs=1)
     items = parsed.get("results") or parsed.get("items") or parsed
     assert "Ambition" not in str(items)
+
+
+
+def test_a_posting_with_only_the_boards_details_block_gets_no_skills():
+    thin = {"description": "Domaine: Santé et services sociaux 35h semaine heures / semaine Jour, "
+                           "Temps plein Emploi Permanent En présentiel"}
+    data = _build_update_data("skills", {"skills_raw": ["intervention psychosociale"]}, thin)
+    assert data["skills_raw"] == []
+    full = {"description": "Nous recherchons une personne pour animer des ateliers d'alphabétisation "
+                           "populaire, accompagner les participants dans leurs démarches et participer "
+                           "à la vie associative de l'organisme. Excellente connaissance du français."}
+    data = _build_update_data("skills", {"skills_raw": ["alphabétisation populaire"]}, full)
+    assert data["skills_raw"] == ["alphabétisation populaire"]

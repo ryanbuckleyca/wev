@@ -13,6 +13,7 @@ def test_the_prompt_asks_for_french_skills_on_a_french_posting():
 def test_the_prompt_keeps_licences_and_required_languages():
     rules = get_skills_raw_extraction_rules()
     assert "permis de conduire" in rules and "hygiène et salubrité" in rules
+    assert "not as the activity" in rules
     assert "français oral et écrit" in rules
 
 
