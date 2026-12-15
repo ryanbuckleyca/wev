@@ -172,7 +172,7 @@ def test_org_prompt_keeps_entity_after_local_truncate():
         truncated = truncate_keep_ends(prompt, max_chars=budget)
         assert len(truncated) <= budget
         assert "Park People" in truncated
-        assert "Official organization name" in truncated
+        assert "Name the organization uses for itself" in truncated
         assert "parkpeople.ca" in truncated.lower()
         # Governance subtype schema and the rules recap travel together.
         assert '"governance_subtype_code"' in truncated

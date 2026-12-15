@@ -365,6 +365,12 @@ class OrganizationResolver:
 
         slug_base = row["slug"] or generate_slug(row["name"])
         row["slug"] = self._find_available_slug(slug_base, ctx.job_id)
+        # The stored name is how the employer names itself, which can be shorter
+        # than the posting's ("Foo" for "Foo Inc."): keep the posting's spelling as
+        # an alternative name, so the next posting that uses it matches this row.
+        raw = clean_organization_display_name(ctx.raw_name)
+        if raw and not names_equivalent(row, raw):
+            row["alternative_names"] = [*(row.get("alternative_names") or []), raw]
         if assessed_website and not row.get("website"):
             row["website"] = assessed_website
 
