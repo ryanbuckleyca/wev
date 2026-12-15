@@ -1,5 +1,6 @@
 
 from utils.db import supabase
+from utils.skill_quotes import skill_labels
 
 # Fetch the 3 jobs we just tagged
 res = supabase.table("jobs").select("id, job_title, description, skills_raw, job_skills(score, esco_skills(preferred_label_en))").order("scraped_at", desc=True).limit(3).execute()
@@ -9,7 +10,7 @@ for job in res.data:
     print(f"JOB TITLE: {job['job_title']}")
     print("-" * 80)
     print("SKILLS RAW (LLM Extracted):")
-    for phrase in job['skills_raw'] or []:
+    for phrase in skill_labels(job['skills_raw']):
         print(f" - {phrase}")
     print("-" * 80)
     print("ESCO SKILLS MATCHED:")

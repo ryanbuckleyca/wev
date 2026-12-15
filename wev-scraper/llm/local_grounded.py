@@ -112,7 +112,9 @@ class LocalGroundedProvider(BaseLLMProvider):
             "context_window": 8_192,
             "max_tokens_per_request": 8_192,  # hard cap = context window for local models
             "tokens_per_minute": 0,           # no rate limit for local
-            "recommended_batch_size": 1,      # sequential — local models are slow
+            # A token budget, not a count: 1 token is less than any posting, so every
+            # posting goes alone (local models are slow and cut long prompts).
+            "recommended_batch_size": 1,
         }
 
     def _search_context(self, query: str) -> str:

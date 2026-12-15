@@ -93,7 +93,9 @@ def job_needs_skills(job: Dict[str, Any]) -> bool:
         return True
     if not isinstance(skills_raw, list):
         return True
-    if not any(str(s).strip() for s in skills_raw):
+    from utils.skill_quotes import skill_labels
+
+    if not skill_labels(skills_raw):
         return False
     if not esco_tagging_enabled():
         return False

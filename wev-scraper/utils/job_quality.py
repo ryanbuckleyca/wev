@@ -44,6 +44,30 @@ _DETAILS_BLOCK_RE = re.compile(r"\bDomaine\s*:")
 _DETAILS_BLOCK_MAX_CHARS = 400
 
 
+_BLOCK_TAG_RE = re.compile(r"(?i)<\s*(?:br|/p|/li|/h[1-6]|/div|/tr)\b[^>]*>")
+_HIDDEN_RE = re.compile(r"(?is)<(script|style|noscript)\b.*?</\1\s*>")
+# A tag starts with a letter, "/" or "!" right after "<": "need <5 years" or
+# "salary > $50,000" in a plain-text posting is not markup.
+_TAG_RE = re.compile(r"<[/!]?[A-Za-z][^<>]*>|<!--.*?-->", re.S)
+_DATA_URI_RE = re.compile(r"data:[\w/+.-]+;base64,[A-Za-z0-9+/=\s]+")
+
+
+def description_text(description) -> str:
+    """A stored description as plain text, for the model to read.
+
+    Descriptions are often HTML, sometimes with an embedded image: a posting
+    cut at a length limit before this would lose its words to markup (one lost
+    all but 1,380 of its first 8,000 characters). Line breaks are kept where
+    paragraphs, list items and headings end.
+    """
+    text = _HIDDEN_RE.sub(" ", description or "")
+    text = _DATA_URI_RE.sub(" ", text)
+    text = _BLOCK_TAG_RE.sub("\n", text)
+    text = html.unescape(_TAG_RE.sub(" ", text))
+    lines = (" ".join(line.split()) for line in text.splitlines())
+    return "\n".join(line for line in lines if line)
+
+
 def posting_text(description) -> str:
     """The posting's own words: tags, the board's details block and extra
     whitespace removed."""
