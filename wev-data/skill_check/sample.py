@@ -16,16 +16,21 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+from skill_shape import skill_names  # noqa: E402
+
 JOBS = HERE.parents[1] / "supabase" / "backups" / "backup_public_jobs.json"
 OUT = HERE / "postings"
 SEED = 20261211
 
 
 def review_file(job: dict) -> str:
-    skills = "\n".join(f"- ?: {phrase}" for phrase in job["skills_raw"])
+    skills = "\n".join(f"- ?: {phrase}" for phrase in skill_names(job["skills_raw"]))
     return f"""# {job["job_title"]}
 
 id: {job["id"]}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from dataset import Dataset
+from dataset import Dataset, english_share_in_french
 from naming import SkillNamer
 from settings import REJECTION_DETAIL_MIN
 
@@ -20,6 +20,35 @@ def run(data: Dataset, namer: SkillNamer) -> list[str]:
     print("=" * 80)
     print(f"""
 Before we can count anything, we have to agree on what a skill is.
+
+WHAT COUNTS AS A SKILL:
+A skill is something a person can learn, show evidence of, and take to
+another job. That covers what a person knows about a field (trauma-informed
+care, fisheries governance), what they can do (bookkeeping, grant writing),
+the tools they use (Excel, CADAC), and the languages a job requires.
+
+This follows the two standard vocabularies. The European skills list (ESCO)
+counts knowledge and skills together: knowledge is what a person knows about
+a field, a skill is the ability to apply it. Canada's Skills and Competencies
+Taxonomy (Employment and Social Development Canada) also keeps a person's
+skills and knowledge apart from their personal attributes and from the work
+activities a job involves. We use both to decide what is in and what is
+out, but not to name anything: every skill is named from the posting's own
+words.
+
+So a duty is turned into the skill behind it, changing the wording only as
+much as needed to make a skill name: "provide coaching, mentorship and
+training to front-line staff" becomes "staff coaching", "staff mentoring"
+and "staff training". Nothing is added that the posting does not say.
+
+Left out: personality traits and attitudes (organized, patient, community-
+minded), skills nearly every job asks for (communication, teamwork),
+degrees and years of experience, background checks, things to own (a car, a
+laptop), and the job title or the employer's name. Licences and
+certifications (CPR, a driver's licence, CPA) are left out too: they are
+recorded as qualifications, the way ESCO, O*NET and Lightcast keep
+credentials apart from skills. What a credential is about can still be a
+skill: "first aid" is a skill, "CPR certification" is a credential.
 
 WHERE THE SKILLS COME FROM:
 An AI model lists each posting's skills, and we drop any skill that shares no
@@ -135,7 +164,10 @@ number that is simply wrong, and a reader cannot tell. We prefer the first.
     print("French wording mean the same skill. They are listed so the claim can be")
     print("disagreed with.")
     print("(The language is read off the wording itself, not off the posting. About")
-    print("38% of the skills listed in French postings were written in English, so")
+    print(
+        f"{english_share_in_french(data):.0%} of the skills listed in French postings were "
+        "written in English, so"
+    )
     print("the posting's language would have been the wrong thing to go by.)\n")
     CROSS_LANGUAGE_SHOWN = 40
     for skill in cross_language_skills[:CROSS_LANGUAGE_SHOWN]:

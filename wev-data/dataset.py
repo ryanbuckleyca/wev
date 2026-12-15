@@ -16,6 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from scraper_checks import grounded_skills
+from skill_shape import skill_names
 from skill_canon import (
     PhraseLanguageDetector,
     SkillCanonicalizer,
@@ -40,6 +41,22 @@ class Dataset:
     unsupported_total: int  # mentions dropped: no word of the skill is in the posting
     unsupported_by_language: dict[str, int]  # the same, for en and fr postings
     translations: Callable[[str], list[str]]  # phrase -> other-language wordings
+
+
+def english_share_in_french(data: "Dataset") -> float:
+    """Share of the skills listed in French postings that are written in English.
+
+    The language is read off each wording (skill_canon), not off the posting.
+    Product names such as Excel count as English, so this never reaches 0.
+    """
+    french = data.jobs_df[data.jobs_df["language"] == "fr"]["skills_raw"]
+    languages = [
+        data.canonicalizer.phrase_language(normalize_phrase(label))
+        for labels in french
+        for label in labels
+    ]
+    known = [lang for lang in languages if lang in ("en", "fr")]
+    return known.count("en") / len(known) if known else 0.0
 
 
 def _mentions(raw) -> int:
@@ -84,6 +101,8 @@ def load() -> Dataset:
 
     # Filter for SSE jobs with skills (null is_sse treated as non-SSE)
     jobs_df = jobs_df[jobs_df["is_sse"].eq(True)].copy()
+    # Skill names only: skills_raw may hold {label, quote, verified} objects.
+    jobs_df["skills_raw"] = jobs_df["skills_raw"].apply(skill_names)
 
     # Drop stored skills that share no word with their posting, the same check
     # the scraper now applies to new extractions (see scraper_checks.py). A

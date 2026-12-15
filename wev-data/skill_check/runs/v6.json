@@ -1,0 +1,1963 @@
+{
+ "f3792310-09bf-4cd0-9589-740a98c1a019": {
+  "raw": [
+   {
+    "label": "technical assistance",
+    "quote": "provide technical assistance"
+   },
+   {
+    "label": "training material development",
+    "quote": "develop the in- service training material"
+   },
+   {
+    "label": "health provider training",
+    "quote": "health provider training"
+   }
+  ],
+  "kept": [
+   "technical assistance",
+   "training material development",
+   "health provider training"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "880d92e1-8ccd-4960-ad62-5044489a5d20": {
+  "raw": [],
+  "kept": [],
+  "provider": "gemini-3.6-flash"
+ },
+ "9b7b8a00-aa52-4502-aa48-4c9ad8ad82a5": {
+  "raw": [
+   {
+    "label": "climate education",
+    "quote": "climate education"
+   },
+   {
+    "label": "climate advocacy",
+    "quote": "advocating for climate justice"
+   },
+   {
+    "label": "community assessment",
+    "quote": "community assessment"
+   },
+   {
+    "label": "community engagement",
+    "quote": "community engagement"
+   },
+   {
+    "label": "team building",
+    "quote": "team building"
+   },
+   {
+    "label": "project planning",
+    "quote": "project planning skills"
+   }
+  ],
+  "kept": [
+   "climate education",
+   "climate advocacy",
+   "community assessment",
+   "community engagement",
+   "team building",
+   "project planning"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "56d8c8d9-6216-4908-bdda-697e6bb2a543": {
+  "raw": [
+   {
+    "label": "création de campagnes de courriels marketing",
+    "quote": "création des campagnes de courriels marketing"
+   },
+   {
+    "label": "envois de courriels automatisés",
+    "quote": "envois de courriels automatisés"
+   },
+   {
+    "label": "publicité numérique (SEM)",
+    "quote": "offensives publicitaires numériques (SME)"
+   },
+   {
+    "label": "gestion de projet numérique",
+    "quote": "gestion de projet numérique"
+   },
+   {
+    "label": "analyse de données statistiques",
+    "quote": "Analyse et interprète des données statistiques"
+   },
+   {
+    "label": "référencement web (SEO)",
+    "quote": "référencement sur Google (SEO)"
+   },
+   {
+    "label": "Suite MS Office",
+    "quote": "Suite MS Office (Outlook, SharePoint, Teams, Word, Excel, Powerpoint, OneNote)"
+   },
+   {
+    "label": "français oral et écrit",
+    "quote": "français tant à l’oral qu’à l’écrit"
+   },
+   {
+    "label": "anglais",
+    "quote": "Maîtrise de l’anglais"
+   },
+   {
+    "label": "WordPress",
+    "quote": "WordPress"
+   },
+   {
+    "label": "Salesforce Marketing Cloud",
+    "quote": "Salesforce Marketing Cloud"
+   },
+   {
+    "label": "suite Adobe Creative",
+    "quote": "suite Adobe Creative"
+   },
+   {
+    "label": "storytelling",
+    "quote": "storytelling"
+   }
+  ],
+  "kept": [
+   "création de campagnes de courriels marketing",
+   "envois de courriels automatisés",
+   "publicité numérique (SEM)",
+   "gestion de projet numérique",
+   "analyse de données statistiques",
+   "référencement web (SEO)",
+   "Suite MS Office",
+   "français oral et écrit",
+   "anglais",
+   "WordPress",
+   "Salesforce Marketing Cloud",
+   "suite Adobe Creative",
+   "storytelling"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "6a46465b-42d7-4676-9b32-f67d3cb7f7c6": {
+  "raw": [
+   {
+    "label": "care plan development",
+    "quote": "develop care plans"
+   },
+   {
+    "label": "trauma-informed care",
+    "quote": "trauma-informed care"
+   },
+   {
+    "label": "therapeutic modalities",
+    "quote": "therapeutic modalities"
+   },
+   {
+    "label": "coaching",
+    "quote": "coaching"
+   },
+   {
+    "label": "mentorship",
+    "quote": "mentorship"
+   },
+   {
+    "label": "staff training",
+    "quote": "training"
+   },
+   {
+    "label": "clinical supervision",
+    "quote": "clinical supervision"
+   },
+   {
+    "label": "report writing",
+    "quote": "report writing"
+   }
+  ],
+  "kept": [
+   "care plan development",
+   "trauma-informed care",
+   "therapeutic modalities",
+   "coaching",
+   "mentorship",
+   "staff training",
+   "clinical supervision",
+   "report writing"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "f99b2a35-8dfe-4a1c-b747-732a0edcb4c2": {
+  "raw": [
+   {
+    "label": "gestion d'agenda",
+    "quote": "Gérer l’agenda des avocat·e·s"
+   },
+   {
+    "label": "rédaction de documents juridiques",
+    "quote": "Rédiger, corriger, et finaliser divers documents juridiques"
+   },
+   {
+    "label": "gestion des échéances",
+    "quote": "gestion des échéances"
+   },
+   {
+    "label": "gestion de la clientèle",
+    "quote": "gestion de la clientèle"
+   },
+   {
+    "label": "communication en français",
+    "quote": "communication en français"
+   },
+   {
+    "label": "communication en anglais",
+    "quote": "en anglais, à l’oral comme à l’écrit"
+   },
+   {
+    "label": "suite Microsoft Office",
+    "quote": "suite Microsoft Office"
+   },
+   {
+    "label": "JurisÉvolution 10",
+    "quote": "JurisÉvolution 10"
+   }
+  ],
+  "kept": [
+   "gestion d'agenda",
+   "rédaction de documents juridiques",
+   "gestion des échéances",
+   "gestion de la clientèle",
+   "communication en français",
+   "communication en anglais",
+   "suite Microsoft Office",
+   "JurisÉvolution 10"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "6fc781af-17da-40d3-b26e-4368d1b759f5": {
+  "raw": [
+   {
+    "label": "event planning",
+    "quote": "plan for and host various community events"
+   },
+   {
+    "label": "documentation",
+    "quote": "Maintaining agency documentation"
+   },
+   {
+    "label": "Zoom",
+    "quote": "zoom"
+   },
+   {
+    "label": "FaceTime",
+    "quote": "facetime"
+   }
+  ],
+  "kept": [
+   "event planning",
+   "documentation",
+   "Zoom",
+   "FaceTime"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "a5df090d-1747-4f68-839a-c12a8af47674": {
+  "raw": [
+   {
+    "label": "group facilitation",
+    "quote": "facilitating in-person and online group activities"
+   },
+   {
+    "label": "activity planning",
+    "quote": "Design, plan and facilitate project activities"
+   },
+   {
+    "label": "volunteer coordination",
+    "quote": "Coordinate adult ally volunteers"
+   },
+   {
+    "label": "instructional resource development",
+    "quote": "development of program instructional resources"
+   },
+   {
+    "label": "gardening",
+    "quote": "gardening"
+   },
+   {
+    "label": "food production",
+    "quote": "food production"
+   },
+   {
+    "label": "seed saving",
+    "quote": "seed saving"
+   },
+   {
+    "label": "ClickUp",
+    "quote": "ClickUp"
+   },
+   {
+    "label": "Slack",
+    "quote": "Slack"
+   },
+   {
+    "label": "Discord",
+    "quote": "Discord"
+   },
+   {
+    "label": "Google Workspace",
+    "quote": "Google Workspace"
+   }
+  ],
+  "kept": [
+   "group facilitation",
+   "activity planning",
+   "volunteer coordination",
+   "instructional resource development",
+   "gardening",
+   "food production",
+   "seed saving",
+   "ClickUp",
+   "Slack",
+   "Discord",
+   "Google Workspace"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "47c7829f-a3f3-4db7-9dd0-95617eef8a89": {
+  "raw": [
+   {
+    "label": "intervention sociale",
+    "quote": "intervention sociale"
+   },
+   {
+    "label": "approche féministe",
+    "quote": "approche féministe"
+   }
+  ],
+  "kept": [
+   "intervention sociale",
+   "approche féministe"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "47e55d3e-c6d2-446e-8771-edd171ff9950": {
+  "raw": [
+   {
+    "label": "plan de communication",
+    "quote": "plan de communication"
+   },
+   {
+    "label": "gestion des réseaux sociaux",
+    "quote": "réseaux sociaux"
+   },
+   {
+    "label": "rédaction promotionnelle",
+    "quote": "Rédige et conçoit les divers documents de sollicitation/promotionnel"
+   },
+   {
+    "label": "organisation d’événements",
+    "quote": "organisation de l’événement-bénéfice"
+   },
+   {
+    "label": "fidélisation des donateurs",
+    "quote": "fidélisation des donateurs·trices"
+   },
+   {
+    "label": "compétences rédactionnelles en français",
+    "quote": "compétences rédactionnelles en français"
+   }
+  ],
+  "kept": [
+   "plan de communication",
+   "gestion des réseaux sociaux",
+   "rédaction promotionnelle",
+   "organisation d’événements",
+   "fidélisation des donateurs",
+   "compétences rédactionnelles en français"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "b3b3fd29-4078-4755-bd42-ad9afcdbbc8e": {
+  "raw": [
+   {
+    "label": "intervention auprès des adolescents",
+    "quote": "intervention auprès des adolescents de 12 à 17 ans"
+   },
+   {
+    "label": "animation d'activités",
+    "quote": "Animer des activités, ateliers et projets"
+   },
+   {
+    "label": "organisation d'activités de sensibilisation",
+    "quote": "organisation d’activités de sensibilisation"
+   },
+   {
+    "label": "organisation d'événements",
+    "quote": "organisation d’activités de sensibilisation et d’événements"
+   },
+   {
+    "label": "approche PAR et POUR les jeunes",
+    "quote": "l’approche PAR et POUR les jeunes"
+   },
+   {
+    "label": "connaissance du milieu communautaire",
+    "quote": "Connaissance du milieu communautaire"
+   }
+  ],
+  "kept": [
+   "intervention auprès des adolescents",
+   "animation d'activités",
+   "organisation d'activités de sensibilisation",
+   "organisation d'événements",
+   "approche PAR et POUR les jeunes",
+   "connaissance du milieu communautaire"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "96b2e8ef-dfca-43d9-91cf-27ca33ff93cc": {
+  "raw": [
+   {
+    "label": "coordination d'événements",
+    "quote": "coordination d’activités ou d’événements"
+   },
+   {
+    "label": "animation de groupe",
+    "quote": "animation de groupe"
+   },
+   {
+    "label": "gestion de projet",
+    "quote": "gestion de projet"
+   },
+   {
+    "label": "animation citoyenne",
+    "quote": "Soutien à l’animation citoyenne"
+   },
+   {
+    "label": "mobilisation citoyenne",
+    "quote": "initiatives de mobilisation citoyenne"
+   },
+   {
+    "label": "connaissance du milieu communautaire",
+    "quote": "connaissance du milieu communautaire"
+   }
+  ],
+  "kept": [
+   "coordination d'événements",
+   "animation de groupe",
+   "gestion de projet",
+   "animation citoyenne",
+   "mobilisation citoyenne",
+   "connaissance du milieu communautaire"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "51e3f945-35be-4d8c-8c72-5af2f099a05f": {
+  "raw": [
+   {
+    "label": "nettoyage de fenêtres",
+    "quote": "Nettoyage intérieur et extérieur de nos 24 fenêtres"
+   },
+   {
+    "label": "utilisation d'un escabeau",
+    "quote": "utilisation d’un escabeau"
+   }
+  ],
+  "kept": [
+   "nettoyage de fenêtres",
+   "utilisation d'un escabeau"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "55d71a74-ac21-4f69-bf2e-54e83aa8a5db": {
+  "raw": [
+   {
+    "label": "program coordination",
+    "quote": "program coordination"
+   },
+   {
+    "label": "project management",
+    "quote": "project management"
+   },
+   {
+    "label": "Google Workspace",
+    "quote": "Google Workspace"
+   },
+   {
+    "label": "spreadsheets",
+    "quote": "spreadsheets"
+   },
+   {
+    "label": "collaboration tools",
+    "quote": "collaboration tools"
+   },
+   {
+    "label": "learner onboarding",
+    "quote": "Coordinate learner onboarding"
+   }
+  ],
+  "kept": [
+   "program coordination",
+   "project management",
+   "Google Workspace",
+   "spreadsheets",
+   "collaboration tools",
+   "learner onboarding"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "1b35dc29-8449-4fc4-a6b4-cedb47f5c6a5": {
+  "raw": [
+   {
+    "label": "financial oversight",
+    "quote": "financial oversight"
+   },
+   {
+    "label": "budgeting",
+    "quote": "budgeting"
+   },
+   {
+    "label": "financial reporting",
+    "quote": "financial reporting"
+   },
+   {
+    "label": "audit",
+    "quote": "audit"
+   },
+   {
+    "label": "risk management",
+    "quote": "risk"
+   },
+   {
+    "label": "strategic financial planning",
+    "quote": "strategic financial planning"
+   },
+   {
+    "label": "governance",
+    "quote": "governance"
+   }
+  ],
+  "kept": [
+   "financial oversight",
+   "budgeting",
+   "financial reporting",
+   "audit",
+   "risk management",
+   "strategic financial planning",
+   "governance"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "f1d007e7-b605-4bba-9b90-cb07bf1f091e": {
+  "raw": [
+   {
+    "label": "intervention psychosociale",
+    "quote": "intervention psychosociale"
+   },
+   {
+    "label": "intervention de crise",
+    "quote": "interventions psychosociales ponctuelles et de crise"
+   },
+   {
+    "label": "animation d'ateliers",
+    "quote": "Animer périodiquement des ateliers"
+   },
+   {
+    "label": "gestion de crise",
+    "quote": "gérer une situation d’urgence, de crise ou de conflit"
+   },
+   {
+    "label": "gestion de conflit",
+    "quote": "gérer une situation d’urgence, de crise ou de conflit"
+   },
+   {
+    "label": "français",
+    "quote": "Maîtrise du français"
+   },
+   {
+    "label": "anglais",
+    "quote": "anglais"
+   }
+  ],
+  "kept": [
+   "intervention psychosociale",
+   "intervention de crise",
+   "animation d'ateliers",
+   "gestion de crise",
+   "gestion de conflit",
+   "français",
+   "anglais"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "bbe138db-62ae-4a64-86d5-31d3d815b24d": {
+  "raw": [
+   {
+    "label": "governance",
+    "quote": "governance"
+   },
+   {
+    "label": "environmental policy",
+    "quote": "environmental policy"
+   },
+   {
+    "label": "business leadership",
+    "quote": "business leadership"
+   },
+   {
+    "label": "public policy",
+    "quote": "public policy"
+   },
+   {
+    "label": "fundraising",
+    "quote": "fundraising"
+   },
+   {
+    "label": "resource mobilization",
+    "quote": "resource mobilization"
+   }
+  ],
+  "kept": [
+   "governance",
+   "environmental policy",
+   "business leadership",
+   "public policy",
+   "fundraising",
+   "resource mobilization"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "7d0397a3-c8f5-47dd-863d-3bd0fb95f540": {
+  "raw": [
+   {
+    "label": "food preparation",
+    "quote": "food preparation"
+   },
+   {
+    "label": "batch cooking",
+    "quote": "batch cooking"
+   },
+   {
+    "label": "kitchen management",
+    "quote": "kitchen management"
+   },
+   {
+    "label": "meal planning",
+    "quote": "weekly meal planning"
+   },
+   {
+    "label": "inventory tracking",
+    "quote": "inventory/pantry tracking"
+   },
+   {
+    "label": "grocery shopping",
+    "quote": "grocery shopping"
+   },
+   {
+    "label": "volunteer supervision",
+    "quote": "Supervise and direct kitchen volunteers"
+   },
+   {
+    "label": "sanitation protocols",
+    "quote": "sanitation protocols"
+   }
+  ],
+  "kept": [
+   "food preparation",
+   "batch cooking",
+   "kitchen management",
+   "meal planning",
+   "inventory tracking",
+   "grocery shopping",
+   "volunteer supervision",
+   "sanitation protocols"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "ced8f4d7-df48-49a8-8a8a-1a7727c80985": {
+  "raw": [
+   {
+    "label": "gestion des risques ESG",
+    "quote": "gestion des risques ESG"
+   },
+   {
+    "label": "risques climatiques",
+    "quote": "risques climatiques"
+   },
+   {
+    "label": "diligence raisonnable",
+    "quote": "diligence raisonnable"
+   },
+   {
+    "label": "analyses de risques ESG",
+    "quote": "analyses de risques ESG"
+   },
+   {
+    "label": "indicateurs de risques ESG",
+    "quote": "indicateurs de risques ESG"
+   },
+   {
+    "label": "français",
+    "quote": "Connaissance du français"
+   }
+  ],
+  "kept": [
+   "gestion des risques ESG",
+   "risques climatiques",
+   "diligence raisonnable",
+   "analyses de risques ESG",
+   "indicateurs de risques ESG",
+   "français"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "b8db075c-6a05-4887-9a55-f41cf0600278": {
+  "raw": [
+   {
+    "label": "animation d'ateliers multidisciplinaires",
+    "quote": "animer des ateliers multidisciplinaires"
+   },
+   {
+    "label": "intervention en contexte de vulnérabilité",
+    "quote": "intervention en contexte de vulnérabilité"
+   },
+   {
+    "label": "accompagnement des jeunes",
+    "quote": "Accompagner les jeunes lors d’activités et de sorties"
+   },
+   {
+    "label": "français",
+    "quote": "Excellent français oral et écrit"
+   }
+  ],
+  "kept": [
+   "animation d'ateliers multidisciplinaires",
+   "intervention en contexte de vulnérabilité",
+   "accompagnement des jeunes",
+   "français"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "f47d67e7-78e2-49fa-ad72-b71d66a0d183": {
+  "raw": [],
+  "kept": [],
+  "provider": "gemini-3.6-flash"
+ },
+ "d2740457-ad48-4706-9386-fc95e5f8fcf5": {
+  "raw": [
+   {
+    "label": "strategic oversight",
+    "quote": "providing strategic oversight"
+   },
+   {
+    "label": "board governance",
+    "quote": "governance"
+   },
+   {
+    "label": "fundraising",
+    "quote": "actively fundraising to support the organization’s charitable mission"
+   },
+   {
+    "label": "identifying funding sources",
+    "quote": "identify and secure new funding sources"
+   },
+   {
+    "label": "direct donation solicitation",
+    "quote": "engaging in direct donation solicitation"
+   },
+   {
+    "label": "event production",
+    "quote": "event production"
+   },
+   {
+    "label": "charitable law",
+    "quote": "charitable law"
+   }
+  ],
+  "kept": [
+   "strategic oversight",
+   "board governance",
+   "fundraising",
+   "identifying funding sources",
+   "direct donation solicitation",
+   "event production",
+   "charitable law"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "fd1eb7cc-acc4-4c10-ba0c-c087d1c61bc4": {
+  "raw": [
+   {
+    "label": "collecte des dons",
+    "quote": "collecte des dons"
+   },
+   {
+    "label": "manutention des denrées alimentaires",
+    "quote": "manutention des denrées alimentaires"
+   },
+   {
+    "label": "préparation des commandes",
+    "quote": "Préparer les commandes et les paniers pour le dépannage alimentaire"
+   },
+   {
+    "label": "service à la clientèle",
+    "quote": "service à la clientèle"
+   },
+   {
+    "label": "distribution des paniers alimentaires",
+    "quote": "distribution des paniers alimentaires"
+   },
+   {
+    "label": "informatique de base",
+    "quote": "Connaissances de base en informatique"
+   },
+   {
+    "label": "français parlé",
+    "quote": "français parlé"
+   }
+  ],
+  "kept": [
+   "collecte des dons",
+   "manutention des denrées alimentaires",
+   "préparation des commandes",
+   "service à la clientèle",
+   "distribution des paniers alimentaires",
+   "informatique de base",
+   "français parlé"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "4913ac5a-a392-40a4-bede-25ce4796c5ac": {
+  "raw": [
+   {
+    "label": "financial coaching",
+    "quote": "one-on-one financial coaching"
+   },
+   {
+    "label": "financial literacy workshops",
+    "quote": "Deliver Financial Literacy workshops to community members."
+   },
+   {
+    "label": "staff mentorship",
+    "quote": "Lead Bissell Centre’s mentorship program for front line financial coaching staff."
+   },
+   {
+    "label": "training facilitation",
+    "quote": "Coordinate and facilitate financial literacy and financial coaching training for front line workers."
+   },
+   {
+    "label": "informational materials development",
+    "quote": "Develop and distribute informational materials for front line workers and participants."
+   },
+   {
+    "label": "KPI monitoring and evaluation",
+    "quote": "Monitor and evaluate key performance indicators (KPIs)"
+   },
+   {
+    "label": "inter-agency collaboration",
+    "quote": "Work with partner agencies to support a collaborative approach to Financial Empowerment"
+   }
+  ],
+  "kept": [
+   "financial coaching",
+   "financial literacy workshops",
+   "staff mentorship",
+   "training facilitation",
+   "informational materials development",
+   "KPI monitoring and evaluation",
+   "inter-agency collaboration"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "9c281750-74ad-44c6-a796-1917e891ca49": {
+  "raw": [
+   {
+    "label": "recherche de fonds",
+    "quote": "RECHERCHE ACTIVE DE FONDS"
+   },
+   {
+    "label": "rédaction de demandes de subventions",
+    "quote": "RÉDACTION DE DEMANDES DE SUBVENTIONS AUPRÈS DE FONDATIONS ET DE PARTENAIRES PRIVÉS"
+   },
+   {
+    "label": "suivi budgétaire",
+    "quote": "SUIVI BUDGÉTAIRE RIGOUREUX"
+   },
+   {
+    "label": "gestion stratégique",
+    "quote": "MISE EN ŒUVRE DU PLAN D’ACTION STRATÉGIQUE"
+   },
+   {
+    "label": "représentation de l'organisme",
+    "quote": "REPRÉSENTATION DE L’ORGANISME SUR LES TABLES DE CONCERTATION"
+   },
+   {
+    "label": "développement de partenariats",
+    "quote": "DÉVELOPPEMENT DE PARTENARIATS STRATÉGIQUES"
+   },
+   {
+    "label": "supervision d'équipe",
+    "quote": "SUPERVISION D’UNE ÉQUIPE POUVANT ALLER JUSQU’À 10 SALARIÉS"
+   },
+   {
+    "label": "suite Office",
+    "quote": "suite Office"
+   },
+   {
+    "label": "outils collaboratifs en nuage",
+    "quote": "outils collaboratifs en nuage"
+   },
+   {
+    "label": "anglais fonctionnel",
+    "quote": "Anglais fonctionnel pour le réseautage montréalais"
+   }
+  ],
+  "kept": [
+   "recherche de fonds",
+   "rédaction de demandes de subventions",
+   "suivi budgétaire",
+   "gestion stratégique",
+   "représentation de l'organisme",
+   "développement de partenariats",
+   "supervision d'équipe",
+   "suite Office",
+   "outils collaboratifs en nuage",
+   "anglais fonctionnel"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "bb101e9e-9e06-4546-b3c4-935b72a1dd47": {
+  "raw": [
+   {
+    "label": "budgeting",
+    "quote": "Budgeting"
+   },
+   {
+    "label": "accounting",
+    "quote": "Accounting and financial statements"
+   },
+   {
+    "label": "financial reporting and analysis",
+    "quote": "Reporting and analysis"
+   },
+   {
+    "label": "cash flow management",
+    "quote": "Managing cash flow"
+   },
+   {
+    "label": "internal controls",
+    "quote": "Transactions and internal controls"
+   },
+   {
+    "label": "grant management",
+    "quote": "Supports managing grants and contracts"
+   },
+   {
+    "label": "risk management",
+    "quote": "Risk management"
+   },
+   {
+    "label": "income tax filing",
+    "quote": "income tax filing and statutory remittances"
+   },
+   {
+    "label": "Google Suite",
+    "quote": "operating Google Suite"
+   }
+  ],
+  "kept": [
+   "budgeting",
+   "accounting",
+   "financial reporting and analysis",
+   "cash flow management",
+   "internal controls",
+   "grant management",
+   "risk management",
+   "income tax filing",
+   "Google Suite"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "6a2c9d1d-444d-4f1f-8ca0-ec3ca514457d": {
+  "raw": [
+   {
+    "label": "gestion de projet",
+    "quote": "Planifier, coordonner et assurer le déploiement du projet à l’échelle provinciale"
+   },
+   {
+    "label": "supervision des activités de recherche",
+    "quote": "Superviser les activités de recherche"
+   },
+   {
+    "label": "conception de formations et guides",
+    "quote": "Coordonner la conception de guides, formations et capsules"
+   },
+   {
+    "label": "animation de webinaires",
+    "quote": "Organiser et animer des webinaires, événements et activités de transfert de connaissances"
+   },
+   {
+    "label": "développement de partenariats",
+    "quote": "Développer et entretenir des relations avec les partenaires institutionnels, communautaires et universitaires"
+   },
+   {
+    "label": "veille stratégique",
+    "quote": "Réaliser une veille stratégique sur les politiques publiques liées à la jeunesse et à la gouvernance"
+   },
+   {
+    "label": "rédaction stratégique",
+    "quote": "Préparer des notes de breffage, argumentaires et points de parole pour la direction"
+   },
+   {
+    "label": "représentation institutionnelle",
+    "quote": "Représenter le Collectif dans certains espaces de concertation"
+   },
+   {
+    "label": "français oral et écrit",
+    "quote": "Excellente maîtrise du français oral et écrit"
+   },
+   {
+    "label": "Microsoft 365",
+    "quote": "Microsoft 365"
+   },
+   {
+    "label": "Teams",
+    "quote": "Teams"
+   },
+   {
+    "label": "SharePoint",
+    "quote": "SharePoint"
+   }
+  ],
+  "kept": [
+   "gestion de projet",
+   "supervision des activités de recherche",
+   "conception de formations et guides",
+   "animation de webinaires",
+   "développement de partenariats",
+   "veille stratégique",
+   "rédaction stratégique",
+   "représentation institutionnelle",
+   "français oral et écrit",
+   "Microsoft 365",
+   "Teams",
+   "SharePoint"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "21b60dae-1569-4d58-9013-faff5f1c1784": {
+  "raw": [
+   {
+    "label": "activity facilitation",
+    "quote": "presenting and leading an activity to students about a renewable energy topic"
+   },
+   {
+    "label": "public speaking",
+    "quote": "speaking to and directing groups of children"
+   }
+  ],
+  "kept": [
+   "activity facilitation",
+   "public speaking"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "afced603-cad5-4879-8d94-45fbf9968c53": {
+  "raw": [
+   {
+    "label": "gestion d'événements",
+    "quote": "planification, de l’exécution et du suivi de tous les événements philanthropiques majeurs"
+   },
+   {
+    "label": "sollicitation de commandites",
+    "quote": "Soutenir la sollicitation et l’activation des commandites et des partenariats"
+   },
+   {
+    "label": "gestion des risques",
+    "quote": "mettre en œuvre les plans de contingence et de gestion des risques"
+   },
+   {
+    "label": "reddition de comptes",
+    "quote": "Assurer la reddition de comptes auprès des partenaires, donateurs et la Fondation"
+   },
+   {
+    "label": "recrutement de bénévoles",
+    "quote": "stratégie de recrutement, de formation et de rétention des bénévoles"
+   },
+   {
+    "label": "bénévolat corporatif",
+    "quote": "Développer et entretenir des relations avec des entreprises pour des activités de bénévolat d’équipe"
+   },
+   {
+    "label": "gestion de base de données",
+    "quote": "Maintenir une base de données précise des bénévoles"
+   },
+   {
+    "label": "communication événementielle",
+    "quote": "creation de matériel promotionnel"
+   }
+  ],
+  "kept": [
+   "gestion d'événements",
+   "sollicitation de commandites",
+   "gestion des risques",
+   "reddition de comptes",
+   "recrutement de bénévoles",
+   "bénévolat corporatif",
+   "gestion de base de données",
+   "communication événementielle"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "b831df82-300b-46a1-8f0f-7b7e87a84539": {
+  "raw": [
+   {
+    "label": "trauma-informed care",
+    "quote": "apply trauma-informed approaches"
+   },
+   {
+    "label": "clinical oversight",
+    "quote": "clinical and administrative oversight of a team of Clinicians and Intake Workers"
+   },
+   {
+    "label": "workload management",
+    "quote": "Oversee the case review process and workload management"
+   },
+   {
+    "label": "program evaluation",
+    "quote": "compiling and analyzing statistical data, preparing monthly clinical services reports"
+   },
+   {
+    "label": "inter-agency collaboration",
+    "quote": "Build and maintain productive working relationships with partner agencies and community organizations"
+   },
+   {
+    "label": "electronic client record system",
+    "quote": "Experience using an electronic client record system"
+   },
+   {
+    "label": "DBT",
+    "quote": "DBT"
+   },
+   {
+    "label": "EMDR",
+    "quote": "EMDR"
+   },
+   {
+    "label": "solution-focused therapy",
+    "quote": "solution-focused"
+   },
+   {
+    "label": "EFT",
+    "quote": "EFT"
+   }
+  ],
+  "kept": [
+   "trauma-informed care",
+   "clinical oversight",
+   "workload management",
+   "program evaluation",
+   "inter-agency collaboration",
+   "electronic client record system",
+   "DBT",
+   "EMDR",
+   "solution-focused therapy",
+   "EFT"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "94d54ff6-57e0-4fa9-8cb4-5908170648cf": {
+  "raw": [
+   {
+    "label": "suivi, évaluation, redevabilité et apprentissage",
+    "quote": "suivi, évaluation, redevabilité et apprentissage (MEAL)"
+   },
+   {
+    "label": "collecte, gestion et analyse des données",
+    "quote": "outils de collecte, de gestion et d’analyse des données"
+   },
+   {
+    "label": "formation du personnel",
+    "quote": "Former le personnel à la collecte, à l’analyse, à l’interprétation et à l’utilisation des données"
+   },
+   {
+    "label": "documentation des bonnes pratiques",
+    "quote": "documentation des bonnes pratiques"
+   },
+   {
+    "label": "gestion de projet",
+    "quote": "gestion de projet"
+   },
+   {
+    "label": "renforcement des capacités",
+    "quote": "renforcement des capacités"
+   }
+  ],
+  "kept": [
+   "suivi, évaluation, redevabilité et apprentissage",
+   "collecte, gestion et analyse des données",
+   "formation du personnel",
+   "documentation des bonnes pratiques",
+   "gestion de projet",
+   "renforcement des capacités"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "a0b4a520-a6f2-47f1-8cc3-9f9430c8554a": {
+  "raw": [
+   {
+    "label": "executive administrative support",
+    "quote": "administrative support to the Managing Director"
+   },
+   {
+    "label": "mail management",
+    "quote": "Manage incoming and outgoing communications (physical and digital mail)"
+   },
+   {
+    "label": "employee benefits administration",
+    "quote": "Coordinate the administration of employee benefits"
+   },
+   {
+    "label": "grant application coordination",
+    "quote": "coordinating grant applications"
+   },
+   {
+    "label": "office operations management",
+    "quote": "Oversee day-to-day office operations"
+   },
+   {
+    "label": "procurement",
+    "quote": "procurement of supplies and equipment"
+   },
+   {
+    "label": "filing systems management",
+    "quote": "Maintain organized physical and digital filing systems"
+   },
+   {
+    "label": "meeting coordination",
+    "quote": "Coordinate internal and external meetings"
+   },
+   {
+    "label": "meeting minutes",
+    "quote": "draft minutes"
+   },
+   {
+    "label": "event support",
+    "quote": "Provide on-site or remote support during events"
+   },
+   {
+    "label": "CRM systems",
+    "quote": "CRM system"
+   },
+   {
+    "label": "Microsoft 365",
+    "quote": "Microsoft 365"
+   },
+   {
+    "label": "Google Workspace",
+    "quote": "Google Workspace"
+   },
+   {
+    "label": "Zoom",
+    "quote": "Zoom"
+   },
+   {
+    "label": "database management",
+    "quote": "database management"
+   },
+   {
+    "label": "data entry",
+    "quote": "data entry"
+   },
+   {
+    "label": "English communication",
+    "quote": "written and verbal communication skills in English"
+   },
+   {
+    "label": "conversational French",
+    "quote": "conversational French"
+   }
+  ],
+  "kept": [
+   "executive administrative support",
+   "mail management",
+   "employee benefits administration",
+   "grant application coordination",
+   "office operations management",
+   "procurement",
+   "filing systems management",
+   "meeting coordination",
+   "meeting minutes",
+   "event support",
+   "CRM systems",
+   "Microsoft 365",
+   "Google Workspace",
+   "Zoom",
+   "database management",
+   "data entry",
+   "English communication",
+   "conversational French"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "c28eaa9e-e94e-46e0-b0c0-a77839e7fb34": {
+  "raw": [
+   {
+    "label": "planification stratégique",
+    "quote": "planification stratégique"
+   },
+   {
+    "label": "développement de partenariats",
+    "quote": "développer les relations avec les bailleurs de fonds, fondations, entreprises, grands donateurs et partenaires institutionnels"
+   },
+   {
+    "label": "diversification des revenus",
+    "quote": "diversification des revenus"
+   },
+   {
+    "label": "supervision budgétaire",
+    "quote": "superviser le budget"
+   },
+   {
+    "label": "gouvernance d'OBNL",
+    "quote": "gouvernance d’un OBNL"
+   },
+   {
+    "label": "communication en français",
+    "quote": "communication en français"
+   },
+   {
+    "label": "communication en anglais",
+    "quote": "en anglais"
+   }
+  ],
+  "kept": [
+   "planification stratégique",
+   "développement de partenariats",
+   "diversification des revenus",
+   "supervision budgétaire",
+   "gouvernance d'OBNL",
+   "communication en français",
+   "communication en anglais"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "28d1fe1d-8d0c-4452-9df3-e6af06419169": {
+  "raw": [
+   {
+    "label": "gestion de banque de candidatures",
+    "quote": "Créer, développer et gérer la banque de candidat·es"
+   },
+   {
+    "label": "analyse des candidatures",
+    "quote": "analyse des profils et des candidatures"
+   },
+   {
+    "label": "prospection d'employeurs",
+    "quote": "Prospecter de nouveaux employeurs"
+   },
+   {
+    "label": "développement de réseaux de partenaires",
+    "quote": "développer et fidéliser un réseau de partenaires"
+   },
+   {
+    "label": "veille du marché du travail",
+    "quote": "Assurer une veille sur le marché du travail québécois"
+   },
+   {
+    "label": "maîtrise du français",
+    "quote": "maîtrise du français"
+   },
+   {
+    "label": "maîtrise de l'anglais",
+    "quote": "l’anglais, à l’oral comme à l’écrit"
+   },
+   {
+    "label": "Microsoft 365",
+    "quote": "Microsoft 365"
+   },
+   {
+    "label": "LinkedIn",
+    "quote": "LinkedIn"
+   },
+   {
+    "label": "outils d'intelligence artificielle",
+    "quote": "outils d’intelligence artificielle"
+   }
+  ],
+  "kept": [
+   "gestion de banque de candidatures",
+   "analyse des candidatures",
+   "prospection d'employeurs",
+   "développement de réseaux de partenaires",
+   "veille du marché du travail",
+   "maîtrise du français",
+   "maîtrise de l'anglais",
+   "Microsoft 365",
+   "LinkedIn",
+   "outils d'intelligence artificielle"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "473aeddf-c5b8-4c7c-a6e9-b9f1a317a085": {
+  "raw": [
+   {
+    "label": "coordination des activités de francisation",
+    "quote": "Coordonner les activités de francisation"
+   },
+   {
+    "label": "Odoo",
+    "quote": "Odoo"
+   },
+   {
+    "label": "suivi des indicateurs de performance",
+    "quote": "Suivre les indicateurs de performance"
+   },
+   {
+    "label": "évaluation des besoins",
+    "quote": "Évaluer les besoins des personnes candidates"
+   },
+   {
+    "label": "rédaction de CV",
+    "quote": "rédaction de CV"
+   },
+   {
+    "label": "préparation aux entrevues",
+    "quote": "préparation aux entrevues"
+   },
+   {
+    "label": "prospection auprès des employeurs",
+    "quote": "prospection auprès des employeurs"
+   },
+   {
+    "label": "maîtrise du français",
+    "quote": "Maîtrise de la langue française"
+   },
+   {
+    "label": "connaissance de l'anglais",
+    "quote": "connaissance de l’anglais"
+   },
+   {
+    "label": "Microsoft",
+    "quote": "Microsoft"
+   },
+   {
+    "label": "Outlook",
+    "quote": "Outlook"
+   },
+   {
+    "label": "Suite Google",
+    "quote": "Suite Google"
+   }
+  ],
+  "kept": [
+   "coordination des activités de francisation",
+   "Odoo",
+   "suivi des indicateurs de performance",
+   "évaluation des besoins",
+   "rédaction de CV",
+   "préparation aux entrevues",
+   "prospection auprès des employeurs",
+   "maîtrise du français",
+   "connaissance de l'anglais",
+   "Microsoft",
+   "Outlook",
+   "Suite Google"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "38c11e94-9244-4c49-9bac-3c707d535112": {
+  "raw": [
+   {
+    "label": "graphic design",
+    "quote": "Create graphics (posters, infographics, flyers, etc.) for print and online"
+   },
+   {
+    "label": "social media content creation",
+    "quote": "content creation for businesses on social media platforms- Bluesky, Facebook and Instagram"
+   },
+   {
+    "label": "public speaking",
+    "quote": "speaking to the public in person"
+   },
+   {
+    "label": "wild bird identification",
+    "quote": "identifying the wild birds of this region"
+   },
+   {
+    "label": "volunteer management",
+    "quote": "Recruit and assist with managing a volunteer team"
+   }
+  ],
+  "kept": [
+   "graphic design",
+   "social media content creation",
+   "public speaking",
+   "wild bird identification",
+   "volunteer management"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "2748ba68-ebf4-43ec-b8ad-2dd6d1e34500": {
+  "raw": [
+   {
+    "label": "artist research",
+    "quote": "research and identify artists"
+   },
+   {
+    "label": "concert budgeting",
+    "quote": "Prepare individual concert budgets"
+   },
+   {
+    "label": "fee negotiation",
+    "quote": "Negotiate fees"
+   },
+   {
+    "label": "EMS",
+    "quote": "EMS"
+   },
+   {
+    "label": "grant writing",
+    "quote": "write grant applications"
+   },
+   {
+    "label": "CADAC",
+    "quote": "Update and maintain CADAC"
+   },
+   {
+    "label": "staff coaching and mentorship",
+    "quote": "Provide coaching and mentorship to direct reports"
+   }
+  ],
+  "kept": [
+   "artist research",
+   "concert budgeting",
+   "fee negotiation",
+   "EMS",
+   "grant writing",
+   "CADAC",
+   "staff coaching and mentorship"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "7d179d2e-eae6-4691-a416-ebb1c91ca35b": {
+  "raw": [
+   {
+    "label": "team leadership and coaching",
+    "quote": "Lead, coach and support a multidisciplinary fisheries team"
+   },
+   {
+    "label": "fisheries planning",
+    "quote": "community-based fisheries planning"
+   },
+   {
+    "label": "policy and governance",
+    "quote": "policy and governance"
+   },
+   {
+    "label": "applied science",
+    "quote": "applied science"
+   }
+  ],
+  "kept": [
+   "team leadership and coaching",
+   "fisheries planning",
+   "policy and governance",
+   "applied science"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "679df264-98ad-4381-8cc2-fccc2a4dc4eb": {
+  "raw": [
+   {
+    "label": "français parlé et écrit",
+    "quote": "bonne maîtrise du français parlé et écrit"
+   },
+   {
+    "label": "accompagnement à la lecture",
+    "quote": "Soutenir un enfant âgé de 5 à 12 ans dans la lecture de livres adaptés à son âge."
+   }
+  ],
+  "kept": [
+   "français parlé et écrit",
+   "accompagnement à la lecture"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "df16d859-691e-4840-ab95-bd52f5b9e813": {
+  "raw": [
+   {
+    "label": "animation d'activités pour enfants",
+    "quote": "Animation d’une activité à tous les jours auprès des 2-5 ans"
+   },
+   {
+    "label": "animation d'activités pour adultes",
+    "quote": "Animation d’une activité par semaine auprès des adultes"
+   },
+   {
+    "label": "animation du milieu de vie",
+    "quote": "Animation du milieu de vie et mise en place d’activités familiales"
+   },
+   {
+    "label": "animation d'activités créatives, sportives et culturelles",
+    "quote": "Animation d’activités créatives, sportives et culturelles"
+   }
+  ],
+  "kept": [
+   "animation d'activités pour enfants",
+   "animation d'activités pour adultes",
+   "animation du milieu de vie",
+   "animation d'activités créatives, sportives et culturelles"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "95afa5cd-f73b-4951-8af4-af74ed2f4cfe": {
+  "raw": [
+   {
+    "label": "préparation des aliments",
+    "quote": "préparation des aliments"
+   },
+   {
+    "label": "service à la clientèle",
+    "quote": "service à la clientèle"
+   },
+   {
+    "label": "élaboration des menus",
+    "quote": "Établir les menus"
+   },
+   {
+    "label": "réception de marchandises",
+    "quote": "réception, le rangement et la vérification des marchandises"
+   },
+   {
+    "label": "tenue d'inventaires alimentaires",
+    "quote": "Tenir à jour des inventaires alimentaires"
+   },
+   {
+    "label": "entreposage des aliments",
+    "quote": "Entreposer correctement les aliments"
+   },
+   {
+    "label": "nettoyage et désinfection de la cuisine",
+    "quote": "aire de préparation des aliments et la cuisine sont nettoyées et désinfectées"
+   },
+   {
+    "label": "entretien de la salle à manger",
+    "quote": "Entretenir proprement la salle à manger"
+   },
+   {
+    "label": "manipulation des aliments",
+    "quote": "manipulation des aliments"
+   }
+  ],
+  "kept": [
+   "préparation des aliments",
+   "service à la clientèle",
+   "élaboration des menus",
+   "réception de marchandises",
+   "tenue d'inventaires alimentaires",
+   "entreposage des aliments",
+   "nettoyage et désinfection de la cuisine",
+   "entretien de la salle à manger",
+   "manipulation des aliments"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "e9882ce5-71cd-402a-b192-a75a5f09f370": {
+  "raw": [
+   {
+    "label": "strategic planning",
+    "quote": "Strategic and organizational planning"
+   },
+   {
+    "label": "financial management",
+    "quote": "financial management"
+   },
+   {
+    "label": "fundraising",
+    "quote": "fundraising and resource development"
+   },
+   {
+    "label": "policy development",
+    "quote": "policy development/evaluation"
+   },
+   {
+    "label": "risk management",
+    "quote": "policies to manage risk"
+   },
+   {
+    "label": "board recruitment",
+    "quote": "recruiting new Board members"
+   }
+  ],
+  "kept": [
+   "strategic planning",
+   "financial management",
+   "fundraising",
+   "policy development",
+   "risk management",
+   "board recruitment"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "4862b2cb-610e-41ce-95f1-f1ce4a413de2": {
+  "raw": [
+   {
+    "label": "circle facilitation",
+    "quote": "Conduct circles and care conferences"
+   },
+   {
+    "label": "conflict mediation",
+    "quote": "mediate conflict"
+   },
+   {
+    "label": "knowledge of local Indigenous cultures",
+    "quote": "advanced knowledge of local Indigenous cultures, ceremonies, and worldview"
+   },
+   {
+    "label": "land-based teachings",
+    "quote": "land-based teachings and medicine"
+   }
+  ],
+  "kept": [
+   "circle facilitation",
+   "conflict mediation",
+   "knowledge of local Indigenous cultures",
+   "land-based teachings"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "860ba189-70d1-4a53-876e-b0a5a08adf8e": {
+  "raw": [
+   {
+    "label": "community outreach",
+    "quote": "community outreach"
+   },
+   {
+    "label": "partnership development",
+    "quote": "Partnership Development"
+   },
+   {
+    "label": "presentation skills",
+    "quote": "Deliver informative and engaging presentations"
+   },
+   {
+    "label": "Salesforce",
+    "quote": "Maintain partner records in Salesforce"
+   },
+   {
+    "label": "data review",
+    "quote": "Conduct regular data reviews"
+   },
+   {
+    "label": "Microsoft Office",
+    "quote": "Proficiency with Microsoft Office"
+   },
+   {
+    "label": "Planner",
+    "quote": "Planner (or other project management software)"
+   },
+   {
+    "label": "French language",
+    "quote": "Perfectly Bilingual, French and English (both written and spoken)"
+   },
+   {
+    "label": "English language",
+    "quote": "Perfectly Bilingual, French and English (both written and spoken)"
+   }
+  ],
+  "kept": [
+   "community outreach",
+   "partnership development",
+   "presentation skills",
+   "Salesforce",
+   "data review",
+   "Microsoft Office",
+   "Planner",
+   "French language",
+   "English language"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "3845f73e-5db7-4556-84a2-8d4719667e97": {
+  "raw": [
+   {
+    "label": "project management",
+    "quote": "project management competencies"
+   },
+   {
+    "label": "meeting facilitation",
+    "quote": "facilitation expertise"
+   },
+   {
+    "label": "event coordination",
+    "quote": "technical, administrative, and logistical aspects of EFC’s annual conference"
+   },
+   {
+    "label": "thought leadership research",
+    "quote": "thought leadership research projects"
+   }
+  ],
+  "kept": [
+   "project management",
+   "meeting facilitation",
+   "event coordination",
+   "thought leadership research"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "36e60fcb-c068-40cd-9a5e-592520a91dcf": {
+  "raw": [
+   {
+    "label": "email campaigns",
+    "quote": "Assemble and distribute newsletters"
+   },
+   {
+    "label": "social media management",
+    "quote": "Draft, adapt, schedule and post social media content"
+   },
+   {
+    "label": "article writing",
+    "quote": "Draft and adapt long-form blog articles, project profiles, case studies"
+   },
+   {
+    "label": "website maintenance",
+    "quote": "routine website updates"
+   },
+   {
+    "label": "graphic production",
+    "quote": "Prepare simple branded graphics"
+   },
+   {
+    "label": "CRM management",
+    "quote": "customer relationship management system"
+   }
+  ],
+  "kept": [
+   "email campaigns",
+   "social media management",
+   "article writing",
+   "website maintenance",
+   "graphic production",
+   "CRM management"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "b3a3fa8c-42c9-4d7f-b25e-b8f6054b888d": {
+  "raw": [
+   {
+    "label": "rédaction de demandes de subventions",
+    "quote": "rédaction de demandes de subventions"
+   },
+   {
+    "label": "gestion de fonds dédiés",
+    "quote": "gestion de fonds dédiés"
+   },
+   {
+    "label": "développement philanthropique",
+    "quote": "développement philanthropique"
+   },
+   {
+    "label": "suivi financier",
+    "quote": "Présenter les suivis financiers"
+   },
+   {
+    "label": "gestion des dons planifiés",
+    "quote": "dons planifiés"
+   },
+   {
+    "label": "recherche de commanditaires",
+    "quote": "recherche de partenaires et de commanditaires majeurs"
+   }
+  ],
+  "kept": [
+   "rédaction de demandes de subventions",
+   "gestion de fonds dédiés",
+   "développement philanthropique",
+   "suivi financier",
+   "gestion des dons planifiés",
+   "recherche de commanditaires"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "19c26fc3-efc6-4942-8e7e-0d2864b1d874": {
+  "raw": [
+   {
+    "label": "animation d'ateliers d'alphabétisation",
+    "quote": "Préparer et animer des ateliers d’alphabétisation populaire"
+   },
+   {
+    "label": "animation d'ateliers d'alpha-francisation",
+    "quote": "ateliers d’alpha-francisation"
+   },
+   {
+    "label": "français oral et écrit",
+    "quote": "Excellente connaissance du français oral et écrit"
+   },
+   {
+    "label": "vulgarisation d'information",
+    "quote": "Aptitude à vulgariser l’information"
+   },
+   {
+    "label": "gestion des réseaux sociaux",
+    "quote": "utilisation des réseaux sociaux"
+   }
+  ],
+  "kept": [
+   "animation d'ateliers d'alphabétisation",
+   "animation d'ateliers d'alpha-francisation",
+   "français oral et écrit",
+   "vulgarisation d'information",
+   "gestion des réseaux sociaux"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "678970ce-e7d6-41dc-b1d1-97dc9d03796d": {
+  "raw": [
+   {
+    "label": "physical health assessment",
+    "quote": "Complete physical health assessments"
+   },
+   {
+    "label": "medication administration",
+    "quote": "Administer intramuscular medications, including gluteal injections"
+   },
+   {
+    "label": "psychiatric assessment",
+    "quote": "psychiatric assessment"
+   },
+   {
+    "label": "electronic medical records",
+    "quote": "Proficiency with electronic medical records"
+   }
+  ],
+  "kept": [
+   "physical health assessment",
+   "medication administration",
+   "psychiatric assessment",
+   "electronic medical records"
+  ],
+  "provider": "gemini-3.6-flash"
+ },
+ "bce4b2df-ae95-498a-932e-314a76cf79c6": {
+  "raw": [
+   {
+    "label": "food safety compliance",
+    "quote": "compliance with food safety standards"
+   },
+   {
+    "label": "inventory management",
+    "quote": "manage inventory levels"
+   },
+   {
+    "label": "community referrals",
+    "quote": "Provide information and referrals to a broad range of community programs and services"
+   },
+   {
+    "label": "Microsoft Office",
+    "quote": "Proficiency in Microsoft Office applications"
+   }
+  ],
+  "kept": [
+   "food safety compliance",
+   "inventory management",
+   "community referrals",
+   "Microsoft Office"
+  ],
+  "provider": "gemini-3.6-flash"
+ }
+}

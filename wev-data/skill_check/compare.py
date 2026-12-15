@@ -32,6 +32,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from skill_canon import PhraseLanguageDetector  # noqa: E402
+from skill_shape import skill_items, skill_names  # noqa: E402
 
 # The scraper's skill check is re-applied to the saved answers here, so
 # changing the check never needs new model calls.
@@ -117,11 +118,11 @@ def main() -> None:
         [jobs[i].get("language") for i in sample],
     )
 
-    runs = {"stored": {i: jobs[i].get("skills_raw") or [] for i in sample}}
+    runs = {"stored": {i: skill_names(jobs[i].get("skills_raw")) for i in sample}}
     for path in sorted(RUNS.glob("*.json")):
         saved = json.loads(path.read_text())
         runs[path.stem] = {
-            i: grounded_skills(e.get("raw"), jobs[i].get("description") or "") or []
+            i: grounded_skills(skill_items(e.get("raw")), jobs[i].get("description") or "") or []
             for i, e in saved.items()
         }
 

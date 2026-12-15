@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataset import Dataset
+from dataset import Dataset, english_share_in_french
 from settings import MAX_PATTERN_LEN, MIN_PATTERN_SUPPORT, MIN_SAMPLE_SIZE
 
 
@@ -175,7 +175,7 @@ Every analysis has limits. Here's what this report cannot tell you:
    name is followed by "(n sep.)", those n postings are counted on a
    different row and the two halves belong together.
 
-   A second reason French demand is understated: about 38% of the skills
+   A second reason French demand is understated: about {english_in_french} of the skills
    listed in French postings were written in English. Those skills count
    toward their English wording, so the French-language picture that comes
    out of this data is thinner than the French-language labour market is.
@@ -202,7 +202,7 @@ Use these findings as informative patterns and useful signals, not absolute
 truths. They're strongest for understanding general trends and making
 relative comparisons (X is more common than Y), weaker for precise predictions
 or causal claims.
-""")
+""".replace("{english_in_french}", f"{english_share_in_french(data):.0%}"))
 
     print("\n" + "=" * 80)
     print("END OF REPORT")

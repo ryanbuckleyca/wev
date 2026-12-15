@@ -10,11 +10,15 @@ Costs a few model calls per variant (50 postings / 10 per call). Run it with
 the scraper's Python, since it uses the scraper's model code:
 
     wev-scraper/venv/bin/python wev-data/skill_check/run_extraction.py v5 v12
+
+To try a branch's prompt before it is merged, point at that checkout and
+name the run: WEV_SCRAPER=/path/to/checkout/wev-scraper ... v5 --name v5-fixed
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import random
@@ -24,10 +28,35 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(REPO / "wev-scraper"))
+sys.path.insert(0, os.environ.get("WEV_SCRAPER") or str(REPO / "wev-scraper"))
+# wev-data after the scraper, so the scraper's own modules (settings) win.
+sys.path.insert(1, str(HERE.parent))
 
 from llm.factory import get_unified_processor  # noqa: E402
-from utils.skill_grounding import grounded_skills  # noqa: E402
+from skill_shape import skill_items, skill_names  # noqa: E402
+
+
+
+def _optional(module: str, name: str):
+    """*name* from the scraper's *module*, or None on a branch without it."""
+    try:
+        return getattr(importlib.import_module(module), name)
+    except (ImportError, AttributeError):
+        return None
+
+
+# The quote check is not on every branch; thin postings store no skills
+# (unified_post_processor) where job_quality has the limit.
+_GROUNDED = _optional("utils.skill_grounding", "grounded_skills")
+_POSTING_TEXT = _optional("utils.job_quality", "posting_text")
+_MIN_CHARS = _optional("utils.job_quality", "MIN_POSTING_CHARS") or 0
+
+
+def kept_skills(raw, description: str):
+    """The skills the scraper would store for this answer."""
+    if _POSTING_TEXT and len(_POSTING_TEXT(description)) < _MIN_CHARS:
+        return []
+    return _GROUNDED(skill_items(raw), description) if _GROUNDED else skill_names(raw)
 
 JOBS = REPO / "supabase" / "backups" / "backup_public_jobs.json"
 POSTINGS = HERE / "postings"
@@ -53,6 +82,7 @@ def run(variant: str, jobs: list[dict]) -> dict:
     os.environ["SKILLS_RAW_PROMPT_VARIANT"] = variant
     processor = get_unified_processor()
     out: dict = {}
+    failed = 0
     for start in range(0, len(jobs), BATCH):
         batch = jobs[start : start + BATCH]
         print(
@@ -62,26 +92,46 @@ def run(variant: str, jobs: list[dict]) -> dict:
         answers = result.get("results", [])
         if result.get("error") or len(answers) != len(batch):
             print(f"    failed: {result.get('error') or 'wrong number of answers'}")
+            failed += len(batch)
             continue
         for job, answer in zip(batch, answers, strict=True):
-            raw = answer.get("skills_raw") if isinstance(answer, dict) else None
+            if not isinstance(answer, dict):
+                # A failed call gives no answer; saving it would look like "no skills".
+                failed += 1
+                continue
+            raw = answer.get("skills_raw")
+            description = job.get("description") or ""
             out[job["id"]] = {
                 "raw": raw,
-                "kept": grounded_skills(raw, job.get("description") or ""),
+                "kept": kept_skills(raw, description),
                 "provider": result.get("provider"),
             }
+    if failed:
+        print(f"    {failed} postings got no answer (call failed); they are left out")
     return out
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("variants", nargs="+", help="prompt variants, e.g. v5 v12")
+    parser.add_argument("--name", help="save as runs/<name>.json (one variant only)")
+    parser.add_argument("--replace", action="store_true", help="overwrite a saved run even with fewer answers")
     args = parser.parse_args()
     jobs = sample_jobs()
     RUNS.mkdir(exist_ok=True)
     for variant in args.variants:
         out = run(variant, jobs)
-        path = RUNS / f"{variant}.json"
+        path = RUNS / f"{args.name or variant}.json"
+        if not out:
+            print(f"Nothing to save for {variant}: every call failed. {path.name} is unchanged.")
+            continue
+        before = len(json.loads(path.read_text())) if path.exists() else 0
+        if len(out) < before and not args.replace:
+            partial = path.with_name(f"{path.stem}.partial.json")
+            partial.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")
+            print(f"Only {len(out)} of {len(jobs)} answered, fewer than the {before} in {path.name}: "
+                  f"kept it, saved this run as {partial.name} (--replace to overwrite).")
+            continue
         path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")
         print(f"Saved {len(out)} of {len(jobs)} postings to {path}")
 

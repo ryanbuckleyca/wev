@@ -21,15 +21,17 @@ How accurate are the skills the AI model pulls out of each posting
 
 A skill is **something a person can learn, show evidence of, and take to
 another job**, named as a short label of a few words: "care planning",
-"clinical supervision", "Excel", "CPR".
+"clinical supervision", "Excel". Name it from the posting's own words,
+changed only as much as needed to make a skill name; never add anything
+the posting doesn't say.
 
 Postings mostly describe duties, not skills. Turn a duty into the skill
-behind it, and give duties that need the same skill one label:
+behind it, one label for each skill the posting names:
 
 | The posting says                                                      | The skill is                        |
 | --------------------------------------------------------------------- | ----------------------------------- |
 | develop care plans for children and youth who have experienced trauma | care planning, trauma-informed care |
-| support front-line staff, provide coaching, provide mentorship        | staff coaching                      |
+| support front-line staff, provide coaching, provide mentorship        | staff coaching, staff mentoring     |
 | provide training                                                      | staff training                      |
 | support the developmental growth of children and youth                | child and youth development         |
 | strong financial literacy                                             | financial literacy                  |
@@ -39,8 +41,7 @@ behind it, and give duties that need the same skill one label:
 - **Field skills**: knowledge or methods tied to the work. Examples: care
   planning, clinical supervision, grant writing, bookkeeping, report writing,
   harm reduction.
-- **Tools, licences and certifications** someone uses to do the work.
-  Examples: Excel, Salesforce, CPR, a driver's licence, CPA.
+- **Tools** someone uses to do the work. Examples: Excel, Salesforce, CADAC.
 - **Languages** the job requires, such as "bilingual French/English" or
   "maîtrise du français".
 
@@ -50,13 +51,27 @@ behind it, and give duties that need the same skill one label:
 - Phrases too vague to learn or prove, such as "balance people dynamics with
   practical execution".
 - Degrees, diplomas and years of experience.
+- Licences and certifications (CPR, a driver's licence, CPA, Food Handler):
+  they are qualifications, kind "credential". What one is about can still be
+  a skill: "first aid" is a skill, "CPR certification" is a credential.
 - Background checks, clearances and work permits.
 - Things to have rather than to know: a laptop, a car, reliable internet,
-  a private space for video calls. (A driver's licence is a skill; owning a
-  car is not.)
+  a private space for video calls.
 - Who you'll work with or help, such as "supporting core staff". Name the
   skill that support takes instead, if the posting says what it is.
 - The job title, the organization's name or a program's name.
+
+**Edge cases:**
+
+- "Or" lists ("experience in program coordination, project management, or
+  operations"): each one is a skill the job accepts. Count each.
+- "Experience managing budgets and contracts": the skills are budget
+  management and contract management; the years, if given, are a
+  qualification.
+- A skill used only some of the time ("introduce concerts as needed") still
+  counts.
+- A skill the job will teach ("you'll learn community assessment") doesn't.
+- Required vs "asset" / "nice to have": both count for now.
 
 **Generic workplace skills** are real skills, but nearly every posting asks
 for them, so they say nothing about this job in particular and would crowd

@@ -10,6 +10,9 @@ the reviews as they grow.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from dataset import Dataset
 from measures.extraction_accuracy import (
     FIELD_REVIEWS,
@@ -45,6 +48,42 @@ def _field_line(name: str | None, tally: dict) -> str:
     if not counts or not counts["ok"] + counts["wrong"]:
         return "not measured yet"
     return Share(counts["ok"], counts["ok"] + counts["wrong"]).describe("checked")
+
+
+# Which headings count as an employer's values or mission (shared with the scraper).
+STATEMENT_TERMS = Path(__file__).resolve().parents[2] / "shared" / "taxonomy" / "statement_terms.json"
+_STATUS = {"accepted": "accepted", "fallback": "only if nothing else, flagged", "not_accepted": "never"}
+
+
+def _print_text_sources() -> None:
+    """Where employers' descriptions, missions and published values come from.
+
+    The report does not use these yet; this records the rules so any later use
+    knows what the text is.
+    """
+    print("""WHERE EMPLOYER DESCRIPTIONS, MISSIONS AND VALUES COME FROM
+(not used in this report yet)
+Descriptions, missions and published values are the employer's own words,
+copied from its own website and checked word for word against the page. When
+the employer publishes a text in only one language, the other is an AI
+translation and is flagged as one (description_translated / mission_translated).
+Which headings count is set in shared/taxonomy/statement_terms.json (see
+DECISIONS.md there). A heading that says what it is ("Our Values", "Our
+Mission") needs nothing more; when the employer uses a synonym ("Guiding
+Principles", "Raison d'être"), its own term is recorded with the text:""")
+    try:
+        terms = json.loads(STATEMENT_TERMS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        print("  (the list is not in this checkout yet)\n")
+        return
+    for field, label in (("mission", "Mission"), ("values", "Published values")):
+        print(f"  {label}:")
+        # Best first; a term that is never accepted last.
+        for term in sorted(terms[field]["terms"], key=lambda t: t.get("rank", 0 if t["status"] != "not_accepted" else 99)):
+            examples = ", ".join(f'"{e}"' for e in term.get("examples", [])[:3])
+            recorded = "" if term.get("names_itself") else "  (term recorded)"
+            print(f"    {term['kind']:<11} {_STATUS.get(term['status'], term['status']):<30} {examples}{recorded}")
+    print()
 
 
 def run(data: Dataset) -> None:
@@ -89,6 +128,8 @@ the posting; the standard skills (skills) are matches of those to a list.
 For employers, organization_assessment_evidence keeps what the AI read for each
 assessment (search, sources, model); for jobs, nothing similar is kept yet.
 """)
+
+    _print_text_sources()
 
     print(f"""
 HOW ACCURATE ARE THE SKILLS?

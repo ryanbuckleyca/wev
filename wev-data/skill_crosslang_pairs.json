@@ -871,8 +871,8 @@
       "similarity": 0.811,
       "en_jobs": 4,
       "fr_jobs": 3,
-      "decision": null,
-      "note": ""
+      "decision": "merge",
+      "note": "translation of each other"
     },
     {
       "en": "driving",
@@ -997,8 +997,8 @@
       "similarity": 0.857,
       "en_jobs": 2,
       "fr_jobs": 4,
-      "decision": null,
-      "note": ""
+      "decision": "merge",
+      "note": "translation of each other; matches the contract drafting merge"
     },
     {
       "en": "first aid/cpr",
@@ -1213,8 +1213,8 @@
       "similarity": 0.864,
       "en_jobs": 1,
       "fr_jobs": 4,
-      "decision": null,
-      "note": ""
+      "decision": "reject",
+      "note": "gestion alone is a generic word"
     },
     {
       "en": "corporate governance",
@@ -1618,8 +1618,8 @@
       "similarity": 0.837,
       "en_jobs": 1,
       "fr_jobs": 3,
-      "decision": null,
-      "note": ""
+      "decision": "merge",
+      "note": "in these postings tutorat is always school help (aide aux devoirs, French tutoring for teenagers)"
     },
     {
       "en": "access",
@@ -2320,8 +2320,8 @@
       "similarity": 0.788,
       "en_jobs": 2,
       "fr_jobs": 1,
-      "decision": null,
-      "note": ""
+      "decision": "merge",
+      "note": "translation of each other"
     },
     {
       "en": "janitorial maintenance",
@@ -2329,8 +2329,8 @@
       "similarity": 0.88,
       "en_jobs": 2,
       "fr_jobs": 1,
-      "decision": null,
-      "note": ""
+      "decision": "merge",
+      "note": "translation of each other"
     },
     {
       "en": "outdoor recreation programming",
@@ -2338,8 +2338,8 @@
       "similarity": 0.828,
       "en_jobs": 2,
       "fr_jobs": 1,
-      "decision": null,
-      "note": ""
+      "decision": "reject",
+      "note": "the activities themselves vs organizing them, as with activités de loisir"
     },
     {
       "en": "student support",
@@ -2347,8 +2347,8 @@
       "similarity": 0.824,
       "en_jobs": 2,
       "fr_jobs": 1,
-      "decision": null,
-      "note": ""
+      "decision": "reject",
+      "note": "student support is wider than academic support"
     },
     {
       "en": "tenant advocacy",
@@ -2356,8 +2356,8 @@
       "similarity": 0.78,
       "en_jobs": 2,
       "fr_jobs": 1,
-      "decision": null,
-      "note": ""
+      "decision": "merge",
+      "note": "same French as the tenant rights advocacy merge"
     },
     {
       "en": "vehicle inspection",
@@ -2365,8 +2365,8 @@
       "similarity": 0.858,
       "en_jobs": 2,
       "fr_jobs": 1,
-      "decision": null,
-      "note": ""
+      "decision": "merge",
+      "note": "translation of each other"
     },
     {
       "en": "vocational education",
@@ -2374,8 +2374,8 @@
       "similarity": 0.812,
       "en_jobs": 1,
       "fr_jobs": 2,
-      "decision": null,
-      "note": ""
+      "decision": "merge",
+      "note": "same as the vocational training merge"
     },
     {
       "en": "vocational education and training",
@@ -2383,8 +2383,8 @@
       "similarity": 0.817,
       "en_jobs": 1,
       "fr_jobs": 2,
-      "decision": null,
-      "note": ""
+      "decision": "merge",
+      "note": "same as the vocational training merge"
     },
     {
       "en": "digital literacy",
@@ -3778,8 +3778,8 @@
       "similarity": 0.82,
       "en_jobs": 1,
       "fr_jobs": 1,
-      "decision": null,
-      "note": ""
+      "decision": "reject",
+      "note": "the subject vs the act of assessing, as with risques climatiques"
     },
     {
       "en": "elderly care",
@@ -3787,8 +3787,8 @@
       "similarity": 0.818,
       "en_jobs": 1,
       "fr_jobs": 1,
-      "decision": null,
-      "note": ""
+      "decision": "merge",
+      "note": "same French as the elder care merge"
     }
   ]
 }

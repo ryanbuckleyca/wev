@@ -152,4 +152,7 @@ assessor records what the organization's own pages show:
         "\nmember governance is not confirmed. Read GOV_4 as \"non-profit, membership"
         "\nnot yet verified\" until wev-data/membership_check/review.md is worked"
         "\nthrough; some of these may turn out not to be SSE under the Quebec test."
+        "\nThere is deliberately no \"board-governed non-profit\" type: a board that picks"
+        "\nits own members fails the democratic-governance test our governance sources"
+        "\nset (shared/taxonomy/DECISIONS.md)."
     )
