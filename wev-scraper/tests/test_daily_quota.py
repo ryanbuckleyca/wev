@@ -379,3 +379,21 @@ def test_an_unreadable_reply_is_retried_by_the_next_provider(monkeypatch):
         clear_daily_exhausted_providers()
     assert [r["answer"] for r in result["results"]] == ["1", "3"]
     assert result["providers"] == ["gemini-lite", "gemini-lite"]
+
+
+def test_an_answer_with_only_the_index_is_retried(monkeypatch):
+    import llm.unified_provider as up
+
+    clear_daily_exhausted_providers()
+    monkeypatch.setattr(up, "UNIFIED_BATCH_TOKENS", 1)
+    second = _FlakyProvider()
+    proc = _unified_with(("gemini-flash", _Unreadable()), ("gemini-lite", second))
+    proc._build_unified_prompt = lambda batch, include_sse=False: "|".join(str(j["id"]) for j in batch)
+    proc._parse_unified_response = lambda raw, n: {
+        "results": [{"index": 1}] * n if raw == "not json" else [{"answer": raw}] * n
+    }
+    try:
+        result = proc.process_jobs([{"id": 1}, {"id": 3}])
+    finally:
+        clear_daily_exhausted_providers()
+    assert [r["answer"] for r in result["results"]] == ["1", "3"]

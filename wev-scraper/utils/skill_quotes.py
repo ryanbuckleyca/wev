@@ -51,7 +51,7 @@ def skill_entries(raw) -> list[dict]:
             verified = bool(item.get("verified"))
         else:
             label, quote, verified = str(item or "").strip(), None, False
-        key = label.casefold()
+        key = " ".join(label.split()).casefold()
         if not label or key in seen:
             continue
         seen.add(key)

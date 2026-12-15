@@ -419,9 +419,10 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                         results.append(None)
                     results = results[:len(batch)]
                     for job, result in zip(batch, results, strict=False):
-                        # Only a real answer counts: an unreadable reply leaves the
-                        # job for the retry or the next backend.
-                        if isinstance(result, dict) and result:
+                        # Only a real answer counts: an unreadable reply, or one with
+                        # nothing but the job's index, is left for the retry or the
+                        # next backend.
+                        if isinstance(result, dict) and any(k != "index" for k in result):
                             answered[position[id(job)]] = (result, _name)
                     return results
 

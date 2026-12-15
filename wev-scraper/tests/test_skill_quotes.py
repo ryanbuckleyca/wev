@@ -212,3 +212,7 @@ def test_the_retag_command_is_printed_when_a_later_write_fails(tmp_path, monkeyp
         review.main([str(_review_file(tmp_path, 2))])
     out = capsys.readouterr().out
     assert "--job-ids job-0" in out and "job-1\n" not in out.split("--job-ids")[1]
+
+
+def test_labels_differing_only_in_spacing_are_one_skill():
+    assert skill_labels(["case management", "case  management"]) == ["case management"]
