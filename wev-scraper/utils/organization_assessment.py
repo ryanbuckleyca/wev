@@ -171,7 +171,7 @@ _JSON_FIELDS = """{
   "website": "Employer's own homepage URL (https://...), or null — see WEBSITE RULES",
   "description_en": "What the organization says about itself, in English: one or two consecutive sentences copied WORD FOR WORD from its own website or its own profile page (About / Who we are / home page), strictly under 400 chars. Never compose, summarize or reword. If it only says it in French, translate that French text. null if the organization publishes no description of itself in the evidence. Record provenance in flags as 'description via=extracted|absent'",
   "description_fr": "Same, in French: copied word for word if the organization publishes it in French; otherwise an accurate translation of description_en. null when description_en is null",
-  "mission_statement_en": "Organization mission/purpose in English (strictly under 400 chars / ~45 words — ONLY extract if the organization explicitly states their mission/purpose on their own website or materials. Do NOT infer or compose a mission statement. If not found, use null. Record provenance in flags as 'mission via=extracted|absent'), or null",
+  "mission_statement_en": "Organization mission/purpose in English (strictly under 400 chars / ~45 words — ONLY extract if the organization explicitly states their mission/purpose on their own website or materials. Copy the sentence that states the mission (\"Our mission is…\", \"The mission of X…\", \"La mission de X est…\"), not the page's introduction, and leave out taglines or slogans shown above it (\"Listen · Support · Accompany\"). Do NOT infer or compose a mission statement. If not found, use null. Record provenance in flags as 'mission via=extracted|absent'), or null",
   "mission_statement_fr": "Same mission/purpose in French (strictly under 400 chars / ~45 words — translate accurately if found in English, or extract if present in French on source. If not found, use null), or null",
   "governance_subtype_code": "One subtype code from the GOVERNANCE TAXONOMY above, or EXCLUDED_NON_SSE, or null. Classify by ownership/voting control, not sector or platform. Governance is a filter, not a Yes by itself.",
   "governance_category_id": "Parent category of that subtype (GOV_1..GOV_5 or EXCLUDED).",
@@ -221,6 +221,8 @@ CRITICAL: If neither the organization's own website nor its own profile page is 
 
 CRITICAL: Mission statements MUST ONLY be extracted from the organization's own explicit statement of mission/purpose. Do NOT compose, infer, or synthesize mission statements. If no explicit mission statement is found, use null and flag as 'mission via=absent'.
 
+MISSION OVER MANDATE: always take the text the organization itself labels "Mission", "Mission statement", "Our mission", "Notre mission" or "Énoncé de mission", wherever it is on its own site (including its own PDFs such as a strategic plan or annual report). Use a "Mandate" / "Mandat" only when it publishes no mission anywhere, and then add the flag 'mission_from=mandate'.
+
 Language provenance is added by code after your response (language:… via=… /
 language_reason:…). Do not invent language flags yourself.
 
@@ -242,6 +244,8 @@ successors; that is a self-perpetuating board, not member governance.
   can become voting members: a "become a member" / "devenir membre" page or
   membership fee, members invited to vote at an AGM / assemblée générale,
   members electing the board, or board seats elected by participants or staff.
+  A supporter, donor or "friends" membership the page calls non-voting (or that
+  only gives perks, newsletters or discounts) is NOT open.
 - membership "closed": its OWN pages say its members are its directors, or
   that it has no members (e.g. a foundation run by appointed trustees).
 - membership "unconfirmed": anything else. "Non-profit", "charity",
@@ -823,11 +827,15 @@ def values_evidence(extraction: Any) -> dict:
     not on the page, review flags, the page text around the first item, and
     mission/vision statements found verbatim on the same pages.
     """
+    from utils.org_values import described_as
+
     return {
         "status": extraction.status,
         "reason": extraction.reason or None,
         "source_url": extraction.source_url,
         "kind": extraction.kind,
+        # What the employer calls the list, word for word ("What We Stand For").
+        "described_as": described_as(extraction.heading, "values"),
         "heading": extraction.heading,
         "language": extraction.language,
         "items": list(extraction.items),
@@ -884,6 +892,9 @@ def apply_values_extraction(result: AssessedOrgResult, extraction: Any) -> Asses
     return AssessedOrgResult(**{**result, **updates, "flags": flags})
 
 
+# The stored mission is the org's mandate: it publishes no mission.
+MISSION_FROM_MANDATE = "mission_from=mandate"
+
 # A vision is where an organization wants the world to be, not what it does.
 _VISION_LEAD = re.compile(r"^\s*(?:our|notre)\s+vision\b", re.IGNORECASE)
 
@@ -905,6 +916,45 @@ def _in_read_text(mission: str, read_text: str) -> bool:
     return bool(needle) and f" {needle} " in f" {normalize_for_match(read_text or '')} "
 
 
+_TAGLINE_SEPARATORS = re.compile(r"\s[·•|]\s")
+
+
+def _without_tagline(text: str) -> str:
+    """*text* without a slogan shown above the mission under its heading
+    ("Écouter · Soutenir · Accompagner Un lieu sécuritaire… La mission de …")."""
+    m = re.search(r"(?i)\b(?:(?:our|the|notre|la|sa)\s+mission|[\w’'-]+[’']s?\s+mission)\b", text)
+    if not m or m.start() == 0:
+        return text
+    lead = text[:m.start()]
+    # A slogan is a few words joined by separators, then at most one short
+    # line: "Écouter · Soutenir · Accompagner Un lieu sécuritaire… ".
+    first_sentence = re.split(r"(?<=[.!?])\s", lead, maxsplit=1)[0]
+    # ...and the mission starts a sentence of its own after it.
+    if (len(_TAGLINE_SEPARATORS.findall(first_sentence)) < 2 or len(lead) > 120
+            or not re.search(r"[.!?:]\s*$", lead)):
+        return text
+    rest = text[m.start():]
+    return rest[0].upper() + rest[1:] if len(rest) >= 40 else text
+
+
+def _mission_key(text: str) -> str:
+    from utils.org_values import normalize_for_match
+
+    return normalize_for_match(text.strip().rstrip("…").rstrip("."))
+
+
+def _model_mission_beats_mandate(current: dict, mandates: set[str], flags: list, read_text: str, is_vision) -> bool:
+    """The model's mission is not a mandate (by its own flag, or its text matches
+    one the site published, in either language), is not a vision, and is word
+    for word in what it read."""
+    if MISSION_FROM_MANDATE in flags:
+        return False
+    return any(
+        isinstance(m, str) and m.strip() and not is_vision(m) and _in_read_text(m, read_text)
+        and _mission_key(m) not in mandates
+        for m in current.values())
+
+
 def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResult:
     """Keep a mission only if the organization's own words back it.
 
@@ -922,7 +972,8 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
 
     values_step = (result.get("evidence") or {}).get("values") or {}
     found_on_site = [st for st in values_step.get("statements") or [] if isinstance(st, dict) and st.get("text")]
-    statements = [st for st in found_on_site if st.get("kind") in MISSION_KINDS]
+    statements = [st for st in found_on_site if st.get("kind") in MISSION_KINDS
+                  and _about_page(st.get("url"), allow_documents=True)]
     # Text the values step found under a vision heading is a vision, however
     # it is worded ("A city without hunger." under "Our Vision").
     site_visions = {
@@ -937,9 +988,23 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
     flags = list(result.get("flags") or [])
     current = {"en": result.get("mission_statement_en"), "fr": result.get("mission_statement_fr")}
 
-    if statements:
-        primary = min(statements, key=lambda st: MISSION_KINDS.index(st["kind"]))
-        text = str(primary["text"]).strip()
+    # Every mandate the site published, in each language it published it.
+    mandates = {_mission_key(str(st["text"])) for st in statements if st.get("kind") == "mandate"}
+    primary = min(statements, key=lambda st: MISSION_KINDS.index(st["kind"])) if statements else None
+    if primary and primary["kind"] == "mandate" and _model_mission_beats_mandate(
+            current, mandates, flags, read_text, is_vision):
+        # The site's pages had only a mandate, but the model found a labelled
+        # mission elsewhere in its own evidence (e.g. a strategic plan): the
+        # mission wins (checked word for word below), and a language that
+        # holds the mandate gets the mission instead.
+        primary = None
+    else:
+        mandates = set()
+
+    def not_a_mission(text: str) -> bool:
+        return is_vision(text) or _mission_key(text) in mandates
+    if primary:
+        text = _without_tagline(str(primary["text"]).strip())
         # Short texts are too short to detect: fall back to the language the
         # values step recorded for the employer's pages.
         lang = primary.get("lang") or _detect_text_language(text).language
@@ -952,8 +1017,15 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
             None,
         )
         extra = [f"mission_source={primary.get('url')}"]
+        term = primary.get("described_as")
+        if term:
+            # Not headed "Mission": record the employer's own term for it.
+            extra.append(f"mission_described_as={term}")
+        if primary["kind"] == "mandate":
+            # No mission was found: this one is a mandate (fallback).
+            extra.append(MISSION_FROM_MANDATE)
         if published:
-            other_text = published
+            other_text = _without_tagline(published)
         else:
             # The model's other-language copy is a version of the same
             # statement when its own copy matches the site (never a vision);
@@ -973,8 +1045,9 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
     if not candidates:
         return result
 
-    # A vision is never kept; a mission in the other language still may be.
-    missions = {lang: m for lang, m in candidates.items() if not is_vision(m)}
+    # A vision (or a mandate a mission beat) is never kept; a mission in the
+    # other language still may be.
+    missions = {lang: m for lang, m in candidates.items() if not not_a_mission(m)}
     found = {lang for lang, m in missions.items() if _in_read_text(m, read_text)}
     if found:
         updates: dict = {}
@@ -982,14 +1055,15 @@ def verify_mission(result: AssessedOrgResult, read_text: str) -> AssessedOrgResu
         for lang in ("en", "fr"):
             if lang not in candidates or lang in missions:
                 continue
-            # This language held a vision: translate the verified mission.
+            # This language held a vision or the mandate: translate the verified mission.
             updates[f"mission_statement_{lang}"] = _translate_text(missions[source_lang], lang)
         translated = [
             f"mission_translated={lang}" for lang in ("en", "fr")
             if lang not in found and (updates.get(f"mission_statement_{lang}") or lang in missions)
         ]
+        from_mandate = [MISSION_FROM_MANDATE] if MISSION_FROM_MANDATE in flags else []
         return AssessedOrgResult(**{**result, **updates, "flags": _set_mission_flags(
-            flags, "extracted", "mission_source=search", *translated)})
+            flags, "extracted", "mission_source=search", *translated, *from_mandate)})
 
     logger.info("Dropped mission not found word for word in the evidence for %s",
                 result.get("canonical_name"))
@@ -1017,6 +1091,19 @@ def _norm_url(url: str | None) -> str:
     return base.rstrip("/") + ("?" + "&".join(ids) if ids else "")
 
 
+# Path parts that still mean the site's front page (language or home).
+_HOME_PATH_PARTS = frozenset({"en", "fr", "en-ca", "fr-ca", "home", "accueil", "index.html", "index.php"})
+
+
+def _is_listing_page(website: str) -> bool:
+    """The website is a page deep in another site (a directory listing such as
+    rmjq.org/maison/one), not an employer's own site: only that page is its own."""
+    # With or without a scheme ("org.ca/about" is the same site as "https://org.ca/about").
+    path = re.sub(r"^(?:https?://)?[^/]+", "", (website or "").strip().lower()).split("?", 1)[0].split("#", 1)[0]
+    parts = [p for p in path.split("/") if p and p not in _HOME_PATH_PARTS]
+    return len(parts) >= 2
+
+
 def _owned_by_org(url: str | None, website: str | None) -> bool:
     """*url* is the organization's own: on its website's host, or under its
     profile URL when its website is a page on a shared host (e.g. Facebook)."""
@@ -1025,14 +1112,28 @@ def _owned_by_org(url: str | None, website: str | None) -> bool:
     if not url or not website:
         return False
     hosts = employer_hosts(website)
-    if hosts:
+    if hosts and not _is_listing_page(website):
         return host_allowed(url, hosts)
     profile = _norm_url(website)
     return bool(profile) and (_norm_url(url) + "/").startswith(profile + "/")
 
 
 def org_owned_text(read_text: str, sources: list, website: str | None) -> list[tuple[str, str]]:
-    """(url, text) for each search result in *read_text* from the org's own pages.
+    """(url, text) for each search result in *read_text* from the org's own pages."""
+    return [(url, text) for url, text in _result_blocks(read_text, sources) if _owned_by_org(url, website)]
+
+
+def mission_evidence(read_text: str, sources: list) -> str:
+    """*read_text* without the search results from policy, careers or legal
+    pages (``_about_page``), where a sentence is not the organization's mission."""
+    read_text = read_text or ""
+    for _url, text in (b for b in _result_blocks(read_text, sources) if not _about_page(b[0], allow_documents=True)):
+        read_text = read_text.replace(text, "\n", 1)
+    return read_text
+
+
+def _result_blocks(read_text: str, sources: list) -> list[tuple[str, str]]:
+    """(url, text) for each search result in *read_text*.
 
     The search text is one block per result, each starting with its
     "title | url" header line, in the order of *sources*.
@@ -1044,18 +1145,46 @@ def org_owned_text(read_text: str, sources: list, website: str | None) -> list[t
         url = (src or {}).get("url") if isinstance(src, dict) else None
         if not url:
             continue
-        # The block's own "title | url" header line, never a mention of the
-        # URL inside another result's text (a directory's "Website: …").
-        header = re.compile(rf"(?m)^(?:[^\n]* \| )?{re.escape(url)}[ \t]*$").search(read_text, pos)
+        # The block's own header line, never a mention of the URL inside
+        # another result's text (a directory's "Website: …" or a bare link):
+        # "title | url" when the result has a title, the URL alone when not.
+        title = str(src.get("title") or "").strip()
+        leads = [rf"{re.escape(title)} \| "] if title else [r"[^\n]* \| ", ""]
+        header = next((m for lead in leads
+                       if (m := re.compile(rf"(?m)^{lead}{re.escape(url)}[ \t]*$").search(read_text, pos))), None)
         if header:
             starts.append((header.start(), url))
             pos = header.end()
-    out = []
-    for i, (start, url) in enumerate(starts):
-        end = starts[i + 1][0] if i + 1 < len(starts) else len(read_text)
-        if _owned_by_org(url, website):
-            out.append((url, read_text[start:end]))
-    return out
+    return [(url, read_text[start:(starts[i + 1][0] if i + 1 < len(starts) else len(read_text))])
+            for i, (start, url) in enumerate(starts)]
+
+
+# URL path parts of pages that are not where an organization says who it is or
+# what its mission is (policies, legal notices, job postings).
+# A whole path segment ("/careers/", "/terms-of-use"), a policy-page word in
+# one ("/conflict-of-interest-policy", "/safeguarding-policy"); never a topic
+# such as "/policy-advocacy", "/public-policy" or "/aide-a-lemploi".
+_NOT_ABOUT_PATH_RE = re.compile(
+    r"(?i)(?:^|/)(?:"
+    r"(?:careers?|jobs?|emplois|carri[eè]res?|recrutement|hiring|join-our-team|work-with-us"
+    r"|offres?-d-emploi|terms|terms-of-(?:use|service)|terms-and-conditions|conditions-d-utilisation"
+    r"|conditions-generales(?:-d-utilisation)?|legal|mentions-legales|policies|politiques|cookies?)"
+    r"|(?:careers?|jobs?|offres?-d-emploi)-[^/]*"
+    r"|[^/]*(?:privacy|confidentialit|cookie-policy|conflict-of-interest|conflits?-d-interets?"
+    r"|safeguarding|code-of-conduct|codes?-de-conduite|data-protection|refund-policy|disclaimer"
+    r"|accessibility-policy|harassment|harcelement|whistleblow)[^/]*"
+    # Any other "<thing>-policy" page, except a policy area the org works on.
+    r"|(?!(?:public|social|food|health|housing|climate|energy|economic|environmental|drug|fiscal|tax"
+    r"|education|transit|transport)-polic)[^/]*-polic(?:y|ies)"
+    r")(?:/|$)")
+
+
+def _about_page(url: str | None, *, allow_documents: bool) -> bool:
+    """*url* can hold the org's own description / mission (not a policy or job page)."""
+    path = re.sub(r"^(?:https?://)?[^/]*", "", (url or "").strip()).split("?", 1)[0].split("#", 1)[0]
+    if not allow_documents and re.search(r"(?i)\.(?:pdf|docx?)$", path):
+        return False
+    return not _NOT_ABOUT_PATH_RE.search(path)
 
 
 def verify_description(result: AssessedOrgResult, owned: list[tuple[str, str]]) -> AssessedOrgResult:
@@ -1070,6 +1199,13 @@ def verify_description(result: AssessedOrgResult, owned: list[tuple[str, str]]) 
     ``description_unverified``): no description beats one the model wrote.
     """
     flags = list(result.get("flags") or [])
+    # Who the org says it is, on its own site: not boilerplate repeated on a
+    # privacy policy or job posting, or in a PDF.
+    read_any = bool(owned)
+    owned = [(u, page) for u, page in owned if _about_page(u, allow_documents=False)]
+    # Only such pages were read: nothing was checked, so an earlier verified
+    # description is kept (as for OWN_PAGES_UNREAD).
+    unread = [DESCRIPTION_PAGES_UNREAD] if read_any and not owned else []
     current = {"en": result.get("description_en"), "fr": result.get("description_fr")}
     candidates = {lang: d.strip() for lang, d in current.items() if isinstance(d, str) and d.strip()}
     found: dict[str, str] = {}
@@ -1083,7 +1219,8 @@ def verify_description(result: AssessedOrgResult, owned: list[tuple[str, str]]) 
                         result.get("canonical_name"))
         return AssessedOrgResult(**{**result, "description_en": None, "description_fr": None,
                                     "flags": _set_description_flags(
-                                        flags, "absent", *(["description_unverified"] if candidates else []))})
+                                        flags, "absent", *(["description_unverified"] if candidates else []),
+                                        *unread)})
     source_lang = "en" if "en" in found else "fr"
     updates: dict = {}
     extra = [f"description_source={found[source_lang]}"]
@@ -1101,26 +1238,52 @@ def verify_description(result: AssessedOrgResult, owned: list[tuple[str, str]]) 
 # This run read none of the organization's own pages (search found none and
 # nothing was prefetched), so it cannot overrule text verified there before.
 OWN_PAGES_UNREAD = "own_pages_unread"
+# Of its own pages, it read only policy / careers pages or documents, where a
+# description is not looked for: the same, for the description only.
+DESCRIPTION_PAGES_UNREAD = "description_pages_unread"
 
 
 def _text_flag(flag: object, field: str) -> bool:
     return isinstance(flag, str) and flag.startswith((f"{field} via=", f"{field}_"))
 
 
-def _stored_verified(org: dict, field: str) -> bool:
-    """The stored description / mission was found on the org's own pages."""
+def _stored_verified(org: dict, field: str) -> set[str]:
+    """The languages of the stored description / mission found on the org's own pages.
+
+    ``<field>_source=<url>`` covers the stored text except a language flagged
+    ``<field>_translated=<lang>``; ``<field>_source_<lang>=<url>`` covers that
+    language only. A page link, not "search": a match somewhere in the search
+    results may have been another site's text.
+    """
     details = org.get("sse_details")
-    flags = details.get("flags") if isinstance(details, dict) else None
-    return any(isinstance(f, str) and f.startswith(f"{field}_source=") for f in flags or [])
+    flags = [f for f in (details.get("flags") if isinstance(details, dict) else None) or [] if isinstance(f, str)]
+
+    def on_page(prefix: str) -> bool:
+        return any(f.startswith(prefix) and "://" in f for f in flags)
+
+    langs = {lang for lang in ("en", "fr") if on_page(f"{field}_source_{lang}=")}
+    if on_page(f"{field}_source="):
+        langs |= {lang for lang in ("en", "fr") if f"{field}_translated={lang}" not in flags}
+    return langs
 
 
-def _restore_stored_text_flags(details: dict, org: dict, fields: list[str]) -> dict:
-    """Put back the stored provenance flags of the texts kept from the row."""
+def _restore_stored_text_flags(details: dict, org: dict, kept: dict[str, set[str]]) -> dict:
+    """Put back the stored provenance flags of the texts kept from the row
+    (*kept*: field → languages kept), without those of a cleared language."""
     stored = (org.get("sse_details") or {}).get("flags") or []
-    flags = [f for f in details.get("flags") or [] if not any(_text_flag(f, x) for x in fields)]
-    flags += [f for f in stored if any(_text_flag(f, x) for x in fields)]
+    flags = [f for f in details.get("flags") or [] if not any(_text_flag(f, x) for x in kept)]
+    for f in stored:
+        field = next((x for x in kept if _text_flag(f, x)), None)
+        if field is None:
+            continue
+        cleared = [lang for lang in ("en", "fr") if lang not in kept[field]]
+        if any(f.startswith((f"{field}_source_{lang}=", f"{field}_translated={lang}")) for lang in cleared):
+            continue
+        flags.append(f)
     return {**details, "flags": flags}
 MEMBERSHIP_STATES = ("open", "closed", "unconfirmed")
+# A non-profit's strong_yes lowered to weak_yes: its members are not shown to vote.
+RATING_CAPPED_FLAG = "rating_capped: membership not confirmed open"
 MEMBERSHIP_FLAG = "membership="
 MEMBER_GOVERNED_CATEGORY = "GOV_4"
 
@@ -1185,6 +1348,11 @@ def verify_membership(result: AssessedOrgResult, owned: list[tuple[str, str]]) -
     if state == "closed":
         result = _demote_org_to_excluded_no(
             result, "governance_gate: directors are the only members (closed membership)")
+    elif state != "open" and result.get("sse_rating") == "strong_yes":
+        # Member governance is part of what makes a non-profit a strong case:
+        # without its own word that members vote, it is a weak yes.
+        result = AssessedOrgResult(**{**result, "sse_rating": "weak_yes",
+                                      "flags": [*(result.get("flags") or []), RATING_CAPPED_FLAG]})
     return result
 
 
@@ -1223,6 +1391,10 @@ def keep_stored_membership(result: AssessedOrgResult, org: dict) -> AssessedOrgR
     if state == "closed":
         result = _demote_org_to_excluded_no(
             result, "governance_gate: directors are the only members (closed membership)")
+    elif RATING_CAPPED_FLAG in (result.get("flags") or []):
+        # Its members were shown to vote before: the cap this run applied goes.
+        result = AssessedOrgResult(**{**result, "sse_rating": "strong_yes", "flags": [
+            f for f in result.get("flags") or [] if f != RATING_CAPPED_FLAG]})
     return result
 
 
@@ -1232,10 +1404,10 @@ def _prefetched_owned(prefetched: str, website: str | None) -> list[tuple[str, s
     Plain page text is its website. Text in search-result form ("title | url"
     blocks) may mix in other sites, so only the org's own blocks count.
     """
-    headers = re.findall(r"(?m)^[^\n]* \| (https?://\S+)[ \t]*$", prefetched)
+    headers = re.findall(r"(?m)^([^\n]*) \| (https?://\S+)[ \t]*$", prefetched)
     if not headers:
         return [(website or "", prefetched)]
-    return org_owned_text(prefetched, [{"url": u} for u in headers], website)
+    return org_owned_text(prefetched, [{"title": t, "url": u} for t, u in headers], website)
 
 
 # A few generic words ("Members", "Board of Directors") are on almost every
@@ -2292,6 +2464,9 @@ def _result_to_db_fields(result: AssessedOrgResult) -> dict:
             # The org's own words behind membership=open|closed (state, quote,
             # source_url); kept with the row, not only in the search text.
             "membership": (result.get("evidence") or {}).get("membership"),
+            # The employer's own term for its values list when it used a
+            # synonym ("what we stand for"); None when headed "Values".
+            "values_described_as": ((result.get("evidence") or {}).get("values") or {}).get("described_as"),
         },
     }
     public_language = result.get("public_language")
@@ -3062,7 +3237,9 @@ class OrganizationAssessor(BaseGroundedClassifier):
             "sources": search.get("sources") or [],
         }})
         # What the model read: the search text, or the prefetched website text.
-        result = verify_mission(result, search.get("text") or prefetched)
+        # Not policy, careers or legal pages: a sentence there is not its mission.
+        result = verify_mission(result, mission_evidence(search.get("text") or "", search.get("sources") or [])
+                                if search.get("text") else prefetched)
         # Description: the organization's own words only. Prefetched text is
         # its website; the values step's page text is from its own pages too.
         website = result.get("website") or known_website
@@ -3284,19 +3461,30 @@ class OrganizationAssessor(BaseGroundedClassifier):
         description_rejected = "description via=absent" in (result.get("flags") or [])
         # ...unless this run read none of the org's own pages and the stored
         # text was verified on them before: no evidence is not counter-evidence.
+        # Kept per language: a verified French is not lost because the English
+        # beside it was never verified, nor does it vouch for that English.
         rejected = {"mission": mission_rejected, "description": description_rejected}
-        kept = [field for field, gone in rejected.items()
-                if gone and OWN_PAGES_UNREAD in flags and _stored_verified(org, field)]
+        unread = {field: OWN_PAGES_UNREAD in flags or (field == "description" and DESCRIPTION_PAGES_UNREAD in flags)
+                  for field in rejected}
+        kept = {field: langs for field, gone in rejected.items()
+                if gone and unread[field] and (langs := _stored_verified(org, field))}
+        columns = {"mission": "mission_statement", "description": "description"}
+        for field, gone in rejected.items():
+            if not gone:
+                continue
+            col, langs = columns[field], kept.get(field, set())
+            for lang in ("en", "fr"):
+                if lang in langs:
+                    updates.pop(f"{col}_{lang}", None)
+                else:
+                    updates[f"{col}_{lang}"] = None
+            legacy = next((org.get(f"{col}_{lang}") for lang in ("en", "fr") if lang in langs), None)
+            if legacy and legacy == org.get(col):
+                updates.pop(col, None)
+            else:
+                updates[col] = legacy
         mission_rejected = mission_rejected and "mission" not in kept
         description_rejected = description_rejected and "description" not in kept
-        if mission_rejected:
-            updates.update(mission_statement_en=None, mission_statement_fr=None, mission_statement=None)
-        if description_rejected:
-            updates.update(description_en=None, description_fr=None, description=None)
-        for key in (*(("mission_statement_en", "mission_statement_fr", "mission_statement")
-                      if "mission" in kept else ()),
-                    *(("description_en", "description_fr", "description") if "description" in kept else ())):
-            updates.pop(key, None)
         updates = _merge_sse_details_preserving_reasoning(updates, org.get("sse_details"))
         if kept and isinstance(updates.get("sse_details"), dict):
             updates["sse_details"] = _restore_stored_text_flags(updates["sse_details"], org, kept)

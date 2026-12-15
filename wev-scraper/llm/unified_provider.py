@@ -19,6 +19,7 @@ Live **Google Search** in the Gemini SDK is off for ``task=unified`` unless
 
 import logging
 import os
+import re
 import time
 from typing import Any, Dict, List
 
@@ -62,6 +63,22 @@ _GEMINI_TRANSIENT_BACKOFF_S = 15.0
 # so a whole posting is read; token-aware batching keeps each call in budget.
 UNIFIED_MAX_DESC_CHARS = 8000
 TERMS_MAX_DESC_CHARS = 60000
+
+
+# English words or endings: a label without them ("animation", "Excel") is not
+# counted as English, so French labels without accents are not flagged.
+_ENGLISH_HINT = re.compile(
+    r"\b(?:and|of|the|for|with)\b|\w{3,}ing\b|\b(?:management|planning|food|customer|safety"
+    r"|support|skills?|knowledge|writing|maintenance|storage|cleaning|preparation|approach)\b",
+    re.IGNORECASE)
+
+
+def skills_in_english(language: str | None, skills: list[str]) -> bool:
+    """A French posting whose skills are mostly English labels (more than half
+    show English words, with at least two to judge)."""
+    if language != "fr" or len(skills) < 2:
+        return False
+    return sum(1 for s in skills if _ENGLISH_HINT.search(s)) > len(skills) / 2
 
 
 def _is_gemini_provider_name(name: str) -> bool:
@@ -301,6 +318,10 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                             if isinstance(s, dict) or str(s).strip()
                         ]
                         item["skills_raw"] = valid_skills
+                        if skills_in_english(item.get("language"), valid_skills):
+                            # Kept (better than none), but logged: the prompt says
+                            # a French posting gets French labels.
+                            logger.warning("French posting got English skills: %s", valid_skills)
                     else:
                         logger.warning(
                             "Unexpected skills_raw value from LLM (not a list): %r — omitting",

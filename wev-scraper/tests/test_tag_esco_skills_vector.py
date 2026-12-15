@@ -429,3 +429,20 @@ def test_filter_untagged_jobs_skips_jina_junction_even_when_skills_null():
         pending = _filter_untagged_jobs(jobs)
 
     assert pending == []
+
+
+def test_a_failed_tag_clear_is_counted_as_an_error():
+    mock_supabase = MagicMock()
+    mock_supabase.table.return_value.select.return_value.in_.return_value.execute.return_value.data = [
+        {"id": "job-thin", "job_title": "T", "organization": "O", "summary": None, "description": "x",
+         "skills_raw": [], "skills": ["http://esco/old"], "is_sse": True}
+    ]
+    with (
+        patch("scripts.tag_esco_skills_vector.supabase", mock_supabase),
+        patch("scripts.tag_esco_skills_vector._clear_job_esco_tags", side_effect=RuntimeError("db down")),
+        patch("scripts.tag_esco_skills_vector._filter_untagged_jobs", side_effect=lambda jobs: jobs),
+    ):
+        from scripts.tag_esco_skills_vector import tag_esco_skills_vector
+
+        result = tag_esco_skills_vector(job_ids=["job-thin"], retag=False, dry_run=False)
+    assert result["errors"] == 1

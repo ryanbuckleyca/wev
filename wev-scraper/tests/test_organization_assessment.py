@@ -2627,7 +2627,8 @@ def test_a_membership_claim_not_on_the_orgs_pages_is_unconfirmed():
     result = verify_membership(_npo("open", "Anyone can join and vote"), [_MEMBERS_PAGE])
     assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
     assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
-    assert result["sse_rating"] == "strong_yes"
+    assert result["sse_rating"] == "weak_yes"  # capped: members not shown to vote
+    assert "rating_capped: membership not confirmed open" in result["flags"]
 
 
 def test_no_membership_evidence_keeps_the_subtype_but_marks_it_unconfirmed():
@@ -2793,3 +2794,276 @@ def test_prefetched_search_blocks_from_other_sites_are_not_the_orgs_own():
     assert [u for u, _ in owned] == ["https://riverside.coop/about"]
     assert _prefetched_owned("Plain page text.", "https://riverside.coop") == [
         ("https://riverside.coop", "Plain page text.")]
+
+
+def test_a_non_profit_whose_members_are_not_shown_to_vote_is_a_weak_yes():
+    from utils.organization_assessment import RATING_CAPPED_FLAG, verify_membership
+
+    page = ("https://x.ca/join", "Become a member! Members vote at our Annual General Meeting and elect the board.")
+    open_ = verify_membership(_npo("open", "Members vote at our Annual General Meeting and elect the board."), [page])
+    unconfirmed = verify_membership(_npo("unconfirmed"), [page])
+    assert open_["sse_rating"] == "strong_yes" and RATING_CAPPED_FLAG not in open_["flags"]
+    assert unconfirmed["sse_rating"] == "weak_yes" and RATING_CAPPED_FLAG in unconfirmed["flags"]
+
+
+def test_the_prompt_says_a_non_voting_supporter_membership_is_not_open():
+    from utils.organization_assessment import _MEMBERSHIP_RULES
+
+    assert "non-voting" in _MEMBERSHIP_RULES and "is NOT open" in _MEMBERSHIP_RULES
+
+
+def test_a_description_found_only_on_a_policy_page_or_document_is_not_kept():
+    from utils.organization_assessment import verify_description
+
+    text = "Environment Funders Canada catalyzes funders to respond to environmental crises."
+    base = {"canonical_name": "EFC", "description_en": text, "description_fr": None, "flags": []}
+    for url in ("https://environmentfunders.ca/privacy-policy", "https://x.ca/wp-content/uploads/job.pdf",
+                "https://x.ca/careers/worker"):
+        assert verify_description(dict(base), [(url, f"Footer. {text}")])["description_en"] is None
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        kept = verify_description(dict(base), [("https://environmentfunders.ca/privacy-policy", text),
+                                               ("https://environmentfunders.ca/about/", text)])
+    assert "description_source=https://environmentfunders.ca/about/" in kept["flags"]
+
+
+def test_a_mission_from_a_policy_page_is_not_used_and_a_tagline_is_trimmed():
+    from utils.organization_assessment import verify_mission
+
+    policy = {"kind": "mission", "heading": "Mission", "lang": "en",
+              "url": "https://environmentfunders.ca/about/conflict-of-interest-policy/",
+              "text": "The mission of this policy is to avoid conflicts of interest."}
+    tagged = {"kind": "mission", "heading": "Notre mission", "lang": "fr", "url": "https://regroupelles.org/a-propos/",
+              "text": "Écouter · Soutenir · Accompagner Un lieu sécuritaire pour avancer à son rythme. "
+                      "La mission de Regroup’elles est d’offrir aux femmes un hébergement sécuritaire."}
+    with patch("utils.organization_assessment._translate_text", return_value="Translated."):
+        dropped = verify_mission(_with_mission(statements=[policy]), "")
+        trimmed = verify_mission(_with_mission(statements=[tagged]), "")
+    assert dropped["mission_statement_en"] is None
+    assert trimmed["mission_statement_fr"] == "La mission de Regroup’elles est d’offrir aux femmes un hébergement sécuritaire."
+
+
+def test_a_labelled_mission_wins_over_a_mandate_and_a_mandate_alone_is_flagged():
+    from utils.organization_assessment import verify_mission
+
+    mandate = {"kind": "mandate", "heading": "PIBO Mandate", "url": "https://pibo.ca/en/about-pibo/", "lang": "en",
+               "text": "To conduct long-term migration monitoring research on Pelee Island."}
+    mission = {"kind": "mission", "heading": "Mission", "url": "https://pibo.ca/plan.pdf", "lang": "en",
+               "text": "PIBO collects and collates scientific data related to migratory bird studies."}
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        both = verify_mission(_with_mission(statements=[mandate, mission]), "")
+        alone = verify_mission(_with_mission(statements=[mandate]), "")
+    assert both["mission_statement_en"] == mission["text"]
+    assert "mission_from=mandate" not in both["flags"]
+    assert alone["mission_statement_en"] == mandate["text"]
+    assert "mission_from=mandate" in alone["flags"]
+
+
+def test_the_models_mandate_flag_is_kept_when_its_mission_is_verified():
+    from utils.organization_assessment import verify_mission
+
+    text = "To serve as an educational centre for the public."
+    result = verify_mission(_with_mission(en=text, flags=("mission via=extracted", "mission_from=mandate")),
+                            f"PIBO Mandate: {text}")
+    assert "mission_from=mandate" in result["flags"]
+
+
+def test_the_prompt_prefers_a_labelled_mission_over_a_mandate():
+    from utils.organization_assessment import _FLAGS_RULES
+
+    assert "MISSION OVER MANDATE" in _FLAGS_RULES and "mission_from=mandate" in _FLAGS_RULES
+
+def test_other_listings_on_a_directory_site_are_not_the_orgs_own():
+    from utils.organization_assessment import _owned_by_org
+
+    listing = "https://rmjq.org/maison/one"
+    assert _owned_by_org("https://rmjq.org/maison/one/a-propos", listing)
+    assert not _owned_by_org("https://rmjq.org/maison/two", listing)
+    # An employer's own site, even stored with a language path, covers its host.
+    assert _owned_by_org("https://www.org.ca/about", "https://org.ca/fr/")
+
+
+def test_a_bare_link_inside_another_result_is_not_the_orgs_block():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("Directory | https://dir.com/x\nSee also:\nhttps://org.ca/\nDir says: Org is the best.\n\n"
+            "Org | https://org.ca/\nOrg is a co-op.")
+    sources = [{"url": "https://dir.com/x", "title": "Directory"}, {"url": "https://org.ca/", "title": "Org"}]
+    assert org_owned_text(text, sources, "https://org.ca") == [("https://org.ca/", "Org | https://org.ca/\nOrg is a co-op.")]
+
+
+def test_a_mission_matched_in_the_search_results_is_not_kept_as_verified():
+    from utils.organization_assessment import _stored_verified
+
+    assert not _stored_verified({"sse_details": {"flags": ["mission_source=search"]}}, "mission")
+    assert _stored_verified({"sse_details": {"flags": ["mission_source=https://x.ca/mission"]}}, "mission")
+
+
+def test_an_unread_run_keeps_a_verified_french_description_but_not_the_unverified_english():
+    assessor = _assessor_with_provider(MagicMock())
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "description_en": None, "description_fr": None,
+              "flags": [f for f in result["flags"] if not f.startswith("description")]
+              + ["description via=absent", "own_pages_unread"]}
+    org = {"id": 775, "name": "Shoresh", "description": "Old English blurb.",
+           "description_en": "Old English blurb.", "description_fr": "Shoresh est un organisme juif.",
+           "sse_details": {"flags": ["description via=extracted",
+                                     "description_source_fr=https://shoresh.ca/fr"]}}
+    with patch.object(assessor, "assess", return_value=result), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+    assert "description_fr" not in update
+    assert update["description_en"] is None
+    assert update["description"] == "Shoresh est un organisme juif."
+    assert "description_source_fr=https://shoresh.ca/fr" in update["sse_details"]["flags"]
+
+
+def test_a_stored_source_does_not_vouch_for_a_translated_language():
+    from utils.organization_assessment import _stored_verified
+
+    flags = ["description_source=https://x.ca/about", "description_translated=fr"]
+    assert _stored_verified({"sse_details": {"flags": flags}}, "description") == {"en"}
+
+
+def test_a_website_without_a_scheme_is_the_same_site():
+    from utils.organization_assessment import _owned_by_org
+
+    assert _owned_by_org("https://org.ca/mission", "org.ca/about")
+    assert not _owned_by_org("https://rmjq.org/maison/two", "rmjq.org/maison/one")
+
+
+def test_a_labelled_mission_the_model_found_beats_a_mandate_on_the_site():
+    from utils.organization_assessment import verify_mission
+
+    mandate = {"kind": "mandate", "heading": "PIBO Mandate", "url": "https://pibo.ca/en/about-pibo/", "lang": "en",
+               "text": "To conduct long-term migration monitoring research on Pelee Island."}
+    mission = "PIBO collects and collates scientific data related to migratory bird studies."
+    result = verify_mission(_with_mission(en=mission, fr="PIBO recueille des données.", statements=[mandate]),
+                            f"Strategic Plan | https://pibo.ca/plan.pdf\n3. MISSION {mission}")
+    assert result["mission_statement_en"] == mission
+    assert "mission_from=mandate" not in result["flags"]
+    assert "mission_source=search" in result["flags"]
+
+
+def test_the_models_copy_of_the_mandate_does_not_beat_it():
+    from utils.organization_assessment import verify_mission
+
+    text = "To conduct long-term migration monitoring research on Pelee Island."
+    mandate = {"kind": "mandate", "heading": "PIBO Mandate", "url": "https://pibo.ca/en/about-pibo/", "lang": "en",
+               "text": text}
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        result = verify_mission(_with_mission(en=text, statements=[mandate]), f"PIBO Mandate {text}")
+    assert result["mission_statement_en"] == text
+    assert "mission_from=mandate" in result["flags"]
+    assert "mission_source=https://pibo.ca/en/about-pibo/" in result["flags"]
+
+
+def test_a_mission_headed_north_star_or_purpose_says_so():
+    from utils.organization_assessment import verify_mission
+
+    star = {"kind": "north_star", "described_as": "north star", "heading": "Our North Star", "url": "https://x.ca/about", "lang": "en",
+            "text": "Every child in our city has a safe place to learn and play."}
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        result = verify_mission(_with_mission(statements=[star]), "")
+    assert result["mission_statement_en"] == star["text"]
+    assert "mission_described_as=north star" in result["flags"]
+    assert not any(f.startswith("mission_from=") for f in result["flags"])
+
+
+def test_a_run_that_read_only_the_orgs_careers_page_keeps_its_verified_description():
+    from utils.organization_assessment import DESCRIPTION_PAGES_UNREAD, verify_description
+
+    text = "Shoresh is a grassroots Jewish environmental organization."
+    checked = verify_description({"canonical_name": "Shoresh", "description_en": text, "description_fr": None,
+                                  "flags": []}, [("https://shoresh.ca/careers", text)])
+    assert DESCRIPTION_PAGES_UNREAD in checked["flags"]
+    assessor = _assessor_with_provider(MagicMock())
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "description_en": None, "description_fr": None,
+              "flags": [f for f in result["flags"] if not f.startswith("description")] + checked["flags"]}
+    org = {"id": 775, "name": "Shoresh", "description": text, "description_en": text,
+           "sse_details": {"flags": ["description via=extracted", "description_source=https://shoresh.ca/about"]}}
+    with patch.object(assessor, "assess", return_value=result), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+    assert update.get("description") == text
+    assert "description_en" not in update or update["description_en"] == text
+
+
+def test_topic_pages_are_not_mistaken_for_policy_or_job_pages():
+    from utils.organization_assessment import _about_page
+
+    for url in ("https://x.org/policy-advocacy/", "https://x.org/our-work/policy", "https://x.org/action-politique",
+                "https://x.org/a-propos/conditions-de-vie", "https://x.org/about/terms-of-reference",
+                "https://x.org/services/aide-a-lemploi/", "https://x.org/public-policy"):
+        assert _about_page(url, allow_documents=True), url
+    for url in ("https://x.org/careers", "https://x.org/fr/emplois/", "https://x.org/careers-coordinator",
+                "https://x.org/privacy-policy", "https://x.org/politique-de-confidentialite",
+                "https://x.org/about/conflict-of-interest-policy/", "https://x.org/terms-of-use",
+                "https://x.org/policies/hr"):
+        assert not _about_page(url, allow_documents=True), url
+
+
+def test_a_mission_sentence_with_a_list_in_it_is_not_cut():
+    from utils.organization_assessment import _without_tagline
+
+    text = "We provide food · shelter · and support as part of our mission to end homelessness in Montreal by 2030."
+    assert _without_tagline(text) == text
+
+
+def test_the_mandates_published_translation_does_not_pass_as_a_mission():
+    from utils.organization_assessment import verify_mission
+
+    en = {"kind": "mandate", "heading": "Mandate", "url": "https://x.ca/about", "lang": "en",
+          "text": "To monitor migrating birds on the island."}
+    fr = {"kind": "mandate", "heading": "Mandat", "url": "https://x.ca/fr/a-propos", "lang": "fr",
+          "text": "Surveiller les oiseaux migrateurs sur l'île."}
+    result = verify_mission(_with_mission(en=en["text"], fr=fr["text"], statements=[en, fr]),
+                            f"Mandat {fr['text']} Mandate {en['text']}")
+    assert "mission_from=mandate" in result["flags"]
+    assert "mission_source=https://x.ca/about" in result["flags"]
+
+
+def test_when_a_mission_beats_the_mandate_the_other_language_is_not_the_mandate():
+    from utils.organization_assessment import verify_mission
+
+    mandate = {"kind": "mandate", "heading": "Mandat", "url": "https://x.ca/fr/a-propos", "lang": "fr",
+               "text": "Surveiller les oiseaux migrateurs sur l'île."}
+    mission = "PIBO collects and collates scientific data related to migratory bird studies."
+    with patch("utils.organization_assessment._translate_text", return_value="PIBO recueille des données.") as tr:
+        result = verify_mission(_with_mission(en=mission, fr=mandate["text"], statements=[mandate]),
+                                f"MISSION {mission}\nMandat {mandate['text']}")
+    assert result["mission_statement_en"] == mission
+    assert result["mission_statement_fr"] == "PIBO recueille des données."
+    tr.assert_called_once_with(mission, "fr")
+    assert "mission_translated=fr" in result["flags"] and "mission_from=mandate" not in result["flags"]
+
+
+def test_a_mission_only_found_on_a_policy_page_is_not_the_mission():
+    from utils.organization_assessment import mission_evidence
+
+    text = ("Privacy | https://x.org/privacy-policy\nOur mission is to protect your data.\n"
+            "About | https://x.org/about\nWe help families in Laval.\n")
+    sources = [{"title": "Privacy", "url": "https://x.org/privacy-policy"}, {"title": "About", "url": "https://x.org/about"}]
+    kept = mission_evidence(text, sources)
+    assert "protect your data" not in kept and "We help families in Laval." in kept
+
+
+def test_other_policy_pages_are_not_about_pages_but_policy_topics_are():
+    from utils.organization_assessment import _about_page
+
+    for url in ("https://x.org/safeguarding-policy", "https://x.org/about/code-of-conduct",
+                "https://x.org/volunteer-screening-policy"):
+        assert not _about_page(url, allow_documents=True), url
+    for url in ("https://x.org/public-policy", "https://x.org/policy-advocacy", "https://x.org/food-policy"):
+        assert _about_page(url, allow_documents=True), url
+
+
+def test_the_values_term_is_stored_with_the_row():
+    from scripts.compare_org_models import _answer
+    from utils.organization_assessment import _result_to_db_fields
+
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "evidence": {"values": {"described_as": "what we stand for"}}}
+    fields = _result_to_db_fields(result)
+    assert fields["sse_details"]["values_described_as"] == "what we stand for"
+    assert _answer(fields)["values_described_as"] == "what we stand for"

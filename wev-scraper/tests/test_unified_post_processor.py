@@ -616,3 +616,31 @@ def test_parser_discards_values_the_model_volunteers():
     parsed = proc._parse_unified_response(response, expected_jobs=1)
     items = parsed.get("results") or parsed.get("items") or parsed
     assert "Ambition" not in str(items)
+
+
+
+def test_a_posting_with_only_the_boards_details_block_gets_no_skills():
+    thin = {"description": "Domaine: Santé et services sociaux 35h semaine heures / semaine Jour, "
+                           "Temps plein Emploi Permanent En présentiel"}
+    data = _build_update_data("skills", {"skills_raw": ["intervention psychosociale"]}, thin)
+    assert data["skills_raw"] == []
+    full = {"description": "Nous recherchons une personne pour animer des ateliers d'alphabétisation "
+                           "populaire, accompagner les participants dans leurs démarches et participer "
+                           "à la vie associative de l'organisme. Excellente connaissance du français."}
+    data = _build_update_data("skills", {"skills_raw": ["alphabétisation populaire"]}, full)
+    assert data["skills_raw"] == ["alphabétisation populaire"]
+
+
+def test_a_thin_posting_gets_no_skills_even_when_the_model_leaves_them_out():
+    thin = {"description": "Domaine: Santé et services sociaux 35h semaine Emploi Permanent En présentiel"}
+    assert _build_update_data("skills", {"summary": "x"}, thin)["skills_raw"] == []
+
+
+def test_an_empty_posting_with_made_up_skills_is_picked_up_to_clear_them():
+    from scripts.unified_post_processor import ProcessingOptions, _needs_skills_reextract
+
+    force = ProcessingOptions(task="skills", force_reextract_skills=True)
+    assert _needs_skills_reextract({"description": "", "skills_raw": ["club de lecture"]}, force)
+    assert not _needs_skills_reextract({"description": "", "skills_raw": []}, force)
+    assert not _needs_skills_reextract({"description": "", "skills_raw": ["x"]}, ProcessingOptions(task="skills"))
+    assert _build_update_data("skills", {"skills_raw": ["club de lecture"]}, {"description": ""})["skills_raw"] == []

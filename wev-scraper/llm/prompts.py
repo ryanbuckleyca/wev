@@ -139,6 +139,12 @@ SKILLS_RAW_RULES_V5 = (
     "accounts payable, donor stewardship, etc.). "
     "Do not atomize every duty bullet into its own skill; merge related bullets "
     "into one domain label. "
+    "Always keep what the posting requires the person to hold or speak: licences and "
+    "certificates, named as the certificate itself (driver's licence / permis de "
+    "conduire, food handler certificate / attestation en hygiène et salubrité "
+    "alimentaire, first aid certificate), not as the activity ('food handling'), and "
+    "required languages "
+    "(français oral et écrit, bilingual French/English). "
     "CLASSIFY before including — omit entire categories that are not transferable skills: "
     "(a) ELIGIBILITY / SCREENING — anything that proves fitness to be hired rather than "
     "ability to do the work (background checks, vulnerable-sector checks, security "
@@ -154,7 +160,8 @@ SKILLS_RAW_RULES_V5 = (
     "Thin teasers with almost no skill content → []. "
     "Calibration: aim for roughly 8–12 on a typical full posting after merging; "
     "short ads fewer. Prefer a slightly short precise list over a padded one. "
-    "Match posting language."
+    "Write every label in the posting's own language: a French posting gets French "
+    "labels ('préparation des aliments', not 'food preparation')."
 )
 
 # Inspired by the llm-extract tagger Phase 1: explicit asks only, each phrase
@@ -282,8 +289,11 @@ def get_unified_system_prompt(include_sse: bool = False) -> str:
         ])
 
     base_parts.extend([
-        "CRITICAL: Match the language of each job posting exactly. ",
-        "French job titles/descriptions → French summary. English → English. ",
+        "CRITICAL: Match the language of each job posting exactly, job by job (a batch "
+        "mixes English and French postings). ",
+        "A French posting gets a French summary AND French skills_raw, benefits and "
+        "qualifications labels; an English posting gets English. Never translate a "
+        "French posting's skills into English. ",
         "Look for French words, phrases, and job titles in the posting. ",
         "Output a raw JSON array only. No markdown, no code fences, no explanation."
     ])

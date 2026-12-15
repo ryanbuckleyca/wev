@@ -76,6 +76,7 @@ from llm.cooldown import DailyQuotaExhaustedError  # noqa: E402
 from llm.factory import get_unified_processor  # noqa: E402
 from llm.unified_provider import TERMS_MAX_DESC_CHARS, UNIFIED_MAX_DESC_CHARS  # noqa: E402
 from utils.db import supabase  # noqa: E402
+from utils.job_quality import MIN_POSTING_CHARS, posting_text  # noqa: E402
 from utils.log import scraper_log  # noqa: E402
 from utils.skill_grounding import grounded_skills  # noqa: E402
 
@@ -120,7 +121,9 @@ def _needs_skills_reextract(job: Dict[str, Any], opts: ProcessingOptions) -> boo
     unless force / reextract-below.
     """
     if not (job.get("description") or "").strip():
-        return False
+        # No posting text: re-extract only to clear skills stored earlier
+        # (made up from the title), which then become [].
+        return bool(opts.force_reextract_skills and job.get("skills_raw"))
     if opts.force_reextract_skills:
         return True
     raw = job.get("skills_raw")
@@ -496,7 +499,13 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
             if items or (job or {}).get(column) is None:
                 update_data[column] = items
 
-    if task in ["all", "skills"] and "skills_raw" in job_result:
+    # A posting with almost no text of its own (only the board's details
+    # block) asks for no skills: whatever the model listed (or left out) was
+    # made up from the title.
+    thin = job is not None and len(posting_text(description)) < MIN_POSTING_CHARS
+    if task in ["all", "skills"] and thin:
+        update_data["skills_raw"] = []
+    elif task in ["all", "skills"] and "skills_raw" in job_result:
         # Persist intentional empty lists (thin teasers) so we do not re-extract forever.
         # Quoted skills (variant v12) are kept only if the quote is in the posting.
         skills = grounded_skills(job_result["skills_raw"], description)

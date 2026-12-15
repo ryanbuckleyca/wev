@@ -239,3 +239,30 @@ def test_build_update_row_includes_new_extra_dump(mock_extract):
     new_extra = {"source_dump": {"provider_id": "new", "via": "LinkedIn"}}
     row = _build_update_row(_base_job(extra=new_extra), "src-1", existing)
     assert row.get("extra") == new_extra
+
+
+_REAL_POSTING = ("Nous recherchons une personne pour animer des ateliers d'alphabétisation populaire, "
+                 "accompagner les participants dans leurs démarches et participer à la vie associative.")
+
+
+@patch("utils.db.extract_and_guard")
+def test_a_thin_posting_that_gets_real_text_has_its_skills_extracted_again(mock_extract):
+    mock_extract.return_value = _make_extraction()
+    from utils.db import _build_update_row
+
+    thin = {"id": "job-1", "description": "Domaine: Santé et services sociaux 35h semaine", "skills_raw": []}
+    assert _build_update_row(_base_job(description=_REAL_POSTING), "src-1", thin)["skills_raw"] is None
+    # Not when it was already a real posting (an empty list there is the model's answer).
+    real = {"id": "job-1", "description": _REAL_POSTING, "skills_raw": []}
+    assert "skills_raw" not in _build_update_row(_base_job(description=_REAL_POSTING + " Bienvenue!"), "src-1", real)
+
+
+@patch("utils.db.extract_and_guard")
+def test_a_rescrape_without_dates_keeps_the_stored_dates(mock_extract):
+    mock_extract.return_value = _make_extraction()
+    from utils.db import _build_update_row, _job_row
+
+    assert _job_row(_base_job(date_posted="", close_date=" "), "src-1")["date_posted"] is None
+    row = _build_update_row(_base_job(date_posted="", close_date=""), "src-1", {"id": "job-1"})
+    assert "date_posted" not in row and "close_date" not in row
+    assert _build_update_row(_base_job(), "src-1", {"id": "job-1"})["date_posted"] == "2026-01-01"
