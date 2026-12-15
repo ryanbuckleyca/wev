@@ -76,8 +76,10 @@ from llm.cooldown import DailyQuotaExhaustedError  # noqa: E402
 from llm.factory import get_unified_processor  # noqa: E402
 from llm.unified_provider import TERMS_MAX_DESC_CHARS, UNIFIED_MAX_DESC_CHARS  # noqa: E402
 from utils.db import supabase  # noqa: E402
-from utils.job_quality import MIN_POSTING_CHARS, posting_text  # noqa: E402
+from utils.job_quality import MIN_POSTING_CHARS, description_text, posting_text  # noqa: E402
 from utils.log import scraper_log  # noqa: E402
+from utils.skill_quotes import checked_skills, skill_labels  # noqa: E402
+from utils.skill_review import unverified, write_review_file  # noqa: E402
 
 VALID_LANGUAGES = frozenset({"en", "fr", "bilingual"})
 
@@ -106,10 +108,7 @@ class ProcessingOptions:
 
 
 def _skills_raw_count(job: Dict[str, Any]) -> int:
-    raw = job.get("skills_raw")
-    if not isinstance(raw, list):
-        return 0
-    return sum(1 for s in raw if str(s).strip())
+    return len(skill_labels(job.get("skills_raw")))
 
 
 def _needs_skills_reextract(job: Dict[str, Any], opts: ProcessingOptions) -> bool:
@@ -166,7 +165,7 @@ def _needs_processing(job: Dict[str, Any], opts: ProcessingOptions) -> bool:
         description = (job.get("description") or "").strip()
         if not description:
             return False
-        if len(description) > TERMS_MAX_DESC_CHARS:
+        if len(description_text(description)) > TERMS_MAX_DESC_CHARS:
             # Cannot be read whole: leave NULL (unknown) rather than record "none".
             return False
         return job.get("benefits") is None or job.get("qualifications") is None
@@ -189,7 +188,7 @@ def _fetch_jobs(
     query = supabase.table("jobs").select(
         "id, description, summary, is_sse, sse_details, language, skills_raw, "
         "benefits, qualifications, scraped_at, "
-        "organization, organization_id, job_title, location, employment_type, wage, "
+        "organization, organization_id, job_title, listing_url, location, employment_type, wage, "
         "organizations(is_sse)"
     )
 
@@ -233,6 +232,8 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
     counts = {
         "processed": 0,
         "updated": {"sse": 0, "summary": 0, "language": 0, "skills_raw": 0},
+        # Skills kept but not verified (quote not found), for the review file.
+        "unverified_skills": [],
         "skipped": 0,
         "errors": 0,
         "provider_used": None,
@@ -393,6 +394,9 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
                             counts["updated"]["language"] += 1
                         if "skills_raw" in update_data:
                             counts["updated"]["skills_raw"] += 1
+                            counts["unverified_skills"].extend(
+                                unverified(job, update_data["skills_raw"])
+                            )
                         processed_count += 1
                     except Exception as e:
                         scraper_log(f"✗ DB write permanently failed for job {job['id']}: {e}")
@@ -407,6 +411,18 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
                 print(f"  ✓ Processed job {job['id'][:8]}... ({', '.join(actions) or 'no actions'})")
 
     counts["processed"] = processed_count
+    try:
+        review_file = write_review_file(counts["unverified_skills"])
+    except OSError as e:
+        # The run's writes are done; a review list that can't be saved is
+        # rebuilt from the database (scripts.apply_skill_review --list).
+        review_file = None
+        scraper_log(f"✗ Could not write the skills review file: {e}")
+    if review_file:
+        print(
+            f"⚠ {len(counts['unverified_skills'])} skills kept but not found in their "
+            f"posting: check them in {review_file}"
+        )
     if result and result.get("provider"):
         counts["provider_used"] = result.get("provider")
     if counts["provider_used"]:
@@ -475,18 +491,24 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
         update_data["summary"] = job_result["summary"]
 
     description = (job or {}).get("description") or ""
+    # The model reads the plain text (tags removed, entities decoded), so its
+    # quotes are checked against that, not the stored HTML.
+    text = description_text(description)
+    text_length = len(text)
     # Gemini receives the whole prompt; the Ollama and Groq fallbacks cut long
     # prompts to fit their context, so their answers may come from part of it.
     full_prompt = provider is None or "gemini" in provider.lower()
-    seen_whole = full_prompt and len(description) <= (
+    seen_whole = full_prompt and text_length <= (
         TERMS_MAX_DESC_CHARS if task == "terms" else UNIFIED_MAX_DESC_CHARS
     )
-    # "all" shows the model only the start of a long posting, where benefits are
-    # rarely listed: leave both columns for the terms pass, which reads it whole.
-    if task in ("all", "terms") and seen_whole:
-        benefits = _grounded_mentions(job_result.get("benefits"), description)
+    # A posting too long to read whole (or read by a fallback that cuts prompts)
+    # leaves both columns for later: benefits are usually near the end.
+    # A skills pass writes them too: licences and certifications left skills for
+    # qualifications, so a skills re-extraction must not lose them.
+    if task in ("all", "terms", "skills") and seen_whole:
+        benefits = _grounded_mentions(job_result.get("benefits"), text)
         qualifications = _grounded_mentions(
-            job_result.get("qualifications"), description, kinds={"education", "experience"}
+            job_result.get("qualifications"), text, kinds={"education", "experience", "credential"}
         )
         # None = the model did not return the field: leave the column alone
         # (NULL stays NULL so a later terms pass retries it). An empty list is
@@ -506,9 +528,11 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
         update_data["skills_raw"] = []
     elif task in ["all", "skills"] and "skills_raw" in job_result:
         # Persist intentional empty lists (thin teasers) so we do not re-extract forever.
+        # A skill whose quote is not in the posting is kept, flagged unverified,
+        # and listed in the run's review file for a person to check.
         raw = job_result["skills_raw"]
         if isinstance(raw, list):
-            update_data["skills_raw"] = [str(s).strip() for s in raw if str(s).strip()]
+            update_data["skills_raw"] = checked_skills(raw, text)
 
     if task in ["all", "sse"] and "is_sse" in job_result:
         proposed = job_result["is_sse"]

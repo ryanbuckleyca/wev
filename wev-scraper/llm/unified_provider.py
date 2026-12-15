@@ -58,11 +58,18 @@ _GEMINI_TRANSIENT_RETRIES = 4
 _GEMINI_TRANSIENT_BACKOFF_S = 15.0
 
 
-# Characters of each job description the model sees. The benefits/qualifications
-# pass (unified_post_processor --task terms) raises this to TERMS_MAX_DESC_CHARS
-# so a whole posting is read; token-aware batching keeps each call in budget.
-UNIFIED_MAX_DESC_CHARS = 8000
-TERMS_MAX_DESC_CHARS = 60000
+# Characters of each posting's text (HTML removed, utils.job_quality.description_text)
+# the model sees. Both passes read whole postings: 8,000 cut 21% of English
+# postings, whose requirements usually come last. complete_batch splits a batch
+# that goes over the token budget, so a batch of long postings takes several
+# calls (each counts toward the daily request quota).
+UNIFIED_MAX_DESC_CHARS = 60000
+TERMS_MAX_DESC_CHARS = UNIFIED_MAX_DESC_CHARS
+
+# Most tokens of postings sent in one call (0 = the provider's own budget, about
+# 50,000 on Gemini, so 10 typical postings share one call). A smaller budget
+# gives long postings a call of their own, so their answer isn't squeezed.
+UNIFIED_BATCH_TOKENS = int(os.getenv("UNIFIED_BATCH_TOKENS", "0") or 0)
 
 
 # English words or endings: a label without them ("animation", "Excel") is not
@@ -259,6 +266,7 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
         import json
         import re
 
+        from utils.skill_quotes import skill_entries
 
         VALID_LANGUAGES = frozenset({"en", "fr", "bilingual"})
 
@@ -310,12 +318,16 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                 if isinstance(item, dict) and "skills_raw" in item:
                     raw_skills = item.get("skills_raw")
                     if isinstance(raw_skills, list):
-                        valid_skills = [str(s).strip() for s in raw_skills if str(s).strip()]
-                        item["skills_raw"] = valid_skills
-                        if skills_in_english(item.get("language"), valid_skills):
+                        # {label, quote} objects (v6) or plain labels (older variants).
+                        item["skills_raw"] = [
+                            {"label": e["label"], "quote": e["quote"]}
+                            for e in skill_entries(raw_skills)
+                        ]
+                        labels = [e["label"] for e in item["skills_raw"]]
+                        if skills_in_english(item.get("language"), labels):
                             # Kept (better than none), but logged: the prompt says
                             # a French posting gets French labels.
-                            logger.warning("French posting got English skills: %s", valid_skills)
+                            logger.warning("French posting got English skills: %s", labels)
                     else:
                         logger.warning(
                             "Unexpected skills_raw value from LLM (not a list): %r — omitting",
@@ -413,6 +425,7 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                             system=system,
                             task="unified",
                             raise_for_fallback=True,
+                            token_budget=UNIFIED_BATCH_TOKENS or None,
                         )
                         break
                     except Exception as e:

@@ -95,3 +95,4 @@ wev-scraper/data/attachments/
 
 # Change lists written by scripts/backfill_work_type.py
 backfill_work_type_*.csv
+wev-scraper/reviews/

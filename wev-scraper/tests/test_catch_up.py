@@ -1731,3 +1731,13 @@ def test_filling_french_keeps_the_stored_english_descriptions_source():
     assert "description_source=https://x.ca/about" in got
     assert "description_source=https://x.ca/news" not in got
     assert "description_translated=fr" in got
+
+
+def test_job_needs_skills_reads_label_and_quote_objects(monkeypatch):
+    from utils.catch_up import job_needs_skills
+
+    monkeypatch.setenv("SHOULD_TAG_SKILLS", "1")
+    blank = [{"label": " ", "quote": None, "verified": False}]
+    assert job_needs_skills({"skills_raw": blank, "skills": None, "description": "Full posting."}) is False
+    real = [{"label": "grant writing", "quote": "grant writing", "verified": True}]
+    assert job_needs_skills({"skills_raw": real, "skills": None, "is_sse": True, "description": "Full posting."}) is True

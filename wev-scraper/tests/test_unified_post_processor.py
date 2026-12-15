@@ -143,7 +143,7 @@ def test_build_update_data_persists_empty_skills_raw():
     assert data["skills_raw"] == []
 
     data = _build_update_data("all", {"skills_raw": ["  CRM  ", "", "grant writing"]})
-    assert data["skills_raw"] == ["CRM", "grant writing"]
+    assert [s["label"] for s in data["skills_raw"]] == ["CRM", "grant writing"]
 
     data = _build_update_data("skills", {"summary": "x"})
     assert "skills_raw" not in data
@@ -539,16 +539,18 @@ def test_short_quotes_count_only_as_whole_words():
     assert _grounded_mentions(quals, description, kinds={"education", "experience"})[0]["label"] == "MBA"
 
 
-def test_all_leaves_terms_to_the_terms_pass_when_posting_was_cut():
+def test_terms_are_written_only_from_a_posting_read_whole():
     from llm.unified_provider import UNIFIED_MAX_DESC_CHARS
 
-    description = "x " * UNIFIED_MAX_DESC_CHARS + "Benefits: dental coverage."
-    job = {"description": description, "language": "en", "benefits": None, "qualifications": None,
+    cut = "x " * UNIFIED_MAX_DESC_CHARS + "Benefits: dental coverage."
+    job = {"description": cut, "language": "en", "benefits": None, "qualifications": None,
            "organizations": {"is_sse": True}}
     data = _build_update_data("all", {"benefits": [], "qualifications": []}, job)
     assert "benefits" not in data and "qualifications" not in data
-    data = _build_update_data("terms", {"benefits": [{"label": "dental", "quote": "dental coverage"}],
-                                        "qualifications": []}, job)
+    # A long posting that fits (60,000 characters of text, not 8,000) is read whole.
+    whole = {**job, "description": "<p>" + "x " * 20000 + "</p><p>Benefits: dental coverage.</p>"}
+    data = _build_update_data("all", {"benefits": [{"label": "dental", "quote": "dental coverage"}],
+                                      "qualifications": []}, whole)
     assert data["benefits"] == [{"label": "dental", "quote": "dental coverage"}]
 
 
@@ -627,8 +629,12 @@ def test_a_posting_with_only_the_boards_details_block_gets_no_skills():
     full = {"description": "Nous recherchons une personne pour animer des ateliers d'alphabétisation "
                            "populaire, accompagner les participants dans leurs démarches et participer "
                            "à la vie associative de l'organisme. Excellente connaissance du français."}
-    data = _build_update_data("skills", {"skills_raw": ["alphabétisation populaire"]}, full)
-    assert data["skills_raw"] == ["alphabétisation populaire"]
+    data = _build_update_data(
+        "skills", {"skills_raw": [{"label": "alphabétisation populaire", "quote": "alphabétisation populaire"}]}, full
+    )
+    assert data["skills_raw"] == [
+        {"label": "alphabétisation populaire", "quote": "alphabétisation populaire", "verified": True}
+    ]
 
 
 def test_a_thin_posting_gets_no_skills_even_when_the_model_leaves_them_out():
@@ -644,3 +650,76 @@ def test_an_empty_posting_with_made_up_skills_is_picked_up_to_clear_them():
     assert not _needs_skills_reextract({"description": "", "skills_raw": []}, force)
     assert not _needs_skills_reextract({"description": "", "skills_raw": ["x"]}, ProcessingOptions(task="skills"))
     assert _build_update_data("skills", {"skills_raw": ["club de lecture"]}, {"description": ""})["skills_raw"] == []
+
+
+_POSTING = {
+    "id": "job-1",
+    "job_title": "Kitchen Lead",
+    "listing_url": "https://example.org/job",
+    "description": "You will provide coaching, mentorship and training to front-line staff. "
+    "A valid Food Handler Certificate is required. You listen carefully. You will plan weekly "
+    "menus for two community kitchens and lead the Monday meal service with volunteers.",
+}
+
+
+def test_each_skill_keeps_its_quote_and_whether_it_was_found():
+    answer = {"skills_raw": [
+        {"label": "staff coaching", "quote": "provide coaching, mentorship and training"},
+        {"label": "active listening", "quote": "You listen carefully"},
+        {"label": "budget management", "quote": "manage the kitchen budget"},
+    ]}
+    skills = _build_update_data("skills", answer, _POSTING)["skills_raw"]
+    assert [(s["label"], s["verified"]) for s in skills] == [
+        ("staff coaching", True), ("active listening", True), ("budget management", False)
+    ]
+
+
+def test_an_unverified_skill_is_listed_for_review():
+    from utils.skill_review import unverified
+
+    skills = [{"label": "a", "quote": "x", "verified": True}, {"label": "b", "quote": None, "verified": False}]
+    rows = unverified(_POSTING, skills)
+    assert [(r["label"], r["id"], r["link"]) for r in rows] == [("b", "job-1", "https://example.org/job")]
+
+
+def test_a_credential_is_stored_as_a_qualification():
+    answer = {"qualifications": [
+        {"kind": "credential", "label": "Food Handler Certificate", "quote": "Food Handler Certificate"},
+    ]}
+    data = _build_update_data("terms", answer, _POSTING, "gemini")
+    assert data["qualifications"] == [
+        {"label": "Food Handler Certificate", "quote": "Food Handler Certificate", "kind": "credential"}
+    ]
+
+
+def test_a_skills_pass_keeps_the_credentials_it_moved_to_qualifications():
+    answer = {
+        "skills_raw": [{"label": "staff coaching", "quote": "provide coaching"}],
+        "qualifications": [
+            {"kind": "credential", "label": "Food Handler Certificate", "quote": "Food Handler Certificate"}
+        ],
+    }
+    data = _build_update_data("skills", answer, _POSTING, "gemini")
+    assert [q["kind"] for q in data["qualifications"]] == ["credential"]
+
+
+def test_the_model_reads_posting_text_not_markup():
+    from utils.job_quality import description_text
+    from utils.job_values_prompts import format_job_chunks
+
+    html_posting = (
+        '<p><img src="data:image/jpeg;base64,' + "A" * 20000 + '"></p>'
+        "<h2>Qualifications</h2><ul><li>Advanced program management skills</li>"
+        "<li>Proficiency with Microsoft 365</li></ul><script>track()</script>"
+    )
+    assert description_text(html_posting) == (
+        "Qualifications\nAdvanced program management skills\nProficiency with Microsoft 365"
+    )
+    chunk = format_job_chunks([{"description": html_posting}], max_desc_chars=8000)[0]
+    assert "Microsoft 365" in chunk and "base64" not in chunk
+
+
+def test_a_long_posting_is_read_to_the_end():
+    from llm.unified_provider import UNIFIED_MAX_DESC_CHARS
+
+    assert UNIFIED_MAX_DESC_CHARS >= 60000

@@ -86,6 +86,7 @@ from llm.jina_embedding import (  # noqa: E402
     JinaEmbeddingService,
 )
 from utils.db import fetch_all_rows, supabase  # noqa: E402
+from utils.skill_quotes import skill_labels  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -409,7 +410,7 @@ def tag_esco_skills_vector(
         skills_raw = job.get("skills_raw")
         valid_phrases: list[str] = []
         if isinstance(skills_raw, list):
-            valid_phrases = [str(s).strip() for s in skills_raw if str(s).strip()]
+            valid_phrases = skill_labels(skills_raw)
 
         if not valid_phrases:
             # Durable empty extract (skills_raw=[]) must clear stale whole-job
