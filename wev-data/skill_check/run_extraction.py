@@ -94,7 +94,8 @@ def run(variant: str, jobs: list[dict]) -> dict:
             print(f"    failed: {result.get('error') or 'wrong number of answers'}")
             failed += len(batch)
             continue
-        for job, answer in zip(batch, answers, strict=True):
+        providers = result.get("providers") or [result.get("provider")] * len(batch)
+        for job, answer, provider in zip(batch, answers, providers, strict=True):
             if not isinstance(answer, dict):
                 # A failed call gives no answer; saving it would look like "no skills".
                 failed += 1
@@ -104,7 +105,7 @@ def run(variant: str, jobs: list[dict]) -> dict:
             out[job["id"]] = {
                 "raw": raw,
                 "kept": kept_skills(raw, description),
-                "provider": result.get("provider"),
+                "provider": provider,
             }
     if failed:
         print(f"    {failed} postings got no answer (call failed); they are left out")
