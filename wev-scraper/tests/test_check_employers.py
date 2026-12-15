@@ -137,3 +137,11 @@ def test_a_correction_under_one_answer_stops_at_the_next_answer():
     old = ("### description (en)\n\nnew answer:\n\n> old answer\n\n> should be: Right text.\n\n"
            "stored now:\n\n> old stored\n")
     assert _corrections(old) == {"### description (en)": ["> should be: Right text."]}
+
+
+def test_named_employers_resume_with_again_and_are_forced_without():
+    from scripts.check_employers import _named_to_check
+
+    done = {10, 36}
+    assert _named_to_check([10, 36, 423], done, "2026-12-16") == [423]
+    assert _named_to_check([10, 36, 423], done, None) == [10, 36, 423]

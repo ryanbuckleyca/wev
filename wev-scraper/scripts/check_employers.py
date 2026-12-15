@@ -148,6 +148,13 @@ def _sample(limit: int, done: set[int]) -> list[tuple[dict, dict[str, str]]]:
     return [(by_id[o], h) for o, h in picked if o in by_id and by_id[o].get("name")]
 
 
+def _named_to_check(ids: list[int], done: set[int], again: str | None) -> list[int]:
+    """The named employers to check. With --again a re-run resumes: those
+    already checked since that date are skipped. Without it, every named
+    employer is checked, so a rule can be tested again on the same ones."""
+    return [i for i in ids if not (again and i in done)]
+
+
 def _sample_ids(ids: list[int]) -> list[tuple[dict, dict[str, str]]]:
     from utils.db import supabase
 
@@ -469,7 +476,11 @@ def main() -> int:
         return 0
 
     done = {r["id"] for r in records if _complete(r) and (not args.again or str(r.get("date") or "") >= args.again)}
-    sample = _sample_ids(args.ids) if args.ids else _sample(args.limit, done)
+    if args.ids:
+        named = _named_to_check(args.ids, done, args.again)
+        sample = _sample_ids(named) if named else []
+    else:
+        sample = _sample(args.limit, done)
     if not sample:
         print("Every employer in the sample is already checked. Use --score to rebuild the summary.")
         return 0
