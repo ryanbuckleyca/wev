@@ -63,7 +63,6 @@ def test_complete_org_has_no_missing_fields():
         ({"description_fr": "   "}, "description_fr"),
         ({"language": "es"}, "language"),
         ({"language": None}, "language"),
-        ({"values_list": []}, "values_list"),
     ],
 )
 def test_missing_field_is_reported(overrides, expected):
@@ -106,6 +105,21 @@ def test_include_parked_returns_every_incomplete_org():
         eligible = find_unprocessed_organizations(include_parked=True)
 
     assert [org["id"] for org, _ in eligible] == [1, 2]
+
+
+def test_non_sse_orgs_stay_out_of_the_queue():
+    rows = [
+        _complete_org(id=1, sector_id=None),
+        _complete_org(id=2, sector_id=None, governance_subtype="EXCLUDED_NON_SSE"),
+        _complete_org(id=3, sector_id=None, governance_subtype="EXCLUDED_NON_SSE",
+                      assessment_skip_reason="llm_error"),
+        _complete_org(id=4, sector_id=None, governance_subtype=None),
+    ]
+    with _patch_rows(rows):
+        eligible = find_unprocessed_organizations(include_parked=True)
+
+    # Unassessed orgs (no governance yet) are still queued: they may be SSE.
+    assert [org["id"] for org, _ in eligible] == [1, 4]
 
 
 def test_complete_orgs_are_never_queued_even_when_unparked():
@@ -224,7 +238,38 @@ def test_filter_assessment_update_fields_uses_field_aware_missing_predicate():
     ):
         filtered = filter_assessment_update_fields(org, outcome)
 
-    assert filtered == {"language": "en", "values_list": ["Community"]}
+    # values_list is only written with a published-values check (values_raw).
+    assert filtered == {"language": "en"}
+
+
+def test_values_group_written_when_checked_and_row_unchecked():
+    org = _complete_org(values_list=["Help Society"], values_raw=None)
+    outcome = AssessmentOutcome({"canonical_name": "X"}, None)
+    db_fields = {
+        "values_raw": ["Integrity", "Respect"],
+        "values_source_url": "https://x.org/about",
+        "values": "Integrity; Respect",
+        "values_list": [],
+        "values_rated": None,
+    }
+    with patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields):
+        filtered = filter_assessment_update_fields(org, outcome)
+    assert filtered["values_raw"] == ["Integrity", "Respect"]
+    assert filtered["values_list"] == []  # inferred label cleared
+    assert filtered["values_rated"] is None
+
+
+def test_values_group_not_rewritten_when_row_already_checked():
+    org = _complete_org(values_list=["Community"], values_raw=["Community Building"])
+    outcome = AssessmentOutcome({"canonical_name": "X"}, None)
+    db_fields = {"values_raw": [], "values_list": [], "values_rated": None, "values": None}
+    with patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields):
+        filtered = filter_assessment_update_fields(org, outcome)
+    assert not set(filtered) & {"values_raw", "values_list", "values_rated", "values"}
+
+
+def test_empty_values_list_is_not_a_missing_field():
+    assert "values_list" not in find_missing_org_fields(_complete_org(values_list=[]))
 
 
 def test_filter_co_writes_is_sse_when_filling_sse_rating_despite_default_false():
@@ -997,11 +1042,28 @@ def test_find_unprocessed_jobs_respects_skills_raw_contract(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
+def _import_process_unprocessed_jobs():
+    """Import the script without keeping what it does to os.environ.
+
+    The script targets production at import time (USE_PROD_DB=1 and the values
+    in .env.production); kept, that would leak into every later test.
+    """
+    import os
+
+    # It also reads the DB settings on import; a non-local placeholder keeps
+    # the "production URL can't be local" check happy where no
+    # .env.production exists (CI). Nothing here connects to it.
+    with patch.dict(os.environ, {"SUPABASE_URL": "https://db.test.invalid",
+                                 "SUPABASE_SECRET_KEY": "test"}):
+        from scripts.process_unprocessed import process_unprocessed_jobs
+    return process_unprocessed_jobs
+
+
 def test_process_unprocessed_jobs_routes_skills_only_to_skills_task():
     """A job with skills_raw=None and all other fields done must be routed via
     task='skills', not task='all'. With task='all' and no force flag the skills
     gate is bypassed and the job loops forever in the catch-up queue."""
-    from scripts.process_unprocessed import process_unprocessed_jobs
+    process_unprocessed_jobs = _import_process_unprocessed_jobs()
 
     skills_only_job = {
         "id": "skills-only-1",
@@ -1043,7 +1105,7 @@ def test_process_unprocessed_jobs_routes_skills_only_to_skills_task():
 
 def test_process_unprocessed_jobs_runs_skills_when_sse_deferred_for_missing_org():
     """Unresolved SSE (no organization_id) must not block skills extraction."""
-    from scripts.process_unprocessed import process_unprocessed_jobs
+    process_unprocessed_jobs = _import_process_unprocessed_jobs()
 
     job = {
         "id": "skills-sse-1",
@@ -1246,23 +1308,52 @@ def test_parked_intro_frames_the_location_decision():
     assert "decide where it really is" in intro.lower()
 
 
-def test_parked_intro_partial_fill_lists_missing_and_allows_multi_site():
-    from utils.catch_up import _parked_intro
+def test_parked_intro_partial_fill_points_at_checklist_and_allows_multi_site():
+    from utils.catch_up import _parked_intro, _profile_completeness_lines
 
-    intro = _parked_intro(
-        {
-            "assessment_skip_reason": "partial_fill",
-            "sector_id": "community-development-philanthropy-volunteering",
-            "language": "en",
-            "governance_subtype": None,
-            "description_en": None,
-            "description_fr": None,
-            "values_list": [],
-        }
-    )
+    row = {
+        "assessment_skip_reason": "partial_fill",
+        "sector_id": "community-development-philanthropy-volunteering",
+        "language": "en",
+        "governance_subtype": None,
+        "description_en": None,
+        "description_fr": None,
+        "values_list": [],
+    }
+    intro = _parked_intro(row)
     assert "still incomplete" in intro.lower()
-    assert "governance" in intro.lower()
+    assert "checklist" in intro.lower()
     assert "home base" in intro.lower()
+    assert "some fields" not in intro.lower()
+
+    lines = "\n".join(_profile_completeness_lines(row))
+    assert "Missing for a complete profile:" in lines
+    assert "- governance subtype" in lines
+    assert "- English description" in lines
+    assert "- French description" in lines
+    assert "Already present: sector, language" in lines
+
+
+def test_parked_intro_incomplete_without_missing_fields_avoids_some_fields():
+    from utils.catch_up import _parked_intro, _profile_completeness_lines
+
+    row = {
+        "assessment_skip_reason": "incomplete_backlog",
+        "sector_id": "community-development-philanthropy-volunteering",
+        "language": "en",
+        "governance_subtype": "REGISTERED_CHARITY",
+        "description_en": "English text",
+        "description_fr": "Texte français",
+        "values_list": ["equity"],
+    }
+    intro = _parked_intro(row)
+    assert "some fields" not in intro.lower()
+    assert "looks filled" in intro.lower()
+
+    lines = "\n".join(_profile_completeness_lines(row))
+    assert "every required field looks filled" in lines
+    assert "Already present:" in lines
+    assert "governance subtype" in lines
 
 
 def test_print_parked_postings_shows_shared_blurb_once(monkeypatch, capsys):
@@ -1464,3 +1555,189 @@ def test_link_job_organizations_skips_blank_name_without_resolver():
     assert stats["no_name"] == 1
     assert stats["linked"] == 0
     mock_resolver.assert_not_called()
+
+
+def _persist_with_evidence(org, db_fields, *, update_data, values_data=None):
+    """Run persist with an assessment carrying evidence; return the save call."""
+    outcome = AssessmentOutcome(
+        {"canonical_name": "X", "evidence": {"search_text": "snippets", "sources": []}}, None)
+    table = MagicMock()
+    table.update.return_value = table
+    table.eq.return_value = table
+    table.is_.return_value = table
+    results = [MagicMock(data=update_data)]
+    if values_data is not None:
+        results.append(MagicMock(data=values_data))
+    table.execute.side_effect = results
+
+    with patch("utils.catch_up.supabase") as mock_sb, patch(
+        "utils.catch_up._reload_org", return_value=dict(org)
+    ), patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields), patch(
+        "utils.organization_repository.save_assessment_evidence"
+    ) as save:
+        mock_sb.table.return_value = table
+        persist_org_assessment_outcome(org, outcome)
+    return save, mock_sb
+
+
+def test_persist_records_only_the_fields_this_run_filled():
+    """An org missing only its sector: the run's mission and website are not
+    written, so its evidence must not be filed against them."""
+    org = _complete_org(id=8, sector_id=None, mission_statement_en="Old mission.",
+                        website="https://old.example")
+    db_fields = {"sector_id": "housing", "mission_statement_en": "New mission.",
+                 "website": "https://new.example"}
+    save, mock_sb = _persist_with_evidence(org, db_fields, update_data=[{}])
+
+    save.assert_called_once()
+    client, org_id, evidence, fields = save.call_args[0]
+    assert (client, org_id) == (mock_sb, 8)
+    assert evidence["search_text"] == "snippets"
+    assert set(fields) == {"sector_id"}
+
+
+def test_persist_saves_no_evidence_when_nothing_was_filled():
+    org = _complete_org(id=8)
+    save, _ = _persist_with_evidence(org, {"sector_id": "housing"}, update_data=[{}])
+    save.assert_not_called()
+
+
+def test_persist_leaves_out_values_another_writer_saved_first():
+    org = _complete_org(id=8, sector_id=None, values_raw=None)
+    db_fields = {"sector_id": "housing", "values_raw": ["Care"], "values_list": ["Help Others"]}
+    save, _ = _persist_with_evidence(org, db_fields, update_data=[{}], values_data=[])
+
+    fields = save.call_args[0][3]
+    assert "sector_id" in fields
+    assert not {"values_raw", "values_list"} & set(fields)
+
+
+def test_persist_does_not_save_evidence_when_the_write_was_skipped():
+    org = _complete_org(id=8, sector_id=None)
+    save, _ = _persist_with_evidence(org, {"sector_id": "housing"}, update_data=[])
+    save.assert_not_called()
+
+
+def test_persist_keeps_evidence_for_committed_fields_when_the_values_write_fails():
+    org = _complete_org(id=8, sector_id=None, values_raw=None)
+    outcome = AssessmentOutcome(
+        {"canonical_name": "X", "evidence": {"search_text": "snippets", "sources": []}}, None)
+    table = MagicMock()
+    table.update.return_value = table
+    table.eq.return_value = table
+    table.is_.return_value = table
+    table.execute.side_effect = [MagicMock(data=[{}]), RuntimeError("values write failed")]
+    db_fields = {"sector_id": "housing", "values_raw": ["Care"], "values_list": ["Help Others"]}
+
+    with patch("utils.catch_up.supabase") as mock_sb, patch(
+        "utils.catch_up._reload_org", return_value=dict(org)
+    ), patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields), patch(
+        "utils.organization_repository.save_assessment_evidence"
+    ) as save, pytest.raises(RuntimeError):
+        mock_sb.table.return_value = table
+        persist_org_assessment_outcome(org, outcome)
+
+    save.assert_called_once()
+    fields = save.call_args[0][3]
+    assert "sector_id" in fields
+    assert not {"values_raw", "values_list"} & set(fields)
+
+
+def test_org_checked_and_found_no_description_of_its_own_is_complete():
+    org = _complete_org(description_en=None, description=None, description_fr=None,
+                        sse_details={"flags": ["description via=absent"]})
+    assert find_missing_org_fields(org) == []
+
+
+def test_no_description_found_is_recorded_on_existing_sse_details():
+    org = _complete_org(description_en=None, description=None, description_fr=None,
+                        sse_details={"flags": ["model:x", "description via=inferred"], "confidence": 0.8})
+    outcome = AssessmentOutcome(
+        {"canonical_name": "X", "flags": ["description via=absent", "description_unverified"]}, None)
+    with patch("utils.organization_assessment._result_to_db_fields",
+               return_value={"description_en": None, "sse_details": {"flags": []}}), patch(
+        "utils.organization_assessment._attach_org_language", side_effect=lambda row, *a, **k: row,
+    ):
+        filtered = filter_assessment_update_fields(org, outcome)
+    assert filtered["sse_details"]["flags"] == ["model:x", "description via=absent", "description_unverified"]
+    assert filtered["sse_details"]["confidence"] == 0.8
+    assert find_missing_org_fields({**org, **filtered}) == []
+
+
+def test_catch_up_records_membership_even_when_details_are_stored():
+    from types import SimpleNamespace
+
+    from utils.catch_up import filter_assessment_update_fields
+
+    org = {"name": "Shoresh", "description_en": "x", "sector_id": "education-knowledge",
+           "governance_subtype": "GOV_4_1_MEMBER_NPO", "language": "en",
+           "sse_details": {"flags": ["description via=extracted", "membership=unconfirmed"]}}
+    result = {"canonical_name": "Shoresh", "slug": "shoresh", "website": None,
+              "description_en": None, "description_fr": None, "sse_rating": "strong_yes",
+              "flags": ["membership=open", "membership_source=https://shoresh.ca/membership"]}
+    with patch("utils.organization_assessment._result_to_db_fields", return_value={}):
+        fields = filter_assessment_update_fields(org, SimpleNamespace(result=result))
+    flags = fields["sse_details"]["flags"]
+    assert flags == ["description via=extracted", "membership=open",
+                     "membership_source=https://shoresh.ca/membership"]
+    assert "governance_subtype" not in fields
+
+
+def _filter_with(org, flags, db_fields):
+    outcome = AssessmentOutcome({"canonical_name": "X", "flags": flags}, None)
+    with patch("utils.organization_assessment._result_to_db_fields", return_value=db_fields), patch(
+        "utils.organization_assessment._attach_org_language", side_effect=lambda row, *a, **k: row,
+    ):
+        return filter_assessment_update_fields(org, outcome)
+
+
+def test_a_filled_description_brings_its_source_page_onto_existing_sse_details():
+    org = _complete_org(description_en=None, description=None, description_fr=None,
+                        sse_details={"flags": ["model:x"], "confidence": 0.8})
+    flags = ["description via=extracted", "description_source=https://x.ca/about"]
+    filtered = _filter_with(org, flags, {"description_en": "X is a co-op.", "sse_details": {"flags": flags}})
+    assert filtered["description_en"] == "X is a co-op."
+    assert filtered["sse_details"]["flags"] == ["model:x", *flags]
+    assert filtered["sse_details"]["confidence"] == 0.8
+
+
+def test_no_description_found_is_recorded_when_only_french_was_missing():
+    org = _complete_org(description_fr=None, sse_details={"flags": ["model:x"]})
+    filtered = _filter_with(org, ["description via=absent"], {"description_fr": None, "sse_details": {"flags": []}})
+    assert filtered["sse_details"]["flags"] == ["model:x", "description via=absent"]
+    assert "description_fr" not in filtered
+    assert find_missing_org_fields({**org, **filtered}) == []
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_records_no_absent_description():
+    org = _complete_org(description_en=None, description=None, description_fr=None,
+                        sse_details={"flags": ["model:x"]})
+    flags = ["description via=absent", "own_pages_unread"]
+    filtered = _filter_with(org, flags, {"description_en": None, "sse_details": {"flags": flags}})
+    assert "sse_details" not in filtered
+    assert find_missing_org_fields({**org, **filtered}) != []
+    # A row whose sse_details came from such a run is not complete either.
+    assert find_missing_org_fields({**org, "sse_details": {"flags": flags}}) != []
+
+
+def test_filling_french_keeps_the_stored_english_descriptions_source():
+    org = _complete_org(description_fr=None, sse_details={
+        "flags": ["model:x", "description via=extracted", "description_source=https://x.ca/about"]})
+    flags = ["description via=extracted", "description_source=https://x.ca/news", "description_translated=fr"]
+    filtered = _filter_with(org, flags, {"description_en": "Other English.", "description_fr": "Traduit.",
+                                         "sse_details": {"flags": flags}})
+    assert "description_en" not in filtered and filtered["description_fr"] == "Traduit."
+    got = filtered["sse_details"]["flags"]
+    assert "description_source=https://x.ca/about" in got
+    assert "description_source=https://x.ca/news" not in got
+    assert "description_translated=fr" in got
+
+
+def test_job_needs_skills_reads_label_and_quote_objects(monkeypatch):
+    from utils.catch_up import job_needs_skills
+
+    monkeypatch.setenv("SHOULD_TAG_SKILLS", "1")
+    blank = [{"label": " ", "quote": None, "verified": False}]
+    assert job_needs_skills({"skills_raw": blank, "skills": None, "description": "Full posting."}) is False
+    real = [{"label": "grant writing", "quote": "grant writing", "verified": True}]
+    assert job_needs_skills({"skills_raw": real, "skills": None, "is_sse": True, "description": "Full posting."}) is True

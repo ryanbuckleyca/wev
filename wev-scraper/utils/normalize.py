@@ -13,9 +13,11 @@ from utils.location_parser import (
     looks_like_us_location,
     normalize_messy_location,
     parse_address_with_geocodio,
+    work_type_from_text,
 )
 from utils.log import scraper_log
 from utils.municipality_canonical import canonicalize_municipality
+from utils.url import short_listing_url_for_log
 
 
 def normalize_text(text: Optional[str]) -> Optional[str]:
@@ -36,7 +38,7 @@ def normalize_date(date_str: Optional[str]) -> Optional[str]:
         parsed_date = parser.parse(date_str)
         return parsed_date.date().isoformat()
     except (ValueError, TypeError) as e:
-        print(f"\tNotice: Could not parse date '{date_str}': {e}")
+        print(f"Notice: Could not parse date '{date_str}': {e}")
         return None
 
 
@@ -114,9 +116,10 @@ def normalize_job_data(job_data: dict) -> dict | None:
 
     # Drop US-only listings before geocoding / further processing.
     if looks_like_us_location(cleaned_location) or looks_like_us_location(job_data.get("location")):
+        listing = job_data.get("listing_url")
         scraper_log(
-            f"Skipping US-only job during normalize: "
-            f"{job_data.get('listing_url') or 'no_url'} "
+            f"\tSkipping US-only job during normalize: "
+            f"{short_listing_url_for_log(listing) if listing else 'no_url'} "
             f"(location={cleaned_location or job_data.get('location')!r})"
         )
         return None
@@ -125,7 +128,6 @@ def normalize_job_data(job_data: dict) -> dict | None:
     location = normalized["location"]
     existing_municipality = job_data.get("municipality")
     existing_province = job_data.get("province")
-    existing_is_remote = job_data.get("is_remote")
     existing_work_type = job_data.get("work_type")
     
     should_geocode = is_truthy_env("SHOULD_GEOCODE")
@@ -143,7 +145,7 @@ def normalize_job_data(job_data: dict) -> dict | None:
         if not should_geocode:
             # Only log this once per run to avoid spam
             if not hasattr(normalize_job_data, '_geocode_disabled_logged'):
-                scraper_log("\tGeocoding: disabled (SHOULD_GEOCODE=0)")
+                scraper_log("Geocoding: disabled (SHOULD_GEOCODE=0)")
                 normalize_job_data._geocode_disabled_logged = True
         normalized["municipality"] = existing_municipality
         normalized["province"] = existing_province
@@ -181,11 +183,11 @@ def normalize_job_data(job_data: dict) -> dict | None:
             normalized["municipality"],
             normalized["province"],
         )
-    
-    if reuse_existing_location and existing_is_remote is not None:
-        normalized["is_remote"] = existing_is_remote
-    else:
-        normalized["is_remote"] = (normalized["work_type"] == "remote")
+        # The location field rarely says hybrid or remote; the posting often does.
+        if normalized["work_type"] == "office":
+            normalized["work_type"] = (
+                work_type_from_text(job_data.get("description")) or "office"
+            )
     
     normalized["date_posted"] = normalize_date(job_data.get("date_posted"))
     normalized["close_date"] = normalize_date(job_data.get("close_date"))

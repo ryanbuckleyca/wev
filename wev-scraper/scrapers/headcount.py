@@ -149,7 +149,7 @@ class HeadcountLabsScraper(BaseApiScraper):
         sample_path = self.get_sample_path()
         if sample_path:
             records = self._load_sample_records(sample_path)
-            scraper_log(f"\tHeadcount sample file: {len(records)} jobs from {sample_path}")
+            scraper_log(f"Headcount sample file: {len(records)} jobs from {sample_path}")
             self._ingest_records(
                 records,
                 weeks=weeks,
@@ -165,11 +165,11 @@ class HeadcountLabsScraper(BaseApiScraper):
         pages_fetched = 0
         while True:
             if self._max_jobs is not None and len(self.jobs) >= self._max_jobs:
-                scraper_log(f"\tReached max jobs limit ({self._max_jobs}).")
+                scraper_log(f"Reached max jobs limit ({self._max_jobs}).")
                 break
             if pages_fetched >= self._MAX_PAGES:
                 scraper_log(
-                    f"\tReached Headcount page cap ({self._MAX_PAGES}); stopping."
+                    f"Reached Headcount page cap ({self._MAX_PAGES}); stopping."
                 )
                 break
 
@@ -183,7 +183,7 @@ class HeadcountLabsScraper(BaseApiScraper):
                         f"Stopping Headcount pagination after fetch error "
                         f"(keeping {len(self.jobs)} job(s)): {e}"
                     )
-                    scraper_log(f"\t{msg}")
+                    scraper_log(f"{msg}")
                     self.fetch_warnings.append(msg)
                     break
                 raise
@@ -203,13 +203,13 @@ class HeadcountLabsScraper(BaseApiScraper):
                         f"Stopping Headcount pagination after malformed page "
                         f"(keeping {len(self.jobs)} job(s)): {msg}"
                     )
-                    scraper_log(f"\t{warn}")
+                    scraper_log(f"{warn}")
                     self.fetch_warnings.append(warn)
                     break
                 raise RuntimeError(msg)
             else:
                 records = raw_data
-            scraper_log(f"\tHeadcount page: {len(records)} jobs")
+            scraper_log(f"Headcount page: {len(records)} jobs")
 
             stop = self._ingest_records(
                 records,
@@ -226,7 +226,7 @@ class HeadcountLabsScraper(BaseApiScraper):
                 break
             next_s = str(next_cursor)
             if next_s in followed_cursors:
-                scraper_log("\tRepeated next_cursor; stopping Headcount pagination")
+                scraper_log("Repeated next_cursor; stopping Headcount pagination")
                 break
             followed_cursors.add(next_s)
             cursor = next_s
@@ -246,7 +246,7 @@ class HeadcountLabsScraper(BaseApiScraper):
         self._stop_on_stale_updated = stop_on_stale_updated
         for index, record in enumerate(records):
             if self._at_job_limit():
-                scraper_log(f"\tReached max jobs limit ({self._max_jobs}).")
+                scraper_log(f"Reached max jobs limit ({self._max_jobs}).")
                 return True
             if not isinstance(record, dict):
                 continue
@@ -269,7 +269,7 @@ class HeadcountLabsScraper(BaseApiScraper):
         """GET one Headcount jobs page; retry HTTP 429/503 with bounded backoff."""
         params = self.build_list_params(cursor=cursor)
         url = f"{self.get_base_url()}/v1/jobs?{urlencode(params)}"
-        scraper_log(f"\tFetching Headcount jobs: {url.split('?')[0]}?country=CA&...")
+        scraper_log(f"Fetching Headcount jobs: {url.split('?')[0]}?country=CA&...")
         last_error: Exception | None = None
         for attempt in range(1, self._FETCH_MAX_ATTEMPTS + 1):
             try:
@@ -368,32 +368,26 @@ class HeadcountLabsScraper(BaseApiScraper):
             "date_posted": date_posted,
             "website": website,
         }
-        work_type, is_remote = self._work_arrangement(record)
+        work_type = self._work_arrangement(record)
         if work_type is not None:
             fields["work_type"] = work_type
-            fields["is_remote"] = is_remote
         return fields
 
-    def _work_arrangement(
-        self, record: dict[str, Any]
-    ) -> tuple[str | None, bool | None]:
-        """Map Headcount ``work_arrangement`` to work_type / is_remote when known."""
+    def _work_arrangement(self, record: dict[str, Any]) -> str | None:
+        """Map Headcount ``work_arrangement`` to work_type when known."""
         raw = _state_value(record.get("work_arrangement"))
         if not isinstance(raw, str) or not raw.strip():
-            return None, None
+            return None
         key = raw.strip().lower().replace("-", "_").replace(" ", "_")
         mapping = {
-            "remote": ("remote", True),
-            "hybrid": ("hybrid", False),
-            "in_person": ("onsite", False),
-            "onsite": ("onsite", False),
-            "on_site": ("onsite", False),
-            "office": ("onsite", False),
+            "remote": "remote",
+            "hybrid": "hybrid",
+            "in_person": "onsite",
+            "onsite": "onsite",
+            "on_site": "onsite",
+            "office": "onsite",
         }
-        hit = mapping.get(key)
-        if not hit:
-            return None, None
-        return hit
+        return mapping.get(key)
 
     def _organization_name(self, record: dict[str, Any]) -> str | None:
         """Prefer company.name, then employer_name state field."""

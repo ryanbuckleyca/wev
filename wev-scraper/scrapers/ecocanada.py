@@ -3,14 +3,20 @@ from utils.organization_cache import evidence_domain
 
 
 class EcoCanadaScraper(BaseScraper):
-    """Scraper for the new JBoard-based Eco Canada jobs platform."""
+    """Scraper for the JBoard-based EcoWorks (ECO Canada) jobs platform."""
+
     is_chronological = True
-    
+
     # Start on the jobs listing page to ensure we get pagination
     listing_selector = ".job-listings-item"
-    
-    # Wait for the script tag containing the job data to be available
+
+    # Shell appears before window.job is assigned; readiness waits for the JSON.
     job_wait_selector = ".job-inner"
+    # JBoard detail pages can hydrate past the default 10s under headless load.
+    job_page_timeout_ms = 30_000
+
+    # Live markup uses <li> without Bootstrap's .page-item class.
+    _NEXT_PAGE_SELECTOR = ".pagination a[rel='next']"
 
     def get_listings_url(self):
         return "https://ecoworks.eco.ca/jobs"
@@ -23,14 +29,14 @@ class EcoCanadaScraper(BaseScraper):
     def has_next_page(self, page):
         """Return True if the pagination widget has an enabled next-page button."""
         try:
-            btn = page.locator(".pagination .page-item a[rel='next']").first
+            btn = page.locator(self._NEXT_PAGE_SELECTOR).first
             return btn.count() > 0
         except Exception:
             return False
 
     def go_next_page(self, page):
         """Click the next pagination button and wait for list to refresh."""
-        next_btn = page.locator(".pagination .page-item a[rel='next']").first
+        next_btn = page.locator(self._NEXT_PAGE_SELECTOR).first
         if next_btn.count() > 0:
             old_first_item_text = page.locator(self.listing_selector).first.inner_text()
             next_btn.click()
@@ -40,9 +46,38 @@ class EcoCanadaScraper(BaseScraper):
                 "  return el && el.innerText !== oldText;"
                 "}",
                 arg=old_first_item_text,
-                timeout=15000
+                timeout=15000,
             )
             self.current_page_number += 1
+
+    def wait_for_job_page_ready(self, page, timeout: int) -> None:
+        """Wait until JBoard assigns window.job (extraction reads that object)."""
+        page.wait_for_function(
+            "() => !!(window.job && typeof window.job === 'object' && window.job.title)",
+            timeout=timeout,
+        )
+
+    def get_job_url(self, item):
+        """Prefer ``/jobs/<id>-slug`` over tag filters or ``/apply`` links."""
+        try:
+            anchors = item.locator("a[href*='/jobs/']")
+            count = anchors.count()
+        except Exception:
+            return super().get_job_url(item)
+
+        for i in range(count):
+            try:
+                href = anchors.nth(i).get_attribute("href") or ""
+            except Exception:
+                continue
+            if "/apply" in href:
+                continue
+            # Real detail URLs look like /jobs/834265492-director-fish-and-wildlife
+            path = href.split("?", 1)[0].rstrip("/")
+            slug = path.rsplit("/", 1)[-1]
+            if slug.isdigit() or (slug[:1].isdigit() and "-" in slug):
+                return href if href.startswith("http") else self.build_full_url(href)
+        return super().get_job_url(item)
 
     @staticmethod
     def _extract_wage(job_data: dict) -> str | None:
@@ -50,7 +85,7 @@ class EcoCanadaScraper(BaseScraper):
         max_comp = job_data.get("max_compensation")
         currency = (job_data.get("compensation_currency") or "CAD").upper()
         time_frame = job_data.get("compensation_time_frame") or ""
-        
+
         currency_suffix = f"{currency} {time_frame}".strip()
 
         if min_comp and max_comp:
@@ -104,6 +139,15 @@ class EcoCanadaScraper(BaseScraper):
             "close_date": self._extract_iso_date(job_data, ["validThrough"]),
             "employment_type": self._extract_employment_type(job_data),
             "listing_url": listing_url,
+        }
+
+    def _peek_core_fields(self, job_page, listing_data=None):
+        """Preflight reads title/description from window.job (no CSS SELECTORS)."""
+        listing_data = listing_data or {}
+        job_data = job_page.evaluate("window.job") or {}
+        return {
+            "job_title": listing_data.get("job_title") or job_data.get("title"),
+            "description": listing_data.get("description") or job_data.get("description"),
         }
 
     def extract_job_fields(self, page, listing_data, index):

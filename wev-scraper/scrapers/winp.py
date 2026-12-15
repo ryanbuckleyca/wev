@@ -86,7 +86,7 @@ class WinpScraper(BaseScraper):
     def fetch_jobs(self, headless=True):
         if not self._should_collect_full_board():
             return super().fetch_jobs(headless=headless)
-        scraper_log("\tWINP: archive walk — collecting listings beyond the two-week cutoff")
+        scraper_log("WINP: archive walk — collecting listings beyond the two-week cutoff")
         previous = os.environ.get("WITHIN_WEEKS")
         os.environ["WITHIN_WEEKS"] = "9999"
         self._winp_pagination_failed = False
@@ -94,7 +94,7 @@ class WinpScraper(BaseScraper):
             jobs = super().fetch_jobs(headless=headless)
             if self.should_quit_list or self._winp_pagination_failed:
                 scraper_log(
-                    "\t⚠️ WINP: archive walk stopped early (job cap or pagination error). "
+                    "⚠️ WINP: archive walk stopped early (job cap or pagination error). "
                     "The next uncapped run will keep collecting older listings."
                 )
             return jobs
@@ -107,7 +107,7 @@ class WinpScraper(BaseScraper):
     def go_next_page(self, page):
         next_num = self.current_page_number + 1
         next_link = page.locator("li.page-item:not(.disabled) a.next_job_page").first
-        scraper_log(f"\tWINP: page {next_num}")
+        scraper_log(f"WINP: page {next_num}")
         try:
             with page.expect_navigation():
                 next_link.click()
@@ -149,7 +149,7 @@ class WinpScraper(BaseScraper):
             rows = resp.data or []
             return rows[0].get("date_posted") if rows else None
         except Exception as exc:
-            scraper_log(f"\tWINP: could not read oldest date_posted ({exc}); keeping archive walk")
+            scraper_log(f"WINP: could not read oldest date_posted ({exc}); keeping archive walk")
             return None
 
     def _should_collect_full_board(self) -> bool:
@@ -258,7 +258,7 @@ class WinpScraper(BaseScraper):
             return posted
         url = listing_data.get("listing_url") or getattr(page, "url", "") or ""
         scraper_log(
-            f"\t\tWarning: no date_posted for {url or 'listing'} — using scrape date so the bulletin can show it"
+            f"\tWarning: no date_posted for {url or 'listing'} — using scrape date so the bulletin can show it"
         )
         return datetime.now(timezone.utc).date().isoformat()
 
@@ -343,7 +343,7 @@ class WinpScraper(BaseScraper):
             text = loc.first.inner_text().strip()
             return text or None
         except Exception as e:
-            scraper_log(f"\t\tWarning: {selector}: {e}")
+            scraper_log(f"\tWarning: {selector}: {e}")
             return None
 
 

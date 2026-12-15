@@ -174,7 +174,7 @@ def test_process_single_source_no_class(mock_get_class):
 def test_process_single_source_success(mock_get_class):
     mock_scraper_class = MagicMock()
     mock_scraper = mock_scraper_class.return_value
-    mock_scraper.fetch_jobs.return_value = [{"job_title": "Job 1"}]
+    mock_scraper.fetch_jobs.return_value = [{"job_title": "Job 1", "description": "Body"}]
     mock_get_class.return_value = mock_scraper_class
 
     orchestrator = ScraperOrchestrator(dry_run=True)
@@ -183,6 +183,26 @@ def test_process_single_source_success(mock_get_class):
     assert len(orchestrator.results.summary) == 1
     assert orchestrator.results.summary[0]["source"] == "S1"
     assert orchestrator.results.summary[0]["jobs_found"] == 1
+
+
+@patch("scrape.get_scraper_class")
+def test_process_single_source_adds_quality_warning(mock_get_class):
+    mock_scraper_class = MagicMock()
+    mock_scraper = mock_scraper_class.return_value
+    mock_scraper.fetch_warnings = []
+    mock_scraper.fetch_jobs.return_value = [
+        {"job_title": "Unknown", "description": ""},
+        {"job_title": "Unknown", "description": ""},
+        {"job_title": "Unknown", "description": ""},
+    ]
+    mock_get_class.return_value = mock_scraper_class
+
+    orchestrator = ScraperOrchestrator(dry_run=True)
+    orchestrator._process_single_source({"id": "s1", "name": "S1"})
+
+    warnings = orchestrator.results.summary[0].get("warnings") or []
+    assert any("High incomplete scrape rate" in str(w) for w in warnings)
+    assert orchestrator.had_failures()
 
 @patch("scrape.save_job")
 @patch("scrape.log_scrape_run")
@@ -196,6 +216,48 @@ def test_save_or_compare_jobs_live(mock_log, mock_save):
     assert res["jobs_added"] == 1
     assert res["job_ids"] == ["job-1"]
     mock_log.assert_called_with("s1", 1, 1)
+
+@patch("scrape.save_job")
+@patch("scrape.log_scrape_run")
+def test_save_or_compare_jobs_lists_held_postings(mock_log, mock_save):
+    mock_save.side_effect = [("held", None), ("added", "job-2")]
+    orchestrator = ScraperOrchestrator()
+    source = {"id": "s1", "name": "S1"}
+    jobs = [
+        {"listing_url": "url1", "job_title": "Intervenant(e)", "organization": "Org A"},
+        {"listing_url": "url2"},
+    ]
+
+    res = orchestrator._save_or_compare_jobs(jobs, source)
+    assert res["jobs_added"] == 1
+    assert res["job_ids"] == ["job-2"]
+    assert res["held"] == [
+        {"url": "url1", "title": "Intervenant(e)", "organization": "Org A", "attachments": []}
+    ]
+    assert "url1" not in orchestrator.existing_urls
+
+
+@patch("scrape._log")
+def test_final_summary_lists_held_postings(mock_log):
+    orchestrator = ScraperOrchestrator()
+    orchestrator.results.summary = [{
+        "source": "Ma Communauté",
+        "jobs_found": 2,
+        "jobs_added": 1,
+        "jobs_updated": 0,
+        "held": [{
+            "url": "https://x/1", "title": "Intervenant(e)", "organization": "Org A",
+            "attachments": [{"url": "https://x/a.jpg", "status": "kept", "r2": "b/k/a.jpg"}],
+        }],
+    }]
+    orchestrator._print_final_summary()
+    out = "\n".join(str(c.args[0]) for c in mock_log.call_args_list)
+    assert "- Ma Communauté: Added 1, Updated 0, Held 1" in out
+    assert "NEEDS MANUAL REVIEW: 1 new posting(s) held" in out
+    assert "[Ma Communauté] Intervenant(e) | Org A" in out
+    assert "https://x/1" in out
+    assert "attachment (kept): https://x/a.jpg -> b/k/a.jpg" in out
+
 
 def test_compare_fields():
     orchestrator = ScraperOrchestrator()
@@ -439,6 +501,11 @@ def test_main_vpn_does_not_force_headed_mode(mock_orch_class, mock_init, monkeyp
 def test_main_prod_confirmation_propagates_to_child_scripts(mock_orch_class, mock_init, monkeypatch):
     monkeypatch.setenv("PROD_CONFIRMED", "1")
     monkeypatch.delenv("CONFIRM_PROD_RUN", raising=False)
+    # main() sets these. setenv first so monkeypatch records them (delenv alone
+    # records nothing for an absent key) and undoes main()'s values afterwards.
+    for key in ("USE_PROD_DB", "ENV_MODE"):
+        monkeypatch.setenv(key, "")
+        monkeypatch.delenv(key)
     mock_orch = mock_orch_class.return_value
     mock_orch.post_scrape_errors = 0
     mock_orch.had_failures.return_value = False
@@ -473,6 +540,9 @@ def test_main_prod_confirmation_propagates_to_child_scripts(mock_orch_class, moc
 def test_main_prod_noninteractive_requires_confirmation(mock_orch_class, mock_init, monkeypatch):
     monkeypatch.delenv("PROD_CONFIRMED", raising=False)
     monkeypatch.delenv("CONFIRM_PROD_RUN", raising=False)
+    for key in ("USE_PROD_DB", "ENV_MODE"):
+        monkeypatch.setenv(key, "")
+        monkeypatch.delenv(key)
 
     with patch("scrape.parse_args") as mock_args, patch("sys.stdin.isatty", return_value=False):
         args = MagicMock()

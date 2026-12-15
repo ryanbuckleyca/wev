@@ -19,6 +19,7 @@ Live **Google Search** in the Gemini SDK is off for ``task=unified`` unless
 
 import logging
 import os
+import re
 import time
 from typing import Any, Dict, List
 
@@ -55,6 +56,37 @@ UNIFIED_INCLUDE_SSE_FIELDS = True
 # Transient Gemini capacity (503 / high demand): retry same model before falling through.
 _GEMINI_TRANSIENT_RETRIES = 4
 _GEMINI_TRANSIENT_BACKOFF_S = 15.0
+
+
+# Characters of each posting's text (HTML removed, utils.job_quality.description_text)
+# the model sees. Both passes read whole postings: 8,000 cut 21% of English
+# postings, whose requirements usually come last. complete_batch splits a batch
+# that goes over the token budget, so a batch of long postings takes several
+# calls (each counts toward the daily request quota).
+UNIFIED_MAX_DESC_CHARS = 60000
+TERMS_MAX_DESC_CHARS = UNIFIED_MAX_DESC_CHARS
+
+# Most tokens of postings sent in one call: about 3 typical postings, and a long
+# one alone. Measured on flash-lite (2026-12-16, same 20 postings): 86% of
+# reviewed skills found in small calls vs 74% with 10 postings per call. Costs
+# about 4x the requests. 0 = the provider's own budget (about 50,000 on Gemini).
+UNIFIED_BATCH_TOKENS = int(os.getenv("UNIFIED_BATCH_TOKENS", "4000") or 0)
+
+
+# English words or endings: a label without them ("animation", "Excel") is not
+# counted as English, so French labels without accents are not flagged.
+_ENGLISH_HINT = re.compile(
+    r"\b(?:and|of|the|for|with)\b|\w{3,}ing\b|\b(?:management|planning|food|customer|safety"
+    r"|support|skills?|knowledge|writing|maintenance|storage|cleaning|preparation|approach)\b",
+    re.IGNORECASE)
+
+
+def skills_in_english(language: str | None, skills: list[str]) -> bool:
+    """A French posting whose skills are mostly English labels (more than half
+    show English words, with at least two to judge)."""
+    if language != "fr" or len(skills) < 2:
+        return False
+    return sum(1 for s in skills if _ENGLISH_HINT.search(s)) > len(skills) / 2
 
 
 def _is_gemini_provider_name(name: str) -> bool:
@@ -129,6 +161,7 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                 logger.warning("Skipping LLM provider %s (not usable): %s", name, e)
 
         self.last_successful_provider = None
+        self.max_desc_chars = UNIFIED_MAX_DESC_CHARS
 
     @staticmethod
     def _perm_key(provider_info: dict) -> str:
@@ -202,25 +235,28 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
 
     def _build_unified_prompt(self, jobs: List[Dict], include_sse: bool = False) -> str:
         """Build comprehensive prompt for unified processing."""
-        from utils.job_values_prompts import _get_formatted_taxonomy, format_job_chunks
+        from utils.job_values_prompts import format_job_chunks
 
         prompt_parts = [
             get_unified_prompt_instructions(include_sse),
             "IMPORTANT: Detect the primary language of each job posting. If the job explicitly requires or highlights proficiency in both English and French (e.g., in qualifications or responsibilities), set the language as 'bilingual'. "
             "Otherwise, if predominantly French, set as 'fr'; if predominantly English, set as 'en'.",
-            f"\n\nWORK VALUES TAXONOMY:\n{_get_formatted_taxonomy()}\n",
         ]
 
-        job_chunks = format_job_chunks(jobs, max_desc_chars=8000)
+        job_chunks = format_job_chunks(jobs, max_desc_chars=self.max_desc_chars)
         for chunk in job_chunks:
             prompt_parts.append(f"\n{chunk}")
 
-        fields = "index, summary, language, values, skills_raw, is_sse, sse_confidence" if include_sse else "index, summary, language, values, skills_raw"
+        fields = (
+            "index, summary, language, skills_raw, benefits, qualifications, is_sse, sse_confidence"
+            if include_sse
+            else "index, summary, language, skills_raw, benefits, qualifications"
+        )
         prompt_parts.append(f"\n\nOutput JSON array with objects containing: {fields}")
 
         return "".join(prompt_parts)
 
-    def _parse_unified_response(self, response: str, expected_jobs: int, max_values: int = 5) -> Dict[str, Any]:
+    def _parse_unified_response(self, response: str, expected_jobs: int) -> Dict[str, Any]:
         """Parse the unified response into structured results.
 
         Handles all LLM output styles:
@@ -231,7 +267,7 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
         import json
         import re
 
-        from utils.job_values_prompts import get_work_values_set
+        from utils.skill_quotes import skill_entries
 
         VALID_LANGUAGES = frozenset({"en", "fr", "bilingual"})
 
@@ -256,21 +292,13 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
             return None
 
         def enforce_limits(items: list) -> list:
-            """Validate against taxonomy, deduplicate, cap to max_values, and add confidence scores."""
+            """Validate language and drop fields this pass no longer owns."""
             for item in items:
-                if isinstance(item, dict) and isinstance(item.get("values"), list):
-                    seen: set = set()
-                    deduped: list = []
-                    for raw in item["values"]:
-                        v = str(raw).strip()
-                        if v in get_work_values_set() and v not in seen:
-                            seen.add(v)
-                            deduped.append(v)
-                    values = deduped[:max_values]
-                    item["values"] = values
-                    item["values_rated"] = [
-                        {"value": v, "rank": i + 1} for i, v in enumerate(values)
-                    ]
+                # A job's work values are its employer's (organization assessment),
+                # never read from the posting: discard any the model volunteers.
+                if isinstance(item, dict):
+                    item.pop("values", None)
+                    item.pop("values_rated", None)
                 if isinstance(item, dict) and "language" in item:
                     raw_lang = item.get("language")
                     if not isinstance(raw_lang, str):
@@ -291,8 +319,16 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                 if isinstance(item, dict) and "skills_raw" in item:
                     raw_skills = item.get("skills_raw")
                     if isinstance(raw_skills, list):
-                        valid_skills = [str(s).strip() for s in raw_skills if str(s).strip()]
-                        item["skills_raw"] = valid_skills
+                        # {label, quote} objects (v6) or plain labels (older variants).
+                        item["skills_raw"] = [
+                            {"label": e["label"], "quote": e["quote"]}
+                            for e in skill_entries(raw_skills)
+                        ]
+                        labels = [e["label"] for e in item["skills_raw"]]
+                        if skills_in_english(item.get("language"), labels):
+                            # Kept (better than none), but logged: the prompt says
+                            # a French posting gets French labels.
+                            logger.warning("French posting got English skills: %s", labels)
                     else:
                         logger.warning(
                             "Unexpected skills_raw value from LLM (not a list): %r — omitting",
@@ -332,6 +368,13 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
 
         logger.info(f"Processing {len(jobs)} jobs with unified processor")
 
+        # Answers kept as each call succeeds, by position in *jobs*: a retry or the
+        # next backend is sent only the jobs still unanswered, never the calls
+        # that already worked (that multiplied requests while Gemini was busy).
+        # Each answer keeps the provider that gave it: one batch can now mix them.
+        answered: dict[int, tuple[Any, str]] = {}
+        position = {id(job): i for i, job in enumerate(jobs)}
+
         for provider_info in self.providers:
             provider_name = provider_info['name']
             perm_key = self._perm_key(provider_info)
@@ -368,13 +411,20 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                 def build_prompt(batch: List[Dict], _sse: bool = UNIFIED_INCLUDE_SSE_FIELDS) -> str:
                     return self._build_unified_prompt(batch, include_sse=_sse)
 
-                def parse_response(raw: str, batch: List[Dict]) -> List[Any]:
+                def parse_response(raw: str, batch: List[Dict], _name: str = provider_name) -> List[Any]:
                     parsed = self._parse_unified_response(raw, len(batch))
                     results = parsed.get("results", [])
                     # Pad to batch length if needed
                     while len(results) < len(batch):
                         results.append(None)
-                    return results[:len(batch)]
+                    results = results[:len(batch)]
+                    for job, result in zip(batch, results, strict=False):
+                        # Only a real answer counts: an unreadable reply, or one with
+                        # nothing but the job's index, is left for the retry or the
+                        # next backend.
+                        if isinstance(result, dict) and any(k != "index" for k in result):
+                            answered[position[id(job)]] = (result, _name)
+                    return results
 
                 # On Gemini, retry transient 503/high-demand before falling to the next backend.
                 attempts = (
@@ -383,14 +433,23 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                 all_results = None
                 for attempt in range(attempts):
                     try:
-                        all_results = provider.complete_batch(
-                            items=jobs,
-                            build_prompt=build_prompt,
-                            parse_response=parse_response,
-                            system=system,
-                            task="unified",
-                            raise_for_fallback=True,
-                        )
+                        remaining = [job for i, job in enumerate(jobs) if i not in answered]
+                        # The setting only ever shrinks a provider's own batch
+                        # (Ollama sends one posting per call and cuts long prompts).
+                        own = (provider.get_token_limits() or {}).get("recommended_batch_size")
+                        budget = min(UNIFIED_BATCH_TOKENS, own) if UNIFIED_BATCH_TOKENS and own else None
+                        if remaining:
+                            provider.complete_batch(
+                                items=remaining,
+                                build_prompt=build_prompt,
+                                parse_response=parse_response,
+                                system=system,
+                                task="unified",
+                                raise_for_fallback=True,
+                                token_budget=budget or UNIFIED_BATCH_TOKENS or None,
+                            )
+                        all_results = [(answered.get(i) or (None, None))[0] for i in range(len(jobs))]
+                        all_providers = [(answered.get(i) or (None, None))[1] for i in range(len(jobs))]
                         break
                     except Exception as e:
                         transient = error_suggests_try_next_provider(e)
@@ -432,6 +491,8 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
 
                 return {
                     "results": all_results,
+                    # Who answered each job (a retry can move later jobs to the next backend).
+                    "providers": all_providers,
                     "count": len(all_results),
                     "provider": provider_name,
                     "uses_google_search_grounding": _gs,
@@ -465,6 +526,24 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                 else:
                     logger.warning(f"💥 Failed with {provider_name}: {e}")
                 continue
+
+        # Some calls worked before every backend failed (often: the daily quota ran
+        # out mid-batch). Keep those answers; the rest come back None and are
+        # retried next run. If every backend is out of quota, the next batch aborts.
+        if answered:
+            logger.warning(
+                "Kept %s of %s answers before every provider failed: %s",
+                len(answered), len(jobs), last_error,
+            )
+            kept = [answered.get(i) or (None, None) for i in range(len(jobs))]
+            return {
+                "results": [result for result, _ in kept],
+                "providers": [name for _, name in kept],
+                "count": len(jobs),
+                "provider": next(name for _, name in reversed(kept) if name),
+                "attempted_providers": attempted_providers,
+                "fallbacks": list(fallbacks),
+            }
 
         # If every API backend burned daily quota while others were mid-cooldown, abort now.
         self._raise_if_all_daily_quotas_exhausted(last_error, fallbacks)

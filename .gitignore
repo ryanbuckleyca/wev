@@ -87,3 +87,12 @@ wev-ig/
 
 # Local halfvec evaluation sandbox (prod copy). Never commit.
 /halfvec-eval/
+
+# Values review decisions (per database; local working data)
+wev-scraper/data/org_values_review_decisions.*.jsonl
+# Copies of job-posting attachments kept by the scraper
+wev-scraper/data/attachments/
+
+# Change lists written by scripts/backfill_work_type.py
+backfill_work_type_*.csv
+wev-scraper/reviews/

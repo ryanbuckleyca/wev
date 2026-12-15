@@ -81,71 +81,17 @@ def build_summary_system_prompt() -> str:
     return get_summary_system_prompt_base() + get_language_system_instruction()
 
 
-def get_skills_and_values_extraction_rules() -> str:
-    """Get rules for skills and values extraction in batch processing."""
-    return (
-        "2. Extract and list all key skills, knowledge, or abilities required for this role as a JSON array under the key 'skills'. "
-        "Use standardised ESCO (European Skills, Competences, Qualifications and Occupations) terminology where possible — "
-        "e.g. 'project management', 'community development', 'data analysis' rather than job-ad phrases like 'strong communicator' or 'team player'. "
-        "Prefer concise competency labels (2–4 words) that would appear in a professional skills taxonomy. "
-        "Avoid vague soft-skill filler. Aim for 5–8 skills per job.\n\n"
-        "3. Extract and list the core work values reflected in this role as a JSON array under the key 'values'. "
-    )
 
 
-def get_batch_processing_rules(max_values: int) -> str:
-    """Get rules specific to batch processing."""
-    return (
-        f"Choose 3 to {max_values} values from the ALLOWED VALUES list below. Values must exactly match the labels (case-sensitive).\n\n"
-    )
 
-
-def get_json_output_rules(max_values: int) -> str:
-    """Get JSON output formatting rules."""
-    return (
-        f"Rules:\n"
-        f"- Skills must use ESCO-style terminology: concise competency labels (2–4 words) that would appear in a professional skills taxonomy. Avoid vague phrases like 'strong communicator'.\n"
-        f"- Values must exactly match allowed labels (case-sensitive).\n"
-        f"- No duplicate labels per job. Maximum {max_values} values per job.\n"
-        f"- CRITICAL: Match the language of each job posting exactly. French job titles/descriptions → French summary and French skills. English → English.\n"
-        f"- Return ONLY the JSON array. No text before or after it.\n"
-    )
-
-
-def build_batch_summary_prompt(max_words: int, max_values: int) -> str:
-    """Build the summary portion of a batch processing prompt.
-
-    Composes from the same shared components as build_summary_prompt,
-    prefixed with "1." for numbered batch instructions.
-    """
-    return (
-        f"1. {get_summary_prompt_base(max_words)}"
-        f"{get_language_instruction()}"
-        f"{get_formatting_rules()}\n\n"
-    )
-
-
-def get_json_system_prompt(include_sse: bool = False) -> str:
-    """Get system prompt for JSON output processing."""
-    base_prompt = (
-        "You output only valid JSON. Do not include any text, explanation, or markdown "
-        "before or after the JSON array. Every item must have index, summary, skills, and values fields. "
-        "CRITICAL: Match the language of each job posting exactly. "
-        "French job titles/descriptions → French summary. English → English. "
-        "Look for French words, phrases, and job titles in the posting."
-    )
-
-    if include_sse:
-        base_prompt = base_prompt.replace("index, summary, skills, and values fields", "index, summary, skills, values, and SSE fields")
-
-    return base_prompt
 
 
 # ---------------------------------------------------------------------------
 # skills_raw extraction prompt variants
-# Active variant: SKILLS_RAW_PROMPT_VARIANT=v3|v5|v11 (default v5).
+# Active variant: SKILLS_RAW_PROMPT_VARIANT=v3|v5|v6|v11 (default v6).
 # V3: known-good fallback (simpler, more permissive).
-# V5: current default — two-pass tools/domains with eligibility/screening exclusions.
+# V5: previous default — two-pass tools/domains with eligibility/screening exclusions.
+# V6: current default — {label, quote} per skill; credentials go to qualifications.
 # V11: experimental — verbatim-quote grounding, strictest precision.
 # ---------------------------------------------------------------------------
 
@@ -191,6 +137,12 @@ SKILLS_RAW_RULES_V5 = (
     "accounts payable, donor stewardship, etc.). "
     "Do not atomize every duty bullet into its own skill; merge related bullets "
     "into one domain label. "
+    "Always keep what the posting requires the person to hold or speak: licences and "
+    "certificates, named as the certificate itself (driver's licence / permis de "
+    "conduire, food handler certificate / attestation en hygiène et salubrité "
+    "alimentaire, first aid certificate), not as the activity ('food handling'), and "
+    "required languages "
+    "(français oral et écrit, bilingual French/English). "
     "CLASSIFY before including — omit entire categories that are not transferable skills: "
     "(a) ELIGIBILITY / SCREENING — anything that proves fitness to be hired rather than "
     "ability to do the work (background checks, vulnerable-sector checks, security "
@@ -206,7 +158,55 @@ SKILLS_RAW_RULES_V5 = (
     "Thin teasers with almost no skill content → []. "
     "Calibration: aim for roughly 8–12 on a typical full posting after merging; "
     "short ads fewer. Prefer a slightly short precise list over a padded one. "
-    "Match posting language."
+    "Write every label in the posting's own language: a French posting gets French "
+    "labels ('préparation des aliments', not 'food preparation')."
+)
+
+# V6 (default): the skill definition agreed 2026-12-15. One label per skill the
+# posting names, each with the words it came from; licences and certifications
+# are qualifications (kind "credential"), not skills.
+SKILLS_RAW_RULES_V6 = (
+    "array of objects, one per skill: "
+    '{"label": short skill name, "quote": the exact words from the job DESCRIPTION '
+    "it comes from, copied character for character}. "
+    "A skill is something a person can learn, show evidence of, and take to another "
+    "job: knowledge of a field (trauma-informed care, fisheries governance), what "
+    "they can do (bookkeeping, grant writing), named software and systems (Excel, "
+    "Salesforce, CADAC), and languages the job requires (français oral et écrit, "
+    "bilingual French/English). "
+    "NAME each skill from the posting's own words, changed only as much as needed to "
+    "make a skill name; never add anything the posting does not say "
+    "('provide coaching, mentorship and training to front-line staff' → "
+    "'staff coaching', 'staff mentoring', 'staff training'; 'You listen carefully' → "
+    "'active listening'). "
+    "ONE LABEL PER SKILL NAMED: when the posting names several skills in one sentence "
+    "or list, give each its own label; do not merge different skills into one, and "
+    "do not repeat one skill under two names. "
+    "BE COMPLETE: go through every duty and every requirement, one by one, and list "
+    "the skills each one needs; most skills are in the duties, not only the "
+    "requirements. A long posting often has 20 or more. "
+    "('Lead, coach and support a multidisciplinary team' → 'team leadership', "
+    "'staff coaching', 'staff support'.) "
+    "Duties count through the skill they need ('Manage program budgets' → "
+    "'budget management'). In an 'or' list ('experience in program coordination, "
+    "project management, or operations'), list each skill. "
+    "OMIT: licences and certifications (CPR, first aid certificate, driver's licence, "
+    "CPA, food handler certificate) — they go in qualifications as kind 'credential'; "
+    "what one is about is a skill only when the posting asks for the ability itself "
+    "('first aid' yes, 'CPR certification' no); degrees and years of experience; "
+    "background checks, clearances, work permits and other eligibility conditions; "
+    "things to own (a car, a laptop, internet); personality traits and attitudes "
+    "(organized, patient, curious, community-minded, passionate); generic workplace "
+    "skills nearly every job asks for (communication, teamwork, working "
+    "independently, time management, problem solving, adaptability) unless the "
+    "posting ties them to the work itself ('active listening' for a crisis line); "
+    "skills the job says it will teach; titles of laws; the job title, the "
+    "employer's name and program names. "
+    "Every skill must come from the description itself, never from the job title. "
+    "Thin teasers with almost no skill content → []. Never pad. "
+    "Write every label in the posting's own language: a French posting gets French "
+    "labels ('préparation des aliments', not 'food preparation'), and its quote is "
+    "the French words."
 )
 
 # Inspired by the llm-extract tagger Phase 1: explicit asks only, each phrase
@@ -233,22 +233,28 @@ _SKILLS_RAW_RULES_BY_VARIANT = {
     "v3": SKILLS_RAW_RULES_V3,
     "v5": SKILLS_RAW_RULES_V5,
     "v11": SKILLS_RAW_RULES_V11,
+    "v6": SKILLS_RAW_RULES_V6,
 }
 
 _SKILLS_BIT_BY_VARIANT = {
     "v3": (
-        "3) Skills (explicit competencies / tools / licenses from requirements AND "
+        "2) Skills (explicit competencies / tools / licenses from requirements AND "
         "duties — short skill-label phrases; never invent from personality vibes or "
         "thin teasers; include named software/licenses and core domain skills stated "
         "in the posting; omit degrees and years-of-experience lines)"
     ),
     "v5": (
-        "3) Skills (two-pass tools/occupational-certs then domain skills; classify and "
+        "2) Skills (two-pass tools/occupational-certs then domain skills; classify and "
         "omit eligibility/screening, legal-instrument titles, and formal education "
         "credentials — matcher is ESCO skills not qualifications; thin → [])"
     ),
+    "v6": (
+        "2) Skills (one {label, quote} per skill the posting names, labels from its own "
+        "words; licences and certifications go to qualifications as 'credential'; no "
+        "traits or generic skills; thin → [])"
+    ),
     "v11": (
-        "3) Skills (explicit asks only — each phrase must be supportable by a verbatim "
+        "2) Skills (explicit asks only — each phrase must be supportable by a verbatim "
         "quote in the posting; tools/quals/languages included; no taxonomy hallucination; "
         "thin → []; ~8–12 after merging)"
     ),
@@ -256,9 +262,9 @@ _SKILLS_BIT_BY_VARIANT = {
 
 
 def get_skills_raw_prompt_variant() -> str:
-    """Return active skills_raw prompt variant (default v5; v3 is a known-good fallback)."""
-    raw = (os.environ.get("SKILLS_RAW_PROMPT_VARIANT") or "v5").strip().lower()
-    return raw if raw in _SKILLS_RAW_RULES_BY_VARIANT else "v5"
+    """Return active skills_raw prompt variant (default v6; v5 is the previous one)."""
+    raw = (os.environ.get("SKILLS_RAW_PROMPT_VARIANT") or "v6").strip().lower()
+    return raw if raw in _SKILLS_RAW_RULES_BY_VARIANT else "v6"
 
 
 def get_skills_raw_extraction_rules() -> str:
@@ -268,7 +274,8 @@ def get_skills_raw_extraction_rules() -> str:
     real competencies, so prefer sparse, distinct skill labels over exhaustive
     dump of job-ad wording.
 
-    Select variant via SKILLS_RAW_PROMPT_VARIANT (v3|v5|v11). Default: v5.
+    Select variant via SKILLS_RAW_PROMPT_VARIANT (v3|v5|v6|v11). Default: v6, which
+    returns {label, quote} objects; the others return plain labels.
     Set SKILLS_RAW_PROMPT_VARIANT=v3 to use the simpler fallback rules.
     Set SKILLS_RAW_PROMPT_VARIANT=v11 for experimental verbatim-quote grounding.
     """
@@ -281,8 +288,16 @@ def get_unified_system_prompt(include_sse: bool = False) -> str:
         "You are an expert job analyst. For each job, provide:",
         "- summary: 1 sentence describing the work and its impact",
         "- language: string - 'en', 'fr', or 'bilingual' (if the job explicitly requires or mentions proficiency in both English and French, especially in qualifications or responsibilities)",
-        "- values: array of the top 5 most relevant values from the provided taxonomy — rank by strength of evidence in the job text and return only the 5 best matches",
         f"- skills_raw: {get_skills_raw_extraction_rules()}",
+        "- benefits: array of benefits the posting explicitly offers. Each item is "
+        '{"label": short name, "quote": verbatim words from the posting}. '
+        "Empty array when none are stated. Never infer a benefit that is not written.",
+        "- qualifications: array of education, experience and credential requirements "
+        'the posting explicitly states. Each item is {"kind": "education", "experience" '
+        'or "credential", "label": short name, "quote": verbatim words from the posting}. '
+        "A credential is a licence or certification (CPR, first aid certificate, "
+        "driver's licence, CPA, food handler certificate). "
+        "Empty array when none are stated. A skill is not a qualification.",
     ]
 
     if include_sse:
@@ -294,8 +309,11 @@ def get_unified_system_prompt(include_sse: bool = False) -> str:
         ])
 
     base_parts.extend([
-        "CRITICAL: Match the language of each job posting exactly. ",
-        "French job titles/descriptions → French summary. English → English. ",
+        "CRITICAL: Match the language of each job posting exactly, job by job (a batch "
+        "mixes English and French postings). ",
+        "A French posting gets a French summary AND French skills_raw, benefits and "
+        "qualifications labels; an English posting gets English. Never translate a "
+        "French posting's skills into English. ",
         "Look for French words, phrases, and job titles in the posting. ",
         "Output a raw JSON array only. No markdown, no code fences, no explanation."
     ])
@@ -309,14 +327,12 @@ def get_unified_prompt_instructions(include_sse: bool = False) -> str:
     if include_sse:
         return (
             "For each job, extract: 1) Summary (1 sentence), "
-            "2) Work values (top 5 most relevant from taxonomy — rank by strength of evidence and return only the 5 best), "
             f"{skills_bit}, "
-            "4) SSE classification."
+            "3) SSE classification."
         )
     else:
         return (
             "For each job, extract: 1) Summary (1 sentence), "
-            "2) Work values (top 5 most relevant from taxonomy — rank by strength of evidence and return only the 5 best), "
             f"{skills_bit}. "
             "Skip SSE classification."
         )

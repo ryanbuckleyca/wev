@@ -88,13 +88,26 @@ def capture_and_upload_error_screenshot(
     supabase_client,
     supabase_url: str,
     source_name: str = "scraper",
+    *,
+    reason: str | None = None,
 ) -> str | None:
     """Capture screenshot from page, upload to Supabase, print public URL. Never raises.
+
+    ``reason`` is logged with the page URL so a broken-looking CSS shot can be
+    matched to the real failure (selectors / JS data — not visual layout).
 
     Returns the public URL on success, None otherwise.
     """
     if not page:
         return None
+    try:
+        page_url = getattr(page, "url", None) or "(unknown url)"
+    except Exception:
+        page_url = "(unknown url)"
+    if reason:
+        scraper_log(f"Error screenshot reason: {reason} — {page_url}")
+    else:
+        scraper_log(f"Error screenshot page: {page_url}")
     try:
         screenshot_bytes = page.screenshot(type="png", full_page=True)
         # If the screenshot is suspiciously small (blank white page), try waiting briefly

@@ -122,6 +122,9 @@ async function main() {
     "unified-post": "scripts/unified_post_processor.py",
     normalize: "utils/data_updater.py",
     "municipality-backfill": "utils/backfill_municipality_canonical.py",
+    // Organizations' published values (utils/org_values.py).
+    "values:backfill": "scripts/backfill_org_published_values.py",
+    "values:review": "scripts/review_org_values.py",
   };
 
   const scriptPath = taskMap[task];

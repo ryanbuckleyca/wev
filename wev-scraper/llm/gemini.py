@@ -265,9 +265,11 @@ class GeminiProvider(BaseLLMProvider):
           gemini-2.5-flash      : 4 RPM, 24 RPD, 1M input ctx, 65,535 output tokens
           gemini-2.5-flash-lite : 8 RPM, 22 RPD, 1M input ctx, 65,535 output tokens
 
-        RPD is the binding constraint at scale. We use large batches (50K tokens)
-        to pack as many jobs as possible per request and conserve the daily budget.
-        50K input tokens ≈ 12-15 typical job descriptions.
+        RPD is the binding constraint on the free tier. This 50K budget packs up
+        to 10 jobs per request; job processing (llm.unified_provider) sends about
+        3 per request by default (UNIFIED_BATCH_TOKENS=4000) because answers are
+        better, at about 4x the requests: on the free tier that is roughly 60-70
+        jobs per model per day. Use a paid key, or UNIFIED_BATCH_TOKENS=0.
         """
         if "flash-lite" in self._model:
             return {
@@ -315,7 +317,7 @@ class GeminiProvider(BaseLLMProvider):
             if "429" in err_msg or "resource_exhausted" in err_msg or "quota" in err_msg:
                 raise LLMProviderError(
                     "Gemini rate limit or quota exceeded. "
-                    "gemini-2.5-flash-lite free tier: 30 req/min, 1,500 req/day. "
+                    "Free tier: about 20-24 requests a day per model (see get_token_limits). "
                     "Quota resets at midnight Pacific. "
                     f"key_last4={self._key_last4()} raw_error={err_msg_raw}"
                 ) from e

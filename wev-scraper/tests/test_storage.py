@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 from utils.storage import (
     _normalize_storage_path,
     build_public_storage_url,
+    capture_and_upload_error_screenshot,
     slug,
     upload_error_screenshot,
 )
@@ -64,3 +65,36 @@ def test_build_public_storage_url():
     # Empty inputs
     assert build_public_storage_url("", bucket, path) is None
     assert build_public_storage_url(supabase_url, bucket, None) is None
+
+
+@patch("utils.storage.scraper_log")
+def test_capture_logs_reason_with_page_url(mock_log):
+    page = MagicMock()
+    page.url = "https://ecoworks.eco.ca/jobs/123"
+    page.screenshot.return_value = b"png-bytes"
+    supabase = MagicMock()
+
+    with patch(
+        "utils.storage.upload_error_screenshot",
+        return_value="errors/2026-11-30/eco-120000.png",
+    ), patch(
+        "utils.storage.build_public_storage_url",
+        return_value="https://example.test/shot.png",
+    ):
+        url = capture_and_upload_error_screenshot(
+            page,
+            supabase,
+            "https://example.test",
+            "ECO Canada",
+            reason="Selector '.job-inner' not found",
+        )
+
+    assert url == "https://example.test/shot.png"
+    reason_logs = [
+        call.args[0]
+        for call in mock_log.call_args_list
+        if call.args and "Error screenshot reason:" in call.args[0]
+    ]
+    assert reason_logs
+    assert "Selector '.job-inner' not found" in reason_logs[0]
+    assert "https://ecoworks.eco.ca/jobs/123" in reason_logs[0]

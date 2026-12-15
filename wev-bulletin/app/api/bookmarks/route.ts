@@ -5,12 +5,16 @@ import { supabaseServer } from '@/lib/supabase-server';
 import normalizeJobsWithSource from '@/lib/normalize-job';
 import { resolveOrgSlugs } from '@/lib/bulletin/resolve-org-slugs';
 import { resolveSkillLabels, attachSkillLabels, parseLocale } from '@/lib/resolve-skill-labels';
+import {
+  EMPLOYER_VALUES_EMBED,
+  withEmployerValues,
+  type EmployerEmbed,
+} from '@/lib/jobs/employer-values';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const BOOKMARK_JOB_FIELDS =
-  'id, job_title, organization, organization_id, location, municipality, province, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, source_id, sources(name), values, skills';
+const BOOKMARK_JOB_FIELDS = `id, job_title, organization, organization_id, location, municipality, province, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, source_id, sources(name), skills, ${EMPLOYER_VALUES_EMBED}`;
 
 export async function GET(req: Request) {
   try {
@@ -56,7 +60,9 @@ export async function GET(req: Request) {
     }
 
     const jobsById = new Map<string, unknown>(
-      (bookmarkedJobs ?? []).map((job) => [String((job as { id: string }).id), job]),
+      withEmployerValues((bookmarkedJobs ?? []) as { id: string; employer?: EmployerEmbed }[]).map(
+        (job) => [String(job.id), job],
+      ),
     );
     const data = jobIds
       .map((jobId) => jobsById.get(jobId))

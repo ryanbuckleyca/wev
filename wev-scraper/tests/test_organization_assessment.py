@@ -11,6 +11,7 @@ from utils.organization_assessment import (
     _build_search_query,
     _parse_response,
     _parse_website,
+    _result_to_db_fields,
 )
 from utils.organization_language import LanguageClassification
 
@@ -297,15 +298,20 @@ def test_parse_website_accepts_shared_hosts_for_org_identity():
 
 
 def test_parse_response_defaults_missing_content_provenance_to_inferred():
-    """Model omitted provenance flags — populated fields default to via=inferred, except mission which becomes absent."""
+    """Model omitted provenance flags — description defaults to inferred.
+
+    Mission and values are never inferred. A values list with no provenance
+    is dropped.
+    """
     result = _parse_response(
         _assessment_json(flags=[]),
         "Nature Visuals",
     )
     assert result is not None
     assert "description via=inferred" in result["flags"]
-    assert "mission via=absent" in result["flags"]  # Mission cannot be inferred
-    assert "values via=inferred" in result["flags"]
+    assert "mission via=absent" in result["flags"]
+    assert "values via=absent" in result["flags"]
+    assert result["values"] == []
 
 
 def test_parse_response_keeps_explicit_extracted_provenance():
@@ -336,7 +342,9 @@ def test_parse_response_normalizes_legacy_inferred_flags():
     assert result is not None
     assert "description via=inferred" in result["flags"]
     assert "mission via=extracted" in result["flags"]
-    assert "values via=inferred" in result["flags"]
+    assert "values via=absent" in result["flags"]
+    assert "values_inferred_downgraded_to_absent" in result["flags"]
+    assert result["values"] == []
     assert "description_inferred" not in result["flags"]
 
 
@@ -1766,215 +1774,146 @@ def test_assess_wrapper_preserves_result_or_none_contract():
     ) is None
 
 
-def test_values_rules_require_infer_from_tavily_when_no_literal_list():
-    """Empty values was the easy out; parked backlog is almost all 'missing values'."""
+def test_main_prompt_no_longer_asks_for_values():
+    """Published values come from utils.org_values, not the assessment prompt."""
     prompt = _build_assessment_prompt(
         raw_name="AECOM",
         municipality="Toronto",
         province="ON",
         job_title="Engineer",
     )
-    assert "return an empty array" not in prompt
-    assert "Still return 3–5 Knowdell labels" in prompt
-    assert "Tavily/web evidence" in prompt
-    assert "NEVER use SOURCE DESCRIPTION or listing notes for values" in prompt
-    assert "you MUST infer values too" in prompt
-    assert "Municipal / government" in prompt
+    assert "ALLOWED VALUES" not in prompt
+    assert '"values_raw"' not in prompt
+    assert "values via=" not in prompt
+    assert "Knowdell" not in prompt
 
 
-def test_description_present_without_values():
-    from utils.organization_assessment import (
-        _description_present_without_values,
-        _should_retry_empty_values,
+def test_main_prompt_keeps_mission_explicit_only():
+    prompt = _build_assessment_prompt(
+        raw_name="AECOM", municipality="Toronto", province="ON", job_title="Engineer",
     )
+    assert "ONLY extract if the organization explicitly states their mission" in prompt
+    assert "Do NOT infer or compose a mission statement" in prompt
 
-    assert _description_present_without_values(
-        {
-            "description_en": "A municipal government in Ontario.",
-            "description_fr": "",
-            "values": [],
-        }
+
+def test_parse_response_ignores_model_values():
+    """Values the main model emits (inferred or not) are never kept."""
+    result = _parse_response(
+        _assessment_json(values=["Help Society"], values_raw="Integrity; Care"),
+        "Nature Visuals",
     )
-    assert not _description_present_without_values(
-        {
-            "description_en": "A municipal government in Ontario.",
-            "description_fr": "",
-            "values": ["Community"],
-        }
-    )
-    assert not _description_present_without_values(
-        {"description_en": "", "description_fr": "", "values": []}
-    )
-
-    inferred_empty = {
-        "description_en": "A municipal government in Ontario.",
-        "description_fr": "",
-        "values": [],
-        "flags": ["description via=inferred", "values via=absent"],
-    }
-    extracted_empty = {
-        "description_en": "Stale listing blurb only.",
-        "description_fr": "",
-        "values": [],
-        "flags": ["description via=extracted", "values via=absent"],
-    }
-    assert _should_retry_empty_values(inferred_empty)
-    assert not _should_retry_empty_values(extracted_empty)
+    assert result is not None
+    assert result["values"] == []
+    assert result["values_raw"] is None
+    assert result["values_source_url"] is None
 
 
-def test_assess_with_outcome_keeps_first_parse_when_values_retry_still_empty():
-    """Empty values after retry must not discard a usable first parse as parse_failed."""
-    from unittest.mock import MagicMock
+def _extraction(status, items=(), url=None, reason=""):
+    from utils.org_values import ValuesExtraction
 
-    empty_values = json.dumps(
-        _valid_assessment_payload(
-            values=[],
-            values_raw=None,
-            flags=[
-                "description via=inferred",
-                "mission via=absent",
-                "values via=absent",
-            ],
-        )
-    )
+    return ValuesExtraction(status, items=list(items), source_url=url, reason=reason)
+
+
+def test_assess_makes_one_llm_call_and_attaches_extracted_values():
+    """No empty-values retry; the values step fills values_raw from the page."""
+    from unittest.mock import MagicMock, patch
+
+    payload = json.dumps(_valid_assessment_payload(flags=["description via=inferred", "mission via=absent"]))
     mock_provider = MagicMock()
-    mock_provider.complete.side_effect = [empty_values, empty_values]
+    mock_provider.complete.return_value = payload
     assessor = _assessor_with_provider(mock_provider)
-
-    outcome = assessor.assess_with_outcome(
-        raw_name="Riverside Housing Co-op",
-        municipality="Halifax",
-        province="NS",
+    extraction = _extraction(
+        "extracted", ["Integrity", "Respect"], url="https://riverside.coop/about",
     )
-
-    assert outcome.skip_reason is None
-    assert outcome.result is not None
-    assert outcome.result["description_en"]
-    assert outcome.result["values"] == []
-    assert mock_provider.complete.call_count >= 2
-
-
-def test_assess_with_outcome_skips_values_retry_for_source_description_only():
-    """SOURCE DESCRIPTION + empty values must not trigger the research values nudge."""
-    from unittest.mock import MagicMock
-
-    source_only = json.dumps(
-        _valid_assessment_payload(
-            values=[],
-            values_raw=None,
-            flags=[
-                "description via=extracted",
-                "mission via=absent",
-                "values via=absent",
-            ],
+    with patch.object(type(assessor), "_values_extractor", staticmethod(lambda *a, **k: extraction)), \
+            patch("utils.org_values_knowdell.knowdell_labels", return_value=["Community", "Not A Label"]):
+        outcome = assessor.assess_with_outcome(
+            raw_name="Riverside Housing Co-op", municipality="Halifax", province="NS",
         )
-    )
-    mock_provider = MagicMock()
-    mock_provider.complete.return_value = source_only
-    assessor = _assessor_with_provider(mock_provider)
 
-    outcome = assessor.assess_with_outcome(
-        raw_name="Riverside Housing Co-op",
-        municipality="Halifax",
-        province="NS",
-        existing_description="Stale listing blurb only.",
-    )
-
-    assert outcome.skip_reason is None
-    assert outcome.result is not None
-    assert outcome.result["values"] == []
     assert mock_provider.complete.call_count == 1
+    result = outcome.result
+    assert result is not None
+    assert result["values_raw"] == ["Integrity", "Respect"]
+    assert result["values_source_url"] == "https://riverside.coop/about"
+    assert result["values"] == ["Community"]  # unknown labels dropped
+    assert "values via=extracted" in result["flags"]
+    assert "values via=absent" not in result["flags"]
+    fields = _result_to_db_fields(result)
+    assert fields["values_raw"] == ["Integrity", "Respect"]
+    assert fields["values_list"] == ["Community"]
+    assert fields["values"] == "Integrity; Respect"
 
 
-def test_assess_with_outcome_uses_values_retry_when_it_fills_values():
-    from unittest.mock import MagicMock
+def test_absent_values_store_empty_list_and_clear_knowdell():
+    from utils.organization_assessment import apply_values_extraction
 
-    empty_values = json.dumps(
-        _valid_assessment_payload(
-            values=[],
-            values_raw=None,
-            flags=[
-                "description via=inferred",
-                "mission via=absent",
-                "values via=absent",
-            ],
-        )
-    )
-    with_values = json.dumps(
-        _valid_assessment_payload(
-            values=["Community", "Help Society", "Stability"],
-            values_raw=None,
-            flags=[
-                "description via=inferred",
-                "mission via=absent",
-                "values via=inferred",
-            ],
-        )
-    )
+    base = _parse_response(_assessment_json(), "Nature Visuals")
+    result = apply_values_extraction(base, _extraction("absent", reason="no_values_heading_in_pages"))
+    assert result["values_raw"] == []
+    assert result["values"] == []
+    assert "values via=absent" in result["flags"]
+    fields = _result_to_db_fields(result)
+    assert fields["values_raw"] == []
+    assert fields["values_list"] == []
+    assert fields["values_rated"] is None
+    assert fields["values"] is None
+
+
+def test_values_step_error_leaves_values_unchecked():
+    """An LLM/search failure must not mark the org as 'checked, none published'."""
+    from utils.organization_assessment import apply_values_extraction
+
+    base = _parse_response(_assessment_json(), "Nature Visuals")
+    result = apply_values_extraction(base, _extraction("error", reason="llm_error"))
+    assert result["values_raw"] is None
+    fields = _result_to_db_fields(result)
+    assert "values_raw" not in fields
+    assert "values" not in fields
+
+
+def test_values_step_uses_prefetched_site_text():
+    from unittest.mock import MagicMock, patch
+
+    payload = json.dumps(_valid_assessment_payload())
     mock_provider = MagicMock()
-    mock_provider.complete.side_effect = [empty_values, with_values]
+    mock_provider.complete.return_value = payload
     assessor = _assessor_with_provider(mock_provider)
+    seen = {}
 
-    outcome = assessor.assess_with_outcome(
-        raw_name="Riverside Housing Co-op",
-        municipality="Halifax",
-        province="NS",
-    )
+    def fake(name, *websites, pages=None):
+        seen["websites"] = websites
+        seen["pages"] = pages
+        return _extraction("absent")
 
-    assert outcome.skip_reason is None
-    assert outcome.result is not None
-    assert outcome.result["values"] == ["Community", "Help Society", "Stability"]
-
-
-def test_assess_with_outcome_keeps_first_parse_when_retry_omits_descriptions():
-    """A values-retry that clears description_* must not replace, even with values."""
-    from unittest.mock import MagicMock
-
-    first = json.dumps(
-        _valid_assessment_payload(
-            values=[],
-            values_raw=None,
-            flags=[
-                "description via=inferred",
-                "mission via=absent",
-                "values via=absent",
-            ],
+    with patch.object(type(assessor), "_values_extractor", staticmethod(fake)):
+        assessor.assess_with_outcome(
+            raw_name="Riverside Housing Co-op",
+            known_website="https://riverside.coop",
+            web_evidence=("About | https://riverside.coop/about\nOur Values\nIntegrity\nRespect\n\n"
+                          "Other co-op | https://elsewhere.example/values\nOur Values\nProfit"),
         )
-    )
-    # Retry fills values but drops both description fields.
-    stripped = json.dumps(
-        _valid_assessment_payload(
-            description_en=None,
-            description_fr=None,
-            values=["Community", "Help Society"],
-            values_raw=None,
-            flags=[
-                "description via=absent",
-                "mission via=absent",
-                "values via=inferred",
-            ],
-        )
-    )
+    # Each snippet keeps its own URL; snippets from other sites are dropped.
+    assert [p.url for p in seen["pages"]] == ["https://riverside.coop/about"]
+    assert "Integrity" in seen["pages"][0].text
+
+
+def test_values_step_ignores_prefetched_text_without_a_source_url():
+    from unittest.mock import MagicMock, patch
+
     mock_provider = MagicMock()
-    mock_provider.complete.side_effect = [first, stripped]
+    mock_provider.complete.return_value = json.dumps(_valid_assessment_payload())
     assessor = _assessor_with_provider(mock_provider)
+    seen = {}
 
-    outcome = assessor.assess_with_outcome(
-        raw_name="Riverside Housing Co-op",
-        municipality="Halifax",
-        province="NS",
-    )
+    def fake(name, *websites, pages=None):
+        seen["pages"] = pages
+        return _extraction("absent")
 
-    assert outcome.skip_reason is None
-    assert outcome.result is not None
-    assert outcome.result["description_en"]
-    assert outcome.result["values"] == []
-    assert mock_provider.complete.call_count >= 2
-
-
-# ---------------------------------------------------------------------------
-# Governance taxonomy
-# ---------------------------------------------------------------------------
+    with patch.object(type(assessor), "_values_extractor", staticmethod(fake)):
+        assessor.assess_with_outcome(raw_name="Riverside Housing Co-op", known_website="https://riverside.coop",
+                                     web_evidence="Our Values | Integrity | Respect")
+    assert seen["pages"] is None  # the extractor searches the settled website itself
 
 
 def test_parse_response_reads_governance_fields():
@@ -2060,3 +1999,1071 @@ def test_result_to_db_fields_leaves_subtype_null_when_sse_but_unclassified():
     assert fields["is_sse"] is True
     assert fields["governance_subtype"] is None
     assert fields["governance_category"] is None
+
+
+def test_failed_values_step_writes_no_values_fields():
+    from utils.organization_assessment import apply_values_extraction
+
+    base = _parse_response(_assessment_json(), "Nature Visuals")
+    result = apply_values_extraction(base, _extraction("error", reason="llm_error"))
+    fields = _result_to_db_fields(result)
+    for key in ("values_raw", "values_source_url", "values", "values_list", "values_rated"):
+        assert key not in fields
+
+
+# ---------------------------------------------------------------------------
+# Evidence: what the model read is kept with the result
+# ---------------------------------------------------------------------------
+
+
+def _provider_with_search(payload: dict, sources: list[dict]):
+    """A provider whose grounded call reports the search evidence it used."""
+    provider = MagicMock()
+    provider.current_model = "gemini-test"
+
+    def complete(prompt, **kwargs):
+        sink = kwargs.get("evidence_sink")
+        if sink is not None:
+            sink.append({"query": kwargs.get("search_query"), "text": "snippet text",
+                         "sources": sources})
+        return json.dumps(payload)
+
+    provider.complete.side_effect = complete
+    return provider
+
+
+def test_assess_keeps_the_search_evidence_the_model_read():
+    sources = [{"url": "https://riverside.coop/about", "title": "About", "preferred": False}]
+    assessor = _assessor_with_provider(
+        _provider_with_search(_valid_assessment_payload(), sources))
+
+    with patch.object(type(assessor), "_attach_published_values",
+                      lambda self, result, *a, **k: result):
+        outcome = assessor.assess_with_outcome(raw_name="Riverside Housing Co-op")
+
+    evidence = outcome.result["evidence"]
+    assert evidence["search_text"] == "snippet text"
+    assert evidence["sources"] == sources
+    assert evidence["model"] == "gemini-test"
+    assert "Riverside Housing Co-op" in evidence["search_query"]
+    # Evidence is not an organizations column.
+    assert "evidence" not in _result_to_db_fields(outcome.result)
+
+
+def test_assess_drops_search_evidence_when_the_answer_came_from_a_plain_retry():
+    provider = MagicMock()
+    provider.current_model = "gemini-test"
+    calls = []
+
+    def complete(prompt, **kwargs):
+        calls.append(kwargs)
+        sink = kwargs.get("evidence_sink")
+        if sink is not None:
+            sink.append({"query": "q", "text": "snippets", "sources": []})
+            return ""  # grounded call comes back empty
+        return json.dumps(_valid_assessment_payload())
+
+    provider.complete.side_effect = complete
+    assessor = _assessor_with_provider(provider)
+    with patch.object(type(assessor), "_attach_published_values",
+                      lambda self, result, *a, **k: result):
+        outcome = assessor.assess_with_outcome(raw_name="Riverside Housing Co-op")
+
+    assert len(calls) == 2
+    assert outcome.result["evidence"]["search_text"] is None
+    assert outcome.result["evidence"]["sources"] == []
+
+
+def test_apply_values_extraction_keeps_the_values_evidence():
+    from utils.org_values import ValuesExtraction
+    from utils.organization_assessment import apply_values_extraction
+
+    base = _parse_response(_assessment_json(), "Nature Visuals")
+    extraction = ValuesExtraction(
+        status="absent", reason="items_not_verbatim", dropped=["Integrity"],
+        statements=[{"kind": "mission", "heading": "Our mission", "text": "Protect parks."}],
+        evidence="Our values ...",
+    )
+    result = apply_values_extraction(base, extraction)
+
+    values = result["evidence"]["values"]
+    assert values["status"] == "absent"
+    assert values["reason"] == "items_not_verbatim"
+    assert values["dropped"] == ["Integrity"]
+    assert values["statements"][0]["text"] == "Protect parks."
+    assert values["page_excerpt"] == "Our values ..."
+    json.dumps(values)  # stored as jsonb
+
+
+def test_assessed_org_result_evidence_key_is_optional_on_python_310():
+    """The scraper supports Python 3.10, which has no typing.NotRequired."""
+    import utils.organization_assessment as oa
+    from utils.organization_assessment import AssessedOrgResult
+
+    assert "evidence" in AssessedOrgResult.__optional_keys__
+    assert "canonical_name" in AssessedOrgResult.__required_keys__
+    assert "NotRequired" not in vars(oa)
+
+
+# ---------------------------------------------------------------------------
+# Mission: kept only when the organization's own words back it
+# ---------------------------------------------------------------------------
+
+
+def _with_mission(en=None, fr=None, statements=(), flags=("mission via=extracted",), page_lang=None):
+    return {
+        "canonical_name": "IDS",
+        "mission_statement_en": en,
+        "mission_statement_fr": fr,
+        "flags": list(flags),
+        "evidence": {"values": {"statements": list(statements), "language": page_lang}},
+    }
+
+
+def _mission_flags(result):
+    return [f for f in result["flags"] if f.startswith(("mission via=", "mission_"))]
+
+
+def test_mission_found_word_for_word_in_what_the_model_read_is_kept():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(
+        _with_mission(en="To ensure people can live with dignity."),
+        "IDS | https://facebook.com/ids\nOur mission remains the same: to ensure people "
+        "can live with dignity and independence.",
+    )
+    assert result["mission_statement_en"] == "To ensure people can live with dignity."
+    assert _mission_flags(result) == ["mission via=extracted", "mission_source=search"]
+
+
+def test_mission_in_either_language_may_be_the_one_found():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(
+        _with_mission(en="To support families.", fr="Soutenir les familles du quartier."),
+        "Notre mission : soutenir les familles du quartier.",
+    )
+    assert result["mission_statement_fr"] == "Soutenir les familles du quartier."
+    assert result["mission_statement_en"] == "To support families."
+
+
+def test_mission_not_in_what_the_model_read_is_dropped():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(
+        _with_mission(en="Offering a welcoming space for youth development.",
+                      fr="Offrir un milieu de vie aux jeunes."),
+        "The Maison de jeunes runs after-school activities for teens.",
+    )
+    assert result["mission_statement_en"] is None
+    assert result["mission_statement_fr"] is None
+    assert _mission_flags(result) == ["mission via=absent", "mission_unverified"]
+
+
+def test_mission_with_nothing_read_is_dropped():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(_with_mission(en="To empower organizations."), "")
+    assert result["mission_statement_en"] is None
+    assert "mission_unverified" in result["flags"]
+
+
+def test_a_vision_is_not_kept_as_the_mission():
+    from utils.organization_assessment import verify_mission
+
+    text = "Our Vision is to build a community where every person feels safe."
+    result = verify_mission(_with_mission(en=text), f"About us. {text}")
+    assert result["mission_statement_en"] is None
+    assert "mission_unverified" in result["flags"]
+
+
+def test_the_mission_found_on_the_employer_site_replaces_the_models():
+    from utils.organization_assessment import verify_mission
+
+    official = {"kind": "mission", "heading": "Our Mission", "url": "https://idsbc.org/about",
+                "text": "We help individuals with intellectual disabilities develop the skills "
+                        "necessary for independence."}
+    vision = {"kind": "vision", "heading": "Our Vision", "url": "https://idsbc.org/about",
+              "text": "We envision a community where all people have equal opportunities."}
+    with patch("utils.organization_assessment._translate_text",
+               return_value="Nous aidons les personnes…") as translate:
+        result = verify_mission(
+            _with_mission(en="Advocating for a full range of services.",
+                          fr="Défendre une gamme de services.",
+                          statements=[vision, official]),
+            "Advocating for a full range of services.",
+        )
+    assert result["mission_statement_en"] == official["text"]
+    assert result["mission_statement_fr"] == "Nous aidons les personnes…"
+    translate.assert_called_once_with(official["text"], "fr")
+    assert _mission_flags(result) == [
+        "mission via=extracted", "mission_source=https://idsbc.org/about", "mission_translated=fr"]
+
+
+def test_the_site_mission_keeps_the_models_translation_when_it_already_matches():
+    from utils.organization_assessment import verify_mission
+
+    official = {"kind": "mission", "heading": "Mission", "url": "https://parenfants.org",
+                "text": "Notre mission vise à faciliter le mieux-être des familles."}
+    with patch("utils.organization_assessment._translate_text") as translate:
+        result = verify_mission(
+            _with_mission(en="Our mission aims to facilitate family well-being.",
+                          fr="Notre mission vise à faciliter le mieux-être des familles.",
+                          statements=[official]),
+            "",
+        )
+    translate.assert_not_called()
+    assert result["mission_statement_fr"] == official["text"]
+    assert result["mission_statement_en"] == "Our mission aims to facilitate family well-being."
+    # The model's English copy was not found on the site: it is a translation.
+    assert "mission_translated=en" in result["flags"]
+
+
+def test_a_site_purpose_counts_when_there_is_no_mission_heading():
+    from utils.organization_assessment import verify_mission
+
+    purpose = {"kind": "purpose", "heading": "Why we exist", "url": "https://x.org/about",
+               "text": "To make sure every child in the region has a safe place to play."}
+    with patch("utils.organization_assessment._translate_text", return_value=None):
+        result = verify_mission(_with_mission(statements=[purpose]), "")
+    assert result["mission_statement_en"] == purpose["text"]
+    assert result["mission_statement_fr"] is None  # translation failed: left empty
+
+
+def test_no_mission_and_no_site_statement_changes_nothing():
+    from utils.organization_assessment import verify_mission
+
+    base = _with_mission(flags=("mission via=absent",))
+    assert verify_mission(base, "anything") == base
+
+
+def test_assess_drops_a_mission_the_search_does_not_contain():
+    payload = _valid_assessment_payload()  # mission "Affordable member-owned housing."
+    assessor = _assessor_with_provider(_provider_with_search(payload, []))
+
+    with patch.object(type(assessor), "_attach_published_values",
+                      lambda self, result, *a, **k: result):
+        outcome = assessor.assess_with_outcome(raw_name="Riverside Housing Co-op")
+
+    assert outcome.result["mission_statement_en"] is None
+    assert "mission_unverified" in outcome.result["flags"]
+    fields = _result_to_db_fields(outcome.result)
+    assert fields["mission_statement"] is None
+    assert fields["mission_statement_en"] is None
+
+
+def test_a_short_site_mission_takes_the_language_of_its_page():
+    from utils.organization_assessment import verify_mission
+
+    official = {"kind": "mission", "heading": "Mission", "url": "https://mdj.org",
+                "text": "Offrir un milieu de vie aux jeunes."}  # too short to detect
+    with patch("utils.organization_assessment._translate_text",
+               return_value="To offer young people a place to belong.") as translate:
+        result = verify_mission(_with_mission(statements=[official], page_lang="fr"), "")
+    assert result["mission_statement_fr"] == official["text"]
+    assert result["mission_statement_en"] == "To offer young people a place to belong."
+    translate.assert_called_once_with(official["text"], "en")
+
+
+def test_a_mission_published_in_both_languages_keeps_both_with_no_translation():
+    from utils.organization_assessment import verify_mission
+
+    en = {"kind": "mission", "heading": "Our Mission", "url": "https://x.org/about", "lang": "en",
+          "text": "To plant trees in every neighbourhood of the city."}
+    fr = {"kind": "mission", "heading": "Notre mission", "url": "https://x.org/fr/a-propos", "lang": "fr",
+          "text": "Planter des arbres dans chaque quartier de la ville."}
+    with patch("utils.organization_assessment._translate_text") as translate:
+        result = verify_mission(
+            _with_mission(en="Planting trees.", fr="Planter des arbres.", statements=[en, fr]), "")
+    translate.assert_not_called()
+    assert result["mission_statement_en"] == en["text"]
+    assert result["mission_statement_fr"] == fr["text"]
+    assert _mission_flags(result) == ["mission via=extracted", "mission_source=https://x.org/about"]
+
+
+def test_a_mission_found_in_one_language_flags_the_others_as_translated():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(
+        _with_mission(en="To support families.", fr="Soutenir les familles du quartier."),
+        "Notre mission : soutenir les familles du quartier.",
+    )
+    assert _mission_flags(result) == [
+        "mission via=extracted", "mission_source=search", "mission_translated=en"]
+
+
+def test_a_mission_found_in_both_languages_is_not_flagged_translated():
+    from utils.organization_assessment import verify_mission
+
+    result = verify_mission(
+        _with_mission(en="To support families.", fr="Soutenir les familles."),
+        "Our mission: to support families. Notre mission : soutenir les familles.",
+    )
+    assert not any(f.startswith("mission_translated") for f in result["flags"])
+
+
+def test_the_models_counterpart_is_not_kept_when_it_is_a_vision():
+    from utils.organization_assessment import verify_mission
+
+    official = {"kind": "mission", "heading": "Our Mission", "url": "https://x.org/about", "lang": "en",
+                "text": "To support families in the neighbourhood."}
+    with patch("utils.organization_assessment._translate_text",
+               return_value="Soutenir les familles du quartier.") as translate:
+        result = verify_mission(
+            _with_mission(en="To support families in the neighbourhood.",
+                          fr="Notre vision est un quartier solidaire.", statements=[official]), "")
+    translate.assert_called_once_with(official["text"], "fr")
+    assert result["mission_statement_fr"] == "Soutenir les familles du quartier."
+    assert "mission_translated=fr" in result["flags"]
+
+
+def test_the_models_counterpart_found_in_the_evidence_is_not_flagged_translated():
+    from utils.organization_assessment import verify_mission
+
+    official = {"kind": "mission", "heading": "Our Mission", "url": "https://x.org/about", "lang": "en",
+                "text": "To support families in the neighbourhood."}
+    with patch("utils.organization_assessment._translate_text") as translate:
+        result = verify_mission(
+            _with_mission(en="To support families in the neighbourhood.",
+                          fr="Soutenir les familles du quartier.", statements=[official]),
+            "Notre mission : soutenir les familles du quartier.")
+    translate.assert_not_called()
+    assert result["mission_statement_fr"] == "Soutenir les familles du quartier."
+    assert not any(f.startswith("mission_translated") for f in result["flags"])
+
+
+def test_a_vision_in_one_language_does_not_drop_a_verified_mission_in_the_other():
+    from utils.organization_assessment import verify_mission
+
+    with patch("utils.organization_assessment._translate_text",
+               return_value="To support families in the neighbourhood.") as translate:
+        result = verify_mission(
+            _with_mission(en="Our Vision is a greener city.", fr="Soutenir les familles du quartier."),
+            "Notre mission : soutenir les familles du quartier.")
+    translate.assert_called_once_with("Soutenir les familles du quartier.", "en")
+    assert result["mission_statement_fr"] == "Soutenir les familles du quartier."
+    assert result["mission_statement_en"] == "To support families in the neighbourhood."
+    assert _mission_flags(result) == [
+        "mission via=extracted", "mission_source=search", "mission_translated=en"]
+
+
+def test_reassessment_clears_a_rejected_mission_instead_of_keeping_the_old_one():
+    assessor = _assessor_with_provider(MagicMock())
+    rejected = _parse_response(_assessment_json(), "Riverside Housing Co-op")
+    rejected = {**rejected, "mission_statement_en": None, "mission_statement_fr": None,
+                "flags": [*rejected["flags"], "mission_unverified"]}
+    org = {"id": 1, "name": "Riverside Housing Co-op", "mission_statement": "Old invented mission.",
+           "mission_statement_en": "Old invented mission.", "mission_statement_fr": "Ancienne mission."}
+
+    with patch.object(assessor, "assess", return_value=rejected), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+
+    assert update["mission_statement"] is None
+    assert update["mission_statement_en"] is None
+    assert update["mission_statement_fr"] is None
+
+
+def test_reassessment_keeps_the_stored_mission_when_only_a_translation_is_missing():
+    assessor = _assessor_with_provider(MagicMock())
+    kept = _parse_response(_assessment_json(), "Riverside Housing Co-op")
+    kept = {**kept, "mission_statement_en": "Affordable member-owned housing.", "mission_statement_fr": None}
+    org = {"id": 1, "name": "Riverside Housing Co-op", "mission_statement_fr": "Logement abordable."}
+
+    with patch.object(assessor, "assess", return_value=kept), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+
+    assert "mission_statement_fr" not in update  # the stored French stays
+    assert update["mission_statement_en"] == "Affordable member-owned housing."
+
+
+def test_text_the_site_has_under_a_vision_heading_is_not_kept_as_the_mission():
+    from utils.organization_assessment import verify_mission
+
+    vision = {"kind": "vision", "heading": "Our Vision", "url": "https://x.org/about",
+              "text": "A city without hunger."}
+    result = verify_mission(
+        _with_mission(en="A city without hunger.", statements=[vision]),
+        "About us\nOur Vision\nA city without hunger.",
+    )
+    assert result["mission_statement_en"] is None
+    assert "mission_unverified" in result["flags"]
+
+
+def test_a_site_vision_in_one_language_keeps_the_verified_mission_in_the_other():
+    from utils.organization_assessment import verify_mission
+
+    vision = {"kind": "vision", "heading": "Our Vision", "url": "https://x.org/about",
+              "text": "A city without hunger."}
+    with patch("utils.organization_assessment._translate_text",
+               return_value="To feed every family in the city.") as translate:
+        result = verify_mission(
+            _with_mission(en="A city without hunger.", fr="Nourrir chaque famille de la ville.",
+                          statements=[vision]),
+            "Our Vision: A city without hunger. Notre mission : nourrir chaque famille de la ville.",
+        )
+    translate.assert_called_once_with("Nourrir chaque famille de la ville.", "en")
+    assert result["mission_statement_fr"] == "Nourrir chaque famille de la ville."
+    assert result["mission_statement_en"] == "To feed every family in the city."
+    assert "mission_translated=en" in result["flags"]
+
+
+# ---------------------------------------------------------------------------
+# Description: only the organization's own words (a translation is flagged)
+# ---------------------------------------------------------------------------
+
+_CCIRA_ABOUT = (
+    "The Central Coast Indigenous Resource Alliance (CCIRA) was born from this belief and a "
+    "recognition that Central Coast First Nations can better realize our goal of sustainable "
+    "environments, and healthy local economies and communities by working together."
+)
+
+
+def _with_description(en=None, fr=None):
+    return {"canonical_name": "CCIRA", "description_en": en, "description_fr": fr,
+            "flags": ["description via=extracted"]}
+
+
+def _description_flags(result):
+    return [f for f in result["flags"] if f.startswith(("description via=", "description_"))]
+
+
+def test_description_copied_from_the_orgs_own_page_is_kept_and_its_translation_flagged():
+    from utils.organization_assessment import verify_description
+
+    owned = [("https://www.ccira.ca/about/", f"About | https://www.ccira.ca/about/\nWorking together. {_CCIRA_ABOUT}")]
+    with patch("utils.organization_assessment._translate_text", return_value="La CCIRA est née…") as translate:
+        result = verify_description(_with_description(en=_CCIRA_ABOUT), owned)
+    assert result["description_en"] == _CCIRA_ABOUT
+    assert result["description_fr"] == "La CCIRA est née…"
+    translate.assert_called_once_with(_CCIRA_ABOUT, "fr")
+    assert _description_flags(result) == [
+        "description via=extracted", "description_source=https://www.ccira.ca/about/",
+        "description_translated=fr"]
+
+
+def test_description_published_in_both_languages_is_not_flagged_as_translated():
+    from utils.organization_assessment import verify_description
+
+    owned = [("https://org.ca/", "Nous soutenons les familles du quartier. We support families in the neighbourhood.")]
+    result = verify_description(
+        _with_description(en="We support families in the neighbourhood.",
+                          fr="Nous soutenons les familles du quartier."), owned)
+    assert "description_translated=en" not in result["flags"]
+    assert "description_translated=fr" not in result["flags"]
+
+
+def test_the_models_other_language_copy_is_kept_but_flagged_as_a_translation():
+    from utils.organization_assessment import verify_description
+
+    owned = [("https://org.ca/a-propos", "Qui sommes-nous? Nous soutenons les familles du quartier.")]
+    result = verify_description(
+        _with_description(en="We support neighbourhood families.",
+                          fr="Nous soutenons les familles du quartier."), owned)
+    assert result["description_en"] == "We support neighbourhood families."
+    assert _description_flags(result) == [
+        "description via=extracted", "description_source=https://org.ca/a-propos",
+        "description_translated=en"]
+
+
+def test_a_description_the_model_wrote_itself_is_dropped():
+    from utils.organization_assessment import verify_description
+
+    owned = [("https://www.ccira.ca/about/", _CCIRA_ABOUT)]
+    result = verify_description(_with_description(
+        en="The Central Coast Indigenous Resource Alliance (CCIRA) represents Coastal First Nations "
+           "working collaboratively to steward, protect, and restore the lands and waters."), owned)
+    assert result["description_en"] is None
+    assert result["description_fr"] is None
+    assert _description_flags(result) == ["description via=absent", "description_unverified"]
+
+
+def test_org_owned_text_keeps_only_the_orgs_own_search_results():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("CCIRA | https://www.ccira.ca/about/\nOur Nations have been working together.\n\n"
+            "Directory | https://charitydata.ca/ccira\nCCIRA is a registered charity.")
+    sources = [{"url": "https://www.ccira.ca/about/"}, {"url": "https://charitydata.ca/ccira"}]
+    owned = org_owned_text(text, sources, "https://ccira.ca")
+    assert [u for u, _ in owned] == ["https://www.ccira.ca/about/"]
+    assert "registered charity" not in owned[0][1]
+
+
+def test_a_directory_mentioning_the_orgs_url_is_not_its_own_page():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("Dir | https://dir.com/x\nWebsite: https://org.ca/\nDir says: Org is the best charity ever.\n\n"
+            "Org | https://org.ca/\nOrg is a co-op.")
+    owned = org_owned_text(text, [{"url": "https://dir.com/x"}, {"url": "https://org.ca/"}], "https://org.ca")
+    assert owned == [("https://org.ca/", "Org | https://org.ca/\nOrg is a co-op.")]
+
+
+def test_an_orgs_own_profile_page_counts_when_its_website_is_that_profile():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("IDS | https://www.facebook.com/ids.nwvan\nWe support people.\n\n"
+            "Other | https://www.facebook.com/someone.else\nNot them.")
+    sources = [{"url": "https://www.facebook.com/ids.nwvan"}, {"url": "https://www.facebook.com/someone.else"}]
+    owned = org_owned_text(text, sources, "https://www.facebook.com/ids.nwvan")
+    assert [u for u, _ in owned] == ["https://www.facebook.com/ids.nwvan"]
+
+
+def test_a_translated_description_is_replaced_by_the_employers_own_version():
+    from utils.organization_assessment import use_published_other_language
+
+    result = {"canonical_name": "EFC", "description_en": "EFC catalyzes funders.",
+              "description_fr": "EFC mobilise les bailleurs.",
+              "flags": ["description via=extracted", "description_source=https://efc.ca/about/",
+                        "description_translated=fr"]}
+    with patch("utils.org_values.find_other_language_text",
+               return_value=("EFC incite les bailleurs de fonds.", "https://efc.ca/fr/a-propos/")) as find:
+        out = use_published_other_language(result, [])
+    find.assert_called_once()
+    assert find.call_args.args[1:4] == ("EFC catalyzes funders.", "https://efc.ca/about/", "fr")
+    assert out["description_fr"] == "EFC incite les bailleurs de fonds."
+    assert "description_translated=fr" not in out["flags"]
+    assert "description_source_fr=https://efc.ca/fr/a-propos/" in out["flags"]
+
+
+def test_a_translation_stays_flagged_when_the_site_has_no_version_of_its_own():
+    from utils.organization_assessment import use_published_other_language
+
+    result = {"canonical_name": "X", "mission_statement_en": "To help.", "mission_statement_fr": "Aider.",
+              "flags": ["mission via=extracted", "mission_source=search", "mission_translated=fr"]}
+    with patch("utils.org_values.find_other_language_text", return_value=None) as find:
+        out = use_published_other_language(result, [("https://x.ca/about", "Our mission: To help.")])
+    assert find.call_args.args[2] == "https://x.ca/about"
+    assert out is result
+
+
+def test_reassessment_clears_the_stored_mission_when_none_is_found():
+    assessor = _assessor_with_provider(MagicMock())
+    found_none = _parse_response(_assessment_json(), "Environment Funders Canada")
+    found_none = {**found_none, "mission_statement_en": None, "mission_statement_fr": None,
+                  "flags": [f for f in found_none["flags"] if not f.startswith("mission")] + ["mission via=absent"]}
+    org = {"id": 448, "name": "Environment Funders Canada",
+           "mission_statement": "Strengthening the impact of philanthropy.",
+           "mission_statement_en": "Strengthening the impact of philanthropy."}
+
+    with patch.object(assessor, "assess", return_value=found_none), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+
+    assert update["mission_statement"] is None
+    assert update["mission_statement_en"] is None
+    assert update["mission_statement_fr"] is None
+
+
+def test_the_prompt_says_which_sentences_make_the_description():
+    from utils.organization_assessment import _ASSESSOR_SYSTEM, _build_assessment_prompt
+
+    prompt = _build_assessment_prompt("PIBO", "Pelee Island", "ON", job_title="",
+                                      existing_description="An old model-written blurb.")
+    assert "WHICH SENTENCES, when the About page is long" in prompt
+    assert "Stop before history, statistics and location detail" in prompt
+    assert "identity hint only — may be wrong; never copy it into description_*" in prompt
+    assert "SOURCE DESCRIPTION is for description_*" not in _ASSESSOR_SYSTEM
+
+
+def _reassess_with_no_own_pages(stored_flags):
+    assessor = _assessor_with_provider(MagicMock())
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "description_en": None, "description_fr": None,
+              "flags": [f for f in result["flags"] if not f.startswith("description")]
+              + ["description via=absent", "own_pages_unread"]}
+    org = {"id": 775, "name": "Shoresh", "description": "Shoresh is a grassroots Jewish environmental organization.",
+           "description_en": "Shoresh is a grassroots Jewish environmental organization.",
+           "sse_details": {"flags": stored_flags}}
+    with patch.object(assessor, "assess", return_value=result), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        return assessor.assess_and_build_update(org)
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_keeps_its_verified_description():
+    update = _reassess_with_no_own_pages(
+        ["description via=extracted", "description_source=https://shoresh.ca/about"])
+    assert "description_en" not in update or update["description_en"] is not None
+    assert update.get("description") == "Shoresh is a grassroots Jewish environmental organization."
+    flags = update["sse_details"]["flags"]
+    assert "description_source=https://shoresh.ca/about" in flags
+    assert "description via=absent" not in flags
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_still_clears_an_unverified_description():
+    update = _reassess_with_no_own_pages(["description via=extracted"])
+    assert update["description_en"] is None
+    assert update["description"] is None
+
+# ── Membership: member governance only on the organization's own word ──────
+
+_MEMBERS_PAGE = ("https://shoresh.ca/membership",
+                 "Membership | https://shoresh.ca/membership\nBecome a member! Members vote at our "
+                 "Annual General Meeting and elect the Board of Directors.")
+
+
+def _npo(state, quote=None, subtype="GOV_4_1_MEMBER_NPO"):
+    return {"canonical_name": "Shoresh", "governance_subtype": subtype, "governance_category": "GOV_4",
+            "sse_rating": "strong_yes", "membership": state, "membership_evidence": quote,
+            "flags": ["description via=extracted"]}
+
+
+def _membership_flags(result):
+    return [f for f in result["flags"] if f.startswith("membership")]
+
+
+def test_open_membership_shown_on_the_orgs_own_page_is_confirmed():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "Members vote at our Annual General Meeting"), [_MEMBERS_PAGE])
+    assert _membership_flags(result) == ["membership=open", "membership_source=https://shoresh.ca/membership"]
+    assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
+    assert result["evidence"]["membership"]["source_url"] == "https://shoresh.ca/membership"
+
+
+def test_a_membership_claim_not_on_the_orgs_pages_is_unconfirmed():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "Anyone can join and vote"), [_MEMBERS_PAGE])
+    assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
+    assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
+    assert result["sse_rating"] == "weak_yes"  # capped: members not shown to vote
+    assert "rating_capped: membership not confirmed open" in result["flags"]
+
+
+def test_no_membership_evidence_keeps_the_subtype_but_marks_it_unconfirmed():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo(None), [])
+    assert _membership_flags(result) == ["membership=unconfirmed"]
+    assert result["governance_subtype"] == "GOV_4_1_MEMBER_NPO"
+
+
+def test_directors_as_the_only_members_fails_the_quebec_test():
+    from utils.organization_assessment import verify_membership
+
+    page = ("https://example.org/bylaws", "Bylaws | https://example.org/bylaws\n"
+            "The members of the Corporation shall be the directors of the Corporation.")
+    result = verify_membership(
+        _npo("closed", "The members of the Corporation shall be the directors of the Corporation."), [page])
+    assert "membership=closed" in result["flags"]
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+    assert result["sse_rating"] == "no"
+
+
+def test_membership_is_only_recorded_for_non_profits():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "x", subtype="GOV_1_1_WORKER_COOP"), [_MEMBERS_PAGE])
+    assert _membership_flags(result) == []
+    assert result["membership"] is None
+
+
+def test_the_prompt_explains_membership_with_the_quebec_test():
+    from utils.organization_assessment import _MEMBERSHIP_RULES, _build_assessment_prompt
+
+    prompt = _build_assessment_prompt("Shoresh", "Toronto", "ON", job_title="")
+    assert _MEMBERSHIP_RULES in prompt
+    assert "directors are their only members" in _MEMBERSHIP_RULES
+
+
+def test_a_model_exclusion_for_membership_without_evidence_is_flagged():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(
+        _npo("closed", "Our directors are the members of the corporation.", subtype="EXCLUDED_NON_SSE"),
+        [_MEMBERS_PAGE])
+    assert "membership_unverified" in result["flags"]
+
+
+def test_a_few_generic_words_are_not_membership_evidence():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(_npo("open", "Board of Directors"),
+                               [("https://shoresh.ca/about", "About | https://shoresh.ca/about\nBoard of Directors")])
+    assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
+
+
+def test_closed_membership_drops_the_member_governed_reasoning():
+    from utils.organization_assessment import verify_membership
+
+    quote = "The members of the Corporation shall be the directors of the Corporation."
+    org = {**_npo("closed", quote), "governance_confidence": 0.8,
+           "governance_reasoning": "Community non-profit with members."}
+    result = verify_membership(org, [("https://example.org/bylaws", quote)])
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+    assert result["governance_reasoning"] is None and result["governance_confidence"] is None
+
+
+def test_the_prompt_leaves_the_membership_exclusion_to_code():
+    from utils.organization_assessment import _MEMBERSHIP_RULES
+
+    assert "closed -> EXCLUDED_NON_SSE" not in _MEMBERSHIP_RULES
+    assert "Never choose EXCLUDED_NON_SSE because of its board or membership" in _MEMBERSHIP_RULES
+
+
+def test_the_membership_quote_is_stored_with_the_row():
+    from utils.organization_assessment import _result_to_db_fields, verify_membership
+
+    base = _parse_response(_assessment_json(), "Shoresh")
+    result = verify_membership({**base, **_npo("open", "Members vote at our Annual General Meeting")},
+                               [_MEMBERS_PAGE])
+    stored = _result_to_db_fields(result)["sse_details"]["membership"]
+    assert stored == {"state": "open", "quote": "Members vote at our Annual General Meeting",
+                      "source_url": "https://shoresh.ca/membership"}
+
+
+def test_a_model_exclusion_with_a_found_closed_quote_keeps_the_membership_record():
+    from utils.organization_assessment import verify_membership
+
+    quote = "The members of the Corporation shall be the directors of the Corporation."
+    result = verify_membership(_npo("closed", quote, subtype="EXCLUDED_NON_SSE"),
+                               [("https://example.org/bylaws", quote)])
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+    assert result["membership"] == "closed"
+    assert "membership=closed" in result["flags"]
+    assert "membership_source=https://example.org/bylaws" in result["flags"]
+    assert result["evidence"]["membership"]["quote"] == quote
+
+
+def test_a_model_exclusion_with_an_unfound_closed_quote_is_listed_to_check():
+    from utils.organization_assessment import verify_membership
+
+    result = verify_membership(
+        _npo("closed", "Our directors are the members of the corporation.", subtype="EXCLUDED_NON_SSE"),
+        [_MEMBERS_PAGE])
+    assert result["membership"] == "unconfirmed"
+    assert _membership_flags(result) == ["membership_unverified", "membership=unconfirmed"]
+
+
+def test_a_published_version_too_long_to_keep_whole_leaves_the_translation():
+    from utils.organization_assessment import use_published_other_language
+
+    result = {"canonical_name": "EFC", "description_en": "EFC catalyzes funders.",
+              "description_fr": "EFC mobilise les bailleurs.",
+              "flags": ["description via=extracted", "description_source=https://efc.ca/about/",
+                        "description_translated=fr"]}
+    with patch("utils.org_values.find_other_language_text",
+               return_value=("Une très longue phrase " * 40, "https://efc.ca/fr/a-propos/")):
+        out = use_published_other_language(result, [])
+    assert out is result
+
+
+def test_another_numbered_facebook_profile_is_not_the_orgs_own():
+    from utils.organization_assessment import _owned_by_org
+
+    website = "https://www.facebook.com/profile.php?id=111"
+    assert _owned_by_org("https://facebook.com/profile.php?id=111&ref=share", website)
+    assert not _owned_by_org("https://www.facebook.com/profile.php?id=222", website)
+    assert not _owned_by_org("https://www.facebook.com/profile.php?id=1112", website)
+
+
+def _blind_run(subtype="GOV_4_1_MEMBER_NPO"):
+    return {**_npo("open", "", subtype=subtype),
+            "flags": ["membership_unverified", "membership=unconfirmed", "own_pages_unread"]}
+
+
+_STORED_CLOSED = {"sse_details": {
+    "flags": ["membership=closed", "membership_source=https://example.org/bylaws"],
+    "membership": {"state": "closed", "quote": "The members of the Corporation shall be the directors.",
+                   "source_url": "https://example.org/bylaws"}}}
+
+
+def test_a_run_that_read_none_of_the_orgs_pages_keeps_its_verified_membership():
+    from utils.organization_assessment import keep_stored_membership
+
+    result = keep_stored_membership(_blind_run(), _STORED_CLOSED)
+    assert _membership_flags(result) == ["membership=closed", "membership_source=https://example.org/bylaws"]
+    assert result["evidence"]["membership"]["quote"].startswith("The members of the Corporation")
+    assert result["governance_subtype"] == "EXCLUDED_NON_SSE"
+
+
+def test_a_run_that_read_the_orgs_pages_replaces_the_stored_membership():
+    from utils.organization_assessment import keep_stored_membership
+
+    run = {**_blind_run(), "flags": ["membership=open", "membership_source=https://example.org/join"]}
+    assert keep_stored_membership(run, _STORED_CLOSED) is run
+
+
+def test_prefetched_search_blocks_from_other_sites_are_not_the_orgs_own():
+    from utils.organization_assessment import _prefetched_owned
+
+    text = ("About | https://riverside.coop/about\nMembers vote at our AGM every June.\n\n"
+            "Other | https://elsewhere.example/bylaws\nThe members shall be the directors.")
+    owned = _prefetched_owned(text, "https://riverside.coop")
+    assert [u for u, _ in owned] == ["https://riverside.coop/about"]
+    assert _prefetched_owned("Plain page text.", "https://riverside.coop") == [
+        ("https://riverside.coop", "Plain page text.")]
+
+
+def test_a_non_profit_whose_members_are_not_shown_to_vote_is_a_weak_yes():
+    from utils.organization_assessment import RATING_CAPPED_FLAG, verify_membership
+
+    page = ("https://x.ca/join", "Become a member! Members vote at our Annual General Meeting and elect the board.")
+    open_ = verify_membership(_npo("open", "Members vote at our Annual General Meeting and elect the board."), [page])
+    unconfirmed = verify_membership(_npo("unconfirmed"), [page])
+    assert open_["sse_rating"] == "strong_yes" and RATING_CAPPED_FLAG not in open_["flags"]
+    assert unconfirmed["sse_rating"] == "weak_yes" and RATING_CAPPED_FLAG in unconfirmed["flags"]
+
+
+def test_the_prompt_says_a_non_voting_supporter_membership_is_not_open():
+    from utils.organization_assessment import _MEMBERSHIP_RULES
+
+    assert "non-voting" in _MEMBERSHIP_RULES and "is NOT open" in _MEMBERSHIP_RULES
+
+
+def test_a_description_found_only_on_a_policy_page_or_document_is_not_kept():
+    from utils.organization_assessment import verify_description
+
+    text = "Environment Funders Canada catalyzes funders to respond to environmental crises."
+    base = {"canonical_name": "EFC", "description_en": text, "description_fr": None, "flags": []}
+    for url in ("https://environmentfunders.ca/privacy-policy", "https://x.ca/wp-content/uploads/job.pdf",
+                "https://x.ca/careers/worker"):
+        assert verify_description(dict(base), [(url, f"Footer. {text}")])["description_en"] is None
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        kept = verify_description(dict(base), [("https://environmentfunders.ca/privacy-policy", text),
+                                               ("https://environmentfunders.ca/about/", text)])
+    assert "description_source=https://environmentfunders.ca/about/" in kept["flags"]
+
+
+def test_a_mission_from_a_policy_page_is_not_used_and_a_tagline_is_trimmed():
+    from utils.organization_assessment import verify_mission
+
+    policy = {"kind": "mission", "heading": "Mission", "lang": "en",
+              "url": "https://environmentfunders.ca/about/conflict-of-interest-policy/",
+              "text": "The mission of this policy is to avoid conflicts of interest."}
+    tagged = {"kind": "mission", "heading": "Notre mission", "lang": "fr", "url": "https://regroupelles.org/a-propos/",
+              "text": "Écouter · Soutenir · Accompagner Un lieu sécuritaire pour avancer à son rythme. "
+                      "La mission de Regroup’elles est d’offrir aux femmes un hébergement sécuritaire."}
+    with patch("utils.organization_assessment._translate_text", return_value="Translated."):
+        dropped = verify_mission(_with_mission(statements=[policy]), "")
+        trimmed = verify_mission(_with_mission(statements=[tagged]), "")
+    assert dropped["mission_statement_en"] is None
+    assert trimmed["mission_statement_fr"] == "La mission de Regroup’elles est d’offrir aux femmes un hébergement sécuritaire."
+
+
+def test_a_labelled_mission_wins_over_a_mandate_and_a_mandate_alone_is_flagged():
+    from utils.organization_assessment import verify_mission
+
+    mandate = {"kind": "mandate", "heading": "PIBO Mandate", "url": "https://pibo.ca/en/about-pibo/", "lang": "en",
+               "text": "To conduct long-term migration monitoring research on Pelee Island."}
+    mission = {"kind": "mission", "heading": "Mission", "url": "https://pibo.ca/plan.pdf", "lang": "en",
+               "text": "PIBO collects and collates scientific data related to migratory bird studies."}
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        both = verify_mission(_with_mission(statements=[mandate, mission]), "")
+        alone = verify_mission(_with_mission(statements=[mandate]), "")
+    assert both["mission_statement_en"] == mission["text"]
+    assert "mission_from=mandate" not in both["flags"]
+    assert alone["mission_statement_en"] == mandate["text"]
+    assert "mission_from=mandate" in alone["flags"]
+
+
+def test_the_models_mandate_flag_is_kept_when_its_mission_is_verified():
+    from utils.organization_assessment import verify_mission
+
+    text = "To serve as an educational centre for the public."
+    result = verify_mission(_with_mission(en=text, flags=("mission via=extracted", "mission_from=mandate")),
+                            f"PIBO Mandate: {text}")
+    assert "mission_from=mandate" in result["flags"]
+
+
+def test_the_prompt_prefers_a_labelled_mission_over_a_mandate():
+    from utils.organization_assessment import _FLAGS_RULES
+
+    assert "MISSION OVER MANDATE" in _FLAGS_RULES and "mission_from=mandate" in _FLAGS_RULES
+
+def test_other_listings_on_a_directory_site_are_not_the_orgs_own():
+    from utils.organization_assessment import _owned_by_org
+
+    listing = "https://rmjq.org/maison/one"
+    assert _owned_by_org("https://rmjq.org/maison/one/a-propos", listing)
+    assert not _owned_by_org("https://rmjq.org/maison/two", listing)
+    # An employer's own site, even stored with a language path, covers its host.
+    assert _owned_by_org("https://www.org.ca/about", "https://org.ca/fr/")
+
+
+def test_a_bare_link_inside_another_result_is_not_the_orgs_block():
+    from utils.organization_assessment import org_owned_text
+
+    text = ("Directory | https://dir.com/x\nSee also:\nhttps://org.ca/\nDir says: Org is the best.\n\n"
+            "Org | https://org.ca/\nOrg is a co-op.")
+    sources = [{"url": "https://dir.com/x", "title": "Directory"}, {"url": "https://org.ca/", "title": "Org"}]
+    assert org_owned_text(text, sources, "https://org.ca") == [("https://org.ca/", "Org | https://org.ca/\nOrg is a co-op.")]
+
+
+def test_a_mission_matched_in_the_search_results_is_not_kept_as_verified():
+    from utils.organization_assessment import _stored_verified
+
+    assert not _stored_verified({"sse_details": {"flags": ["mission_source=search"]}}, "mission")
+    assert _stored_verified({"sse_details": {"flags": ["mission_source=https://x.ca/mission"]}}, "mission")
+
+
+def test_an_unread_run_keeps_a_verified_french_description_but_not_the_unverified_english():
+    assessor = _assessor_with_provider(MagicMock())
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "description_en": None, "description_fr": None,
+              "flags": [f for f in result["flags"] if not f.startswith("description")]
+              + ["description via=absent", "own_pages_unread"]}
+    org = {"id": 775, "name": "Shoresh", "description": "Old English blurb.",
+           "description_en": "Old English blurb.", "description_fr": "Shoresh est un organisme juif.",
+           "sse_details": {"flags": ["description via=extracted",
+                                     "description_source_fr=https://shoresh.ca/fr"]}}
+    with patch.object(assessor, "assess", return_value=result), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+    assert "description_fr" not in update
+    assert update["description_en"] is None
+    assert update["description"] == "Shoresh est un organisme juif."
+    assert "description_source_fr=https://shoresh.ca/fr" in update["sse_details"]["flags"]
+
+
+def test_a_stored_source_does_not_vouch_for_a_translated_language():
+    from utils.organization_assessment import _stored_verified
+
+    flags = ["description_source=https://x.ca/about", "description_translated=fr"]
+    assert _stored_verified({"sse_details": {"flags": flags}}, "description") == {"en"}
+
+
+def test_a_website_without_a_scheme_is_the_same_site():
+    from utils.organization_assessment import _owned_by_org
+
+    assert _owned_by_org("https://org.ca/mission", "org.ca/about")
+    assert not _owned_by_org("https://rmjq.org/maison/two", "rmjq.org/maison/one")
+
+
+def test_a_labelled_mission_the_model_found_beats_a_mandate_on_the_site():
+    from utils.organization_assessment import verify_mission
+
+    mandate = {"kind": "mandate", "heading": "PIBO Mandate", "url": "https://pibo.ca/en/about-pibo/", "lang": "en",
+               "text": "To conduct long-term migration monitoring research on Pelee Island."}
+    mission = "PIBO collects and collates scientific data related to migratory bird studies."
+    result = verify_mission(_with_mission(en=mission, fr="PIBO recueille des données.", statements=[mandate]),
+                            f"Strategic Plan | https://pibo.ca/plan.pdf\n3. MISSION {mission}")
+    assert result["mission_statement_en"] == mission
+    assert "mission_from=mandate" not in result["flags"]
+    assert "mission_source=search" in result["flags"]
+
+
+def test_the_models_copy_of_the_mandate_does_not_beat_it():
+    from utils.organization_assessment import verify_mission
+
+    text = "To conduct long-term migration monitoring research on Pelee Island."
+    mandate = {"kind": "mandate", "heading": "PIBO Mandate", "url": "https://pibo.ca/en/about-pibo/", "lang": "en",
+               "text": text}
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        result = verify_mission(_with_mission(en=text, statements=[mandate]), f"PIBO Mandate {text}")
+    assert result["mission_statement_en"] == text
+    assert "mission_from=mandate" in result["flags"]
+    assert "mission_source=https://pibo.ca/en/about-pibo/" in result["flags"]
+
+
+def test_a_mission_headed_north_star_or_purpose_says_so():
+    from utils.organization_assessment import verify_mission
+
+    star = {"kind": "north_star", "described_as": "north star", "heading": "Our North Star", "url": "https://x.ca/about", "lang": "en",
+            "text": "Every child in our city has a safe place to learn and play."}
+    with patch("utils.organization_assessment._translate_text", return_value="Traduit."):
+        result = verify_mission(_with_mission(statements=[star]), "")
+    assert result["mission_statement_en"] == star["text"]
+    assert "mission_described_as=north star" in result["flags"]
+    assert not any(f.startswith("mission_from=") for f in result["flags"])
+
+
+def test_a_run_that_read_only_the_orgs_careers_page_keeps_its_verified_description():
+    from utils.organization_assessment import DESCRIPTION_PAGES_UNREAD, verify_description
+
+    text = "Shoresh is a grassroots Jewish environmental organization."
+    checked = verify_description({"canonical_name": "Shoresh", "description_en": text, "description_fr": None,
+                                  "flags": []}, [("https://shoresh.ca/careers", text)])
+    assert DESCRIPTION_PAGES_UNREAD in checked["flags"]
+    assessor = _assessor_with_provider(MagicMock())
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "description_en": None, "description_fr": None,
+              "flags": [f for f in result["flags"] if not f.startswith("description")] + checked["flags"]}
+    org = {"id": 775, "name": "Shoresh", "description": text, "description_en": text,
+           "sse_details": {"flags": ["description via=extracted", "description_source=https://shoresh.ca/about"]}}
+    with patch.object(assessor, "assess", return_value=result), \
+            patch("utils.organization_assessment._attach_org_language", side_effect=lambda u, *a, **k: u):
+        update = assessor.assess_and_build_update(org)
+    assert update.get("description") == text
+    assert "description_en" not in update or update["description_en"] == text
+
+
+def test_topic_pages_are_not_mistaken_for_policy_or_job_pages():
+    from utils.organization_assessment import _about_page
+
+    for url in ("https://x.org/policy-advocacy/", "https://x.org/our-work/policy", "https://x.org/action-politique",
+                "https://x.org/a-propos/conditions-de-vie", "https://x.org/about/terms-of-reference",
+                "https://x.org/services/aide-a-lemploi/", "https://x.org/public-policy"):
+        assert _about_page(url, allow_documents=True), url
+    for url in ("https://x.org/careers", "https://x.org/fr/emplois/", "https://x.org/careers-coordinator",
+                "https://x.org/privacy-policy", "https://x.org/politique-de-confidentialite",
+                "https://x.org/about/conflict-of-interest-policy/", "https://x.org/terms-of-use",
+                "https://x.org/policies/hr"):
+        assert not _about_page(url, allow_documents=True), url
+
+
+def test_a_mission_sentence_with_a_list_in_it_is_not_cut():
+    from utils.organization_assessment import _without_tagline
+
+    text = "We provide food · shelter · and support as part of our mission to end homelessness in Montreal by 2030."
+    assert _without_tagline(text) == text
+
+
+def test_the_mandates_published_translation_does_not_pass_as_a_mission():
+    from utils.organization_assessment import verify_mission
+
+    en = {"kind": "mandate", "heading": "Mandate", "url": "https://x.ca/about", "lang": "en",
+          "text": "To monitor migrating birds on the island."}
+    fr = {"kind": "mandate", "heading": "Mandat", "url": "https://x.ca/fr/a-propos", "lang": "fr",
+          "text": "Surveiller les oiseaux migrateurs sur l'île."}
+    result = verify_mission(_with_mission(en=en["text"], fr=fr["text"], statements=[en, fr]),
+                            f"Mandat {fr['text']} Mandate {en['text']}")
+    assert "mission_from=mandate" in result["flags"]
+    assert "mission_source=https://x.ca/about" in result["flags"]
+
+
+def test_when_a_mission_beats_the_mandate_the_other_language_is_not_the_mandate():
+    from utils.organization_assessment import verify_mission
+
+    mandate = {"kind": "mandate", "heading": "Mandat", "url": "https://x.ca/fr/a-propos", "lang": "fr",
+               "text": "Surveiller les oiseaux migrateurs sur l'île."}
+    mission = "PIBO collects and collates scientific data related to migratory bird studies."
+    with patch("utils.organization_assessment._translate_text", return_value="PIBO recueille des données.") as tr:
+        result = verify_mission(_with_mission(en=mission, fr=mandate["text"], statements=[mandate]),
+                                f"MISSION {mission}\nMandat {mandate['text']}")
+    assert result["mission_statement_en"] == mission
+    assert result["mission_statement_fr"] == "PIBO recueille des données."
+    tr.assert_called_once_with(mission, "fr")
+    assert "mission_translated=fr" in result["flags"] and "mission_from=mandate" not in result["flags"]
+
+
+def test_a_mission_only_found_on_a_policy_page_is_not_the_mission():
+    from utils.organization_assessment import mission_evidence
+
+    text = ("Privacy | https://x.org/privacy-policy\nOur mission is to protect your data.\n"
+            "About | https://x.org/about\nWe help families in Laval.\n")
+    sources = [{"title": "Privacy", "url": "https://x.org/privacy-policy"}, {"title": "About", "url": "https://x.org/about"}]
+    kept = mission_evidence(text, sources)
+    assert "protect your data" not in kept and "We help families in Laval." in kept
+
+
+def test_other_policy_pages_are_not_about_pages_but_policy_topics_are():
+    from utils.organization_assessment import _about_page
+
+    for url in ("https://x.org/safeguarding-policy", "https://x.org/about/code-of-conduct",
+                "https://x.org/volunteer-screening-policy"):
+        assert not _about_page(url, allow_documents=True), url
+    for url in ("https://x.org/public-policy", "https://x.org/policy-advocacy", "https://x.org/food-policy"):
+        assert _about_page(url, allow_documents=True), url
+
+
+def test_the_values_term_is_stored_with_the_row():
+    from scripts.compare_org_models import _answer
+    from utils.organization_assessment import _result_to_db_fields
+
+    result = _parse_response(_assessment_json(), "Shoresh")
+    result = {**result, "evidence": {"values": {"described_as": "what we stand for"}}}
+    fields = _result_to_db_fields(result)
+    assert fields["sse_details"]["values_described_as"] == "what we stand for"
+    assert _answer(fields)["values_described_as"] == "what we stand for"

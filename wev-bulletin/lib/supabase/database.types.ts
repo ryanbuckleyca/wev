@@ -288,7 +288,6 @@ export type Database = {
           has_compensation: boolean | null;
           hours_per_week: number | null;
           id: string;
-          is_remote: boolean | null;
           is_sse: boolean | null;
           job_title: string;
           language: string;
@@ -311,7 +310,7 @@ export type Database = {
           skill_phrase_embedding: unknown;
           skills: string[] | null;
           skills_rated: Json | null;
-          skills_raw: string[] | null;
+          skills_raw: Json | null;
           source_id: string;
           sse_details: Json | null;
           sse_rating: string | null;
@@ -337,7 +336,6 @@ export type Database = {
           has_compensation?: boolean | null;
           hours_per_week?: number | null;
           id?: string;
-          is_remote?: boolean | null;
           is_sse?: boolean | null;
           job_title: string;
           language?: string;
@@ -360,7 +358,7 @@ export type Database = {
           skill_phrase_embedding?: unknown;
           skills?: string[] | null;
           skills_rated?: Json | null;
-          skills_raw?: string[] | null;
+          skills_raw?: Json | null;
           source_id: string;
           sse_details?: Json | null;
           sse_rating?: string | null;
@@ -386,7 +384,6 @@ export type Database = {
           has_compensation?: boolean | null;
           hours_per_week?: number | null;
           id?: string;
-          is_remote?: boolean | null;
           is_sse?: boolean | null;
           job_title?: string;
           language?: string;
@@ -409,7 +406,7 @@ export type Database = {
           skill_phrase_embedding?: unknown;
           skills?: string[] | null;
           skills_rated?: Json | null;
-          skills_raw?: string[] | null;
+          skills_raw?: Json | null;
           source_id?: string;
           sse_details?: Json | null;
           sse_rating?: string | null;
@@ -433,6 +430,56 @@ export type Database = {
             columns: ['source_id'];
             isOneToOne: false;
             referencedRelation: 'sources';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      organization_assessment_evidence: {
+        Row: {
+          backend: string | null;
+          created_at: string;
+          fields_written: string[];
+          id: number;
+          model: string | null;
+          organization_id: number;
+          prompt_truncated: boolean | null;
+          search_query: string | null;
+          search_text: string | null;
+          sources: Json;
+          values_evidence: Json | null;
+        };
+        Insert: {
+          backend?: string | null;
+          created_at?: string;
+          fields_written?: string[];
+          id?: never;
+          model?: string | null;
+          organization_id: number;
+          prompt_truncated?: boolean | null;
+          search_query?: string | null;
+          search_text?: string | null;
+          sources?: Json;
+          values_evidence?: Json | null;
+        };
+        Update: {
+          backend?: string | null;
+          created_at?: string;
+          fields_written?: string[];
+          id?: never;
+          model?: string | null;
+          organization_id?: number;
+          prompt_truncated?: boolean | null;
+          search_query?: string | null;
+          search_text?: string | null;
+          sources?: Json;
+          values_evidence?: Json | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'organization_assessment_evidence_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
             referencedColumns: ['id'];
           },
         ];
@@ -798,7 +845,6 @@ export type Database = {
           has_compensation: boolean | null;
           hours_per_week: number | null;
           id: string | null;
-          is_remote: boolean | null;
           is_sse: boolean | null;
           job_title: string | null;
           language: string | null;
@@ -813,6 +859,8 @@ export type Database = {
           org_governance_category: string | null;
           org_governance_subtype: string | null;
           org_sector_id: string | null;
+          org_values_list: string[] | null;
+          org_values_rated: Json | null;
           organization: string | null;
           organization_id: number | null;
           province: string | null;
@@ -826,7 +874,7 @@ export type Database = {
           skill_score: number | null;
           skills: string[] | null;
           skills_rated: Json | null;
-          skills_raw: string[] | null;
+          skills_raw: Json | null;
           source: string | null;
           source_id: string | null;
           sse_details: Json | null;

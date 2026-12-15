@@ -32,6 +32,43 @@ def _without_generated_columns(payload: dict) -> dict:
     return {k: v for k, v in payload.items() if k not in _GENERATED_ORG_COLUMNS}
 
 
+def save_assessment_evidence(
+    client, org_id: int, evidence: dict | None, fields_written,
+) -> bool:
+    """Store what the model read for one assessment of *org_id*.
+
+    *evidence* is ``AssessedOrgResult["evidence"]``; *fields_written* are the
+    organizations columns this assessment actually set, so each stored field
+    can be checked against the evidence that produced it. Nothing is saved when
+    the assessment wrote nothing. Never raises: losing the record must not stop
+    the organization itself from being saved.
+    """
+    fields = sorted(set(fields_written or ()))
+    if not evidence or not fields:
+        return False
+    row = {
+        "organization_id": org_id,
+        "fields_written": fields,
+        "model": evidence.get("model"),
+        "backend": evidence.get("backend"),
+        "prompt_truncated": evidence.get("prompt_truncated"),
+        "search_query": evidence.get("search_query"),
+        "search_text": evidence.get("search_text"),
+        "sources": evidence.get("sources") or [],
+        # The values step runs every time, but its evidence only backs the
+        # stored values when this run wrote them.
+        "values_evidence": evidence.get("values") if "values_raw" in fields else None,
+    }
+    if not (row["search_text"] or row["values_evidence"]):
+        return False
+    try:
+        client.table("organization_assessment_evidence").insert(row).execute()
+        return True
+    except Exception as exc:  # noqa: BLE001 - evidence is best effort
+        logger.warning("save_assessment_evidence failed for org_id=%s: %s", org_id, exc)
+        return False
+
+
 def escape_like(s: str) -> str:
     """Escape % and _ for ILIKE so they're treated literally.
 
@@ -164,6 +201,9 @@ class OrganizationRepository:
                 "OrganizationRepository: find_existing_slugs failed: %s", exc
             )
             return set()
+
+    def save_assessment_evidence(self, org_id: int, evidence: dict | None, fields_written) -> bool:
+        return save_assessment_evidence(self._supabase, org_id, evidence, fields_written)
 
     def insert(self, row: dict) -> dict | None:
         row = _without_generated_columns(row)

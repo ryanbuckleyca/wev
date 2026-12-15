@@ -9,7 +9,11 @@ def _make_job():
         "job_title": "Test Job",
         "organization": "Test Org",
         "listing_url": "https://example.com/jobs/test-job",
-        "description": "A job description.",
+        "description": (
+            "The coordinator plans weekly youth programs, supervises volunteers, "
+            "tracks the budget with the director, reports to funders each quarter "
+            "and welcomes new families to the centre."
+        ),
         "date_posted": "2026-03-01",
         "close_date": None,
         "location": "Montreal, QC",
@@ -144,6 +148,80 @@ def test_save_job_returns_none_id_on_missing_fields(mock_sb):
     status, job_id = save_job({"listing_url": "https://example.com/x"}, "source-id")
     assert status == "skipped"
     assert job_id is None
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db.supabase")
+def test_save_job_skips_empty_description_on_insert(mock_sb, mock_find, mock_env):
+    """New inserts with empty description must not land thin rows."""
+    from utils.db import save_job
+
+    job = _make_job()
+    job["description"] = ""
+    status, job_id = save_job(job, "source-id")
+    assert status == "skipped"
+    assert job_id is None
+    mock_sb.table.return_value.insert.assert_not_called()
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db.supabase")
+def test_save_job_holds_thin_posting_on_insert(mock_sb, mock_find, mock_env):
+    """A new posting that is only the board's details block is held, not saved."""
+    from utils.db import save_job
+
+    job = _make_job()
+    job["description"] = (
+        "Domaine: Santé et services sociaux 35h semaine heures / semaine "
+        "Jour, Temps plein Emploi Permanent En présentiel"
+    )
+    status, job_id = save_job(job, "source-id")
+    assert status == "held"
+    assert job_id is None
+    mock_sb.table.return_value.insert.assert_not_called()
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db.supabase")
+def test_save_job_skips_unknown_title_on_insert(mock_sb, mock_find, mock_env):
+    """Placeholder titles like Unknown are treated as missing on insert."""
+    from utils.db import save_job
+
+    job = _make_job()
+    job["job_title"] = "Unknown"
+    status, job_id = save_job(job, "source-id")
+    assert status == "skipped"
+    assert job_id is None
+    mock_sb.table.return_value.insert.assert_not_called()
+
+
+def test_build_update_row_preserves_description_when_scrape_empty(monkeypatch):
+    """Override must not wipe a stored description with empty scrape output."""
+    monkeypatch.setenv("SHOULD_SUMMARIZE", "0")
+    monkeypatch.setenv("SHOULD_CLASSIFY", "0")
+    monkeypatch.setenv("SHOULD_GEOCODE", "0")
+    monkeypatch.setenv("SHOULD_TAG_SKILLS", "0")
+    from utils.db import _build_update_row
+
+    job = _make_job()
+    job["description"] = ""
+    job["job_title"] = "Unknown"
+    existing = {
+        "id": "existing-uuid",
+        "listing_url": job["listing_url"],
+        "job_title": "Original Title",
+        "description": "Original full description",
+        "summary": None,
+        "sse_rating": None,
+        "sse_details": None,
+        "is_sse": None,
+    }
+    row = _build_update_row(job, "source-id", existing)
+    assert row["description"] == "Original full description"
+    assert row["job_title"] == "Original Title"
 
 
 @patch("utils.db.supabase")

@@ -31,7 +31,7 @@ from scrapers.registry import (
 from utils.db import fetch_all_rows, get_supabase_url, log_scrape_run, save_job, supabase
 from utils.env import is_truthy_env
 from utils.log import scraper_log as _log
-from utils.url import add_url_dedup_variants, normalize_listing_url
+from utils.url import add_url_dedup_variants, listings_base_for_log, normalize_listing_url
 
 os.environ['PLAYWRIGHT_SYNC_MODE'] = '1'
 
@@ -193,7 +193,6 @@ class ScraperOrchestrator:
         _log("--- Environment Status ---")
         self._log_feature_status("SHOULD_OVERRIDE_EXISTING", "Overriding existing entries")
         self._log_tagging_status("SHOULD_TAG_SKILLS", "Skills tagging", "SHOULD_RE_TAG_SKILLS")
-        self._log_tagging_status("SHOULD_TAG_VALUES", "Values tagging", "SHOULD_RE_TAG_VALUES")
         if self.dry_run:
             mode = " (COMPARE ONLY)" if self.compare_only else ""
             _log(f"MODE: DRY RUN{mode}")
@@ -355,12 +354,20 @@ class ScraperOrchestrator:
             scraper.existing_urls = self.existing_urls
 
             jobs = scraper.fetch_jobs()
-            _log(f"Found {len(jobs)} jobs.")
+            _log(
+                f"Found {len(jobs)} jobs on "
+                f"{listings_base_for_log(source.get('url'))}"
+            )
 
             source_summary = self._save_or_compare_jobs(jobs, source)
-            warnings = getattr(scraper, "fetch_warnings", None) or []
+            warnings = list(getattr(scraper, "fetch_warnings", None) or [])
+            from utils.job_quality import quality_warning_for_batch
+            quality_warning = quality_warning_for_batch(jobs)
+            if quality_warning:
+                _log(f"  ⚠️  {quality_warning}")
+                warnings.append(quality_warning)
             if warnings:
-                source_summary["warnings"] = list(warnings)
+                source_summary["warnings"] = warnings
             self.results.summary.append(source_summary)
 
             if "job_ids" in source_summary:
@@ -386,11 +393,19 @@ class ScraperOrchestrator:
 
         results = []
         job_ids = []
+        held = []
         for job in jobs:
             try:
                 result, job_id = save_job(job, source["id"], resolver=self.resolver)
                 results.append(result)
-                if result not in ["skipped", "error"]:
+                if result == "held":
+                    held.append({
+                        "url": job.get("listing_url"),
+                        "title": job.get("job_title"),
+                        "organization": job.get("organization"),
+                        "attachments": (job.get("extra") or {}).get("attachments") or [],
+                    })
+                if result not in ["skipped", "held", "error"]:
                     add_url_dedup_variants(job.get("listing_url"), self.existing_urls)
                     if job_id:
                         job_ids.append(job_id)
@@ -408,6 +423,7 @@ class ScraperOrchestrator:
             "jobs_added": added,
             "jobs_updated": updated,
             "job_ids": job_ids,
+            "held": held,
         }
 
     def _run_simple_dry_run(self, jobs: List[Dict[str, Any]], source: Dict[str, Any]) -> Dict[str, Any]:
@@ -467,8 +483,9 @@ class ScraperOrchestrator:
     def _run_post_scrape_tasks(self):
         _log(f"\nRunning post-scrape tasks for {len(self.results.all_job_ids)} jobs...")
 
-        # Unified Post-Processor (Classifier, Values, Summary)
-        if any(is_truthy_env(f) for f in ["SHOULD_CLASSIFY", "SHOULD_TAG_VALUES", "SHOULD_SUMMARIZE"]):
+        # Unified Post-Processor (Classifier, Summary). Work values are not
+        # tagged per job: a job's values are its employer's.
+        if any(is_truthy_env(f) for f in ["SHOULD_CLASSIFY", "SHOULD_SUMMARIZE"]):
             try:
                 from scripts.unified_post_processor import ProcessingOptions, process_jobs_unified
                 result = process_jobs_unified(ProcessingOptions(job_ids=self.results.all_job_ids))
@@ -546,25 +563,45 @@ class ScraperOrchestrator:
                     f"{warn_suffix}"
                 )
             else:
+                held_suffix = f", Held {len(s['held'])}" if s.get("held") else ""
                 _log(
                     f"- {source}: Added {s['jobs_added']}, Updated {s['jobs_updated']}"
-                    f"{warn_suffix}"
+                    f"{held_suffix}{warn_suffix}"
                 )
+        held = [(s["source"], h) for s in self.results.summary for h in s.get("held") or []]
+        if held:
+            _log("-" * 40)
+            _log(f"NEEDS MANUAL REVIEW: {len(held)} new posting(s) held, not saved")
+            _log("  Too little posting text to use (an empty page, a file name, or only")
+            _log("  the board's details block). Check each link: the description may be")
+            _log("  in an attached file, or missing.")
+            for source, h in held:
+                _log(f"  - [{source}] {h.get('title') or '?'} | {h.get('organization') or '?'}")
+                _log(f"    {h.get('url')}")
+                for a in h.get("attachments") or []:
+                    where = a.get("r2") or a.get("local") or "not kept"
+                    _log(f"    attachment ({a.get('status')}): {a.get('url')} -> {where}")
 
     def _handle_source_error(self, e: Exception, scraper, source_name: str):
         _log(f"❌ Error scraping {source_name}: {e}")
         traceback.print_exc()
         self.results.summary.append({"source": source_name, "error": str(e)})
-        self._capture_error_screenshot(scraper, source_name)
+        self._capture_error_screenshot(scraper, source_name, reason=str(e))
 
-    def _capture_error_screenshot(self, scraper, source_name: str):
+    def _capture_error_screenshot(self, scraper, source_name: str, reason: str | None = None):
         if not scraper:
             return
         page = getattr(scraper, "page", None) or getattr(scraper, "listings_page", None)
         if page:
             try:
                 from utils.storage import capture_and_upload_error_screenshot
-                capture_and_upload_error_screenshot(page, supabase, get_supabase_url(), source_name)
+                capture_and_upload_error_screenshot(
+                    page,
+                    supabase,
+                    get_supabase_url(),
+                    source_name,
+                    reason=reason,
+                )
             except Exception as se:
                 _log(f"  Warning: Could not capture screenshot: {se}")
 
@@ -706,7 +743,7 @@ def main():
     if args.dry_run or args.compare:
         os.environ["DRY_RUN"] = "1"
         # Disable LLM expensive steps in dry run by default
-        for flag in ["SHOULD_SUMMARIZE", "SHOULD_CLASSIFY", "SHOULD_TAG_VALUES", "SHOULD_TAG_SKILLS"]:
+        for flag in ["SHOULD_SUMMARIZE", "SHOULD_CLASSIFY", "SHOULD_TAG_SKILLS"]:
             if os.environ.get(flag) is None:
                 os.environ[flag] = "0"
     if args.compare:

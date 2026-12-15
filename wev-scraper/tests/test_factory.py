@@ -618,3 +618,78 @@ def test_sse_fallback_raises_when_tavily_grounding_fails():
         with pytest.raises(TavilyGroundingError, match="usage limit exceeded"):
             provider.complete("prompt", task="sse", search_query="q")
 
+
+
+def _tavily_with_sources(text: str, sources: list[dict]):
+    def fetch(query, **kwargs):
+        kwargs["sources_out"].extend(sources)
+        return text
+    return fetch
+
+
+def test_evidence_sink_records_what_the_answering_ollama_backend_read():
+    """Ollama gets a shorter excerpt: record that excerpt, its sources, and its model."""
+    failing = []
+    for _ in range(3):
+        backend = MagicMock()
+        backend.is_available.return_value = True
+        backend.complete.side_effect = LLMProviderError("503 overloaded")
+        failing.append(backend)
+    ollama = MagicMock()
+    ollama.is_available.return_value = True
+    ollama.complete.return_value = '{"ok": true}'
+    ollama.model = "mistral"
+
+    first = "First | https://first.org/a\n" + "alpha " * 10
+    second = "Second | https://second.org/b\n" + "beta " * 200
+    sources = [{"url": "https://first.org/a", "title": "First", "preferred": False},
+               {"url": "https://second.org/b", "title": "Second", "preferred": False}]
+    sink: list[dict] = []
+
+    with patch("llm.gemini_fallback.GeminiProvider") as mock_gemini, \
+         patch("llm.gemini_fallback.GroqProvider", return_value=failing[2]), \
+         patch("llm.gemini_fallback.LocalGroundedProvider", return_value=ollama), \
+         patch("llm.gemini_fallback.fetch_tavily_context",
+               side_effect=_tavily_with_sources(f"{first}\n\n{second}", sources)), \
+         patch("llm.gemini_fallback.is_tavily_available", return_value=True), \
+         patch("llm.gemini_fallback.ollama_evidence_budget", return_value=len(first) + 5), \
+         patch.dict("os.environ", {"USE_GOOGLE_SEARCH_GROUNDING": "0"}, clear=False):
+        mock_gemini.side_effect = failing[:2]
+        provider = SSEFallbackProvider()
+        provider.complete("prompt", system="sys", task="sse", search_query="q",
+                          evidence_sink=sink)
+
+    assert len(sink) == 1
+    record = sink[0]
+    assert record["backend"] == "ollama"
+    assert record["model"] == "mistral"
+    assert "https://second.org/b" not in record["text"]
+    assert [s["url"] for s in record["sources"]] == ["https://first.org/a"]
+    assert record["prompt_truncated"] is False
+
+
+def test_evidence_sink_records_the_full_evidence_when_gemini_answers():
+    flash = MagicMock()
+    flash.is_available.return_value = True
+    flash.complete.return_value = '{"ok": true}'
+    ollama = MagicMock()
+    ollama.is_available.return_value = False
+    sources = [{"url": "https://first.org/a", "title": "First", "preferred": True}]
+    sink: list[dict] = []
+
+    with patch("llm.gemini_fallback.GeminiProvider") as mock_gemini, \
+         patch("llm.gemini_fallback.LocalGroundedProvider", return_value=ollama), \
+         patch("llm.gemini_fallback.fetch_tavily_context",
+               side_effect=_tavily_with_sources("First | https://first.org/a\nalpha", sources)), \
+         patch("llm.gemini_fallback.is_tavily_available", return_value=True), \
+         patch.dict("os.environ", {"USE_GOOGLE_SEARCH_GROUNDING": "0"}, clear=False):
+        mock_gemini.side_effect = [flash, MagicMock()]
+        provider = SSEFallbackProvider()
+        provider.complete("prompt", system="sys", task="sse", search_query="q",
+                          evidence_sink=sink)
+
+    record = sink[0]
+    assert record["backend"] == DEFAULT_GEMINI_PRIMARY
+    assert record["model"] == DEFAULT_GEMINI_PRIMARY
+    assert record["text"] == "First | https://first.org/a\nalpha"
+    assert record["sources"] == sources

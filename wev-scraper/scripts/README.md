@@ -36,19 +36,23 @@ python -m scripts.tag_esco_skills_vector --prod
 
 The primary post-processor. Called automatically by `scrape.py` after each scrape. Can also be run directly.
 
-One LLM call per batch extracts **summary**, **work values**, and **SSE classification** together.
+One LLM call per batch extracts **summary**, **skills**, and **SSE classification** together.
+
+Work values are **not** read from postings. A job's values are its employer's:
+`organizations.values_list` / `values_rated`, filled by the organization
+assessment from the employer's own website. Matching and job cards read them
+through the job's `organization_id`.
 
 ```bash
 python scripts/unified_post_processor.py --task all
 python scripts/unified_post_processor.py --task summary
-python scripts/unified_post_processor.py --task values
 python scripts/unified_post_processor.py --task sse
 python scripts/unified_post_processor.py --task all --page-limit 50
 python scripts/unified_post_processor.py --job-id <uuid>
 python scripts/unified_post_processor.py --dry-run --verbose
 ```
 
-`--task` options: `all`, `summary`, `values`, `sse`
+`--task` options: `all`, `summary`, `sse`, `language`, `skills`, `terms`
 
 Jobs that already have data for the requested task are skipped unless the relevant reprocess flag is set.
 
@@ -61,24 +65,24 @@ SSE classification only. Each job gets its own Gemini API call with Google Searc
 Requires `GEMINI_API_KEY`.
 
 ```bash
-python scripts/classify_existing_jobs.py
-python scripts/classify_existing_jobs.py --limit 50
-python scripts/classify_existing_jobs.py --job-id <uuid>
-python scripts/classify_existing_jobs.py --delay 1.0
-python scripts/classify_existing_jobs.py --quiet
-SHOULD_RE_CLASSIFY=1 python scripts/classify_existing_jobs.py
+python -m scripts.classify_existing_jobs
+python -m scripts.classify_existing_jobs --limit 50
+python -m scripts.classify_existing_jobs --job-id <uuid>
+python -m scripts.classify_existing_jobs --delay 1.0
+python -m scripts.classify_existing_jobs --quiet
+SHOULD_RE_CLASSIFY=1 python -m scripts.classify_existing_jobs
 ```
 
 ---
 
 ## geocode_existing_jobs.py
 
-Re-parses location strings using LLM to populate `municipality`, `province`, `is_remote`, and `work_type`. Requires `SHOULD_GEOCODE=1`.
+Re-parses location strings using LLM to populate `municipality`, `province`, and `work_type`. Requires `SHOULD_GEOCODE=1`.
 
 ```bash
-SHOULD_GEOCODE=1 python scripts/geocode_existing_jobs.py
-SHOULD_GEOCODE=1 python scripts/geocode_existing_jobs.py --limit 50
-SHOULD_GEOCODE=1 python scripts/geocode_existing_jobs.py --prod
+SHOULD_GEOCODE=1 python -m scripts.geocode_existing_jobs
+SHOULD_GEOCODE=1 python -m scripts.geocode_existing_jobs --limit 50
+SHOULD_GEOCODE=1 python -m scripts.geocode_existing_jobs --prod
 ```
 
 ---
@@ -87,7 +91,7 @@ SHOULD_GEOCODE=1 python scripts/geocode_existing_jobs.py --prod
 
 `job_matches` is maintained by **Postgres triggers** when `profiles` / `jobs` change. Implementation details: **`wev-bulletin/lib/match-calculator.ts`** and **`wev-bulletin/supabase/migrations/`**.
 
-**Scraper:** persist **`jobs.values` and `jobs.values_rated`** when tagging (`llm/unified_provider.py`, `scripts/tag_job_values.py`, **`unified_post_processor.py`**) so job-side confidence is used.
+**Values:** matching scores the employer's values (`organizations.values_list` / `values_rated`). Changing an organization's values re-scores its SSE jobs (`trg_org_values_changed`); `jobs.values` is no longer read or written.
 
 ### calculate_matches.py
 
@@ -98,10 +102,10 @@ Calls **`recalculate_matches_for_user` / `recalculate_matches_for_job`** over th
 - `--all` — RPC per profile (expensive); optional **`--limit`** caps how many profiles are processed.
 
 ```bash
-python scripts/calculate_matches.py --user-id <uuid>
-python scripts/calculate_matches.py --job-id <uuid>
-python scripts/calculate_matches.py --all
-python scripts/calculate_matches.py --all --limit 500
+python -m scripts.calculate_matches --user-id <uuid>
+python -m scripts.calculate_matches --job-id <uuid>
+python -m scripts.calculate_matches --all
+python -m scripts.calculate_matches --all --limit 500
 ```
 
 ### match_recent_jobs.py
@@ -197,10 +201,10 @@ Keys: `1..N` keep that row, `k 1 2` keep several and delete the rest,
 Finds duplicate jobs by `listing_url` and deletes all but the row with the most data.
 
 ```bash
-python scripts/cleanup_job_duplicates.py --dry-run
-python scripts/cleanup_job_duplicates.py
-python scripts/cleanup_job_duplicates.py --prod --dry-run
-python scripts/cleanup_job_duplicates.py --prod
+python -m scripts.cleanup_job_duplicates --dry-run
+python -m scripts.cleanup_job_duplicates
+python -m scripts.cleanup_job_duplicates --prod --dry-run
+python -m scripts.cleanup_job_duplicates --prod
 ```
 
 ---
@@ -215,9 +219,23 @@ python scripts/cleanup_job_duplicates.py --prod
 | `SHOULD_RE_GEOCODE=1`        | Re-geocode already-geocoded jobs           |
 | `SHOULD_SUMMARIZE=1`         | Generate summaries                         |
 | `SHOULD_RE_SUMMARIZE=1`      | Regenerate existing summaries              |
-| `SHOULD_TAG_VALUES=1`        | Tag work values                            |
-| `SHOULD_RE_TAG_VALUES=1`     | Retag existing values                      |
 | `SHOULD_TAG_SKILLS=1`        | Tag ESCO skills via vector embeddings      |
 | `SHOULD_RE_TAG_SKILLS=1`     | Retag jobs that already have skills        |
 | `SHOULD_OVERRIDE_EXISTING=1` | Overwrite existing jobs on scrape          |
 | `CONFIRM_PROD_RUN=YES`       | Skip interactive prompt for `--prod` in CI |
+
+---
+
+## report_thin_postings.py
+
+Read-only. Lists saved jobs with too little posting text to use (under
+`MIN_POSTING_CHARS` in `utils/job_quality.py`, after removing the job board's
+details block), with their links, so a person can check each one. New postings
+like these are held at scrape time and listed under "NEEDS MANUAL REVIEW" in the
+scrape summary instead of being saved.
+
+```bash
+python -m scripts.report_thin_postings              # test database
+python -m scripts.report_thin_postings --csv thin.csv
+python -m scripts.report_thin_postings --prod
+```

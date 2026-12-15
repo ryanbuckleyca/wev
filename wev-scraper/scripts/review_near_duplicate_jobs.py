@@ -58,7 +58,7 @@ _JOB_COLUMNS = (
     "id, organization, organization_id, job_title, listing_url, date_posted, "
     "close_date, description, summary, values, scraped_at, location, "
     "municipality, province, lat, lng, geocode_accuracy_type, source_id, wage, "
-    "unit_text, min_value, max_value, employment_type, work_type, is_remote"
+    "unit_text, min_value, max_value, employment_type, work_type"
 )
 
 _GEO_FIELDS = (
@@ -174,10 +174,6 @@ def _work_label(job: dict) -> str:
     wt = (job.get("work_type") or "").strip()
     if wt:
         parts.append(wt)
-    if job.get("is_remote") is True:
-        parts.append("remote")
-    elif job.get("is_remote") is False and wt != "office":
-        parts.append("not-remote")
     return ", ".join(parts) if parts else "—"
 
 

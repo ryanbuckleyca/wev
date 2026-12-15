@@ -8,7 +8,7 @@ from settings import get_supabase_settings
 from utils.env import is_truthy_env
 from utils.location_parser import looks_like_us_location
 from utils.log import scraper_log
-from utils.url import get_listing_url_variant
+from utils.url import get_listing_url_variant, short_listing_url_for_log
 
 
 @lru_cache(maxsize=1)
@@ -85,9 +85,6 @@ def _job_row(job, source_id, *, organization_id=None):
     _wt = job.get("work_type")
     if _wt not in ("remote", "hybrid", "office"):
         _wt = "office"
-    _remote = job.get("is_remote")
-    if _remote is None:
-        _remote = False
 
     row = {
         "source_id": source_id,
@@ -99,10 +96,10 @@ def _job_row(job, source_id, *, organization_id=None):
         "lat": job.get("lat"),
         "lng": job.get("lng"),
         "geocode_accuracy_type": job.get("geocode_accuracy_type"),
-        "is_remote": _remote,
         "work_type": _wt,
-        "date_posted": job["date_posted"],
-        "close_date": job["close_date"],
+        # "" is not a date: the database rejects it, so no date is None.
+        "date_posted": (job.get("date_posted") or "").strip() or None,
+        "close_date": (job.get("close_date") or "").strip() or None,
         "listing_url": job["listing_url"],
         "description": job["description"],
         "summary": job.get("summary"),
@@ -112,7 +109,6 @@ def _job_row(job, source_id, *, organization_id=None):
         "sse_rating": job.get("sse_rating"),
         "sse_details": job.get("sse_details"),
         "is_sse": job.get("is_sse"),
-        "values": job.get("values") or [],
         "skills": job.get("skills") or [],
         "language": job.get("language") or "en",
         "organization_id": organization_id,
@@ -170,7 +166,11 @@ def _extract_response_data(response):
     return data if isinstance(data, dict) else None
 
 
-_EXISTING_JOB_COLUMNS = "id, listing_url, summary, sse_rating, sse_details, is_sse"
+# job_title/description are loaded so override updates can preserve them when
+# a scrape returns empty or placeholder values (see preserve_core_fields_on_empty_scrape).
+_EXISTING_JOB_COLUMNS = (
+    "id, listing_url, job_title, description, summary, sse_rating, sse_details, is_sse, skills_raw"
+)
 
 
 def _find_existing_job(job):
@@ -312,6 +312,23 @@ def _build_update_row(job, source_id, existing_data, *, organization_id=None):
     from utils.field_management import build_update_row_with_field_preservation
     row = build_update_row_with_field_preservation(row, source_id, existing_data)
 
+    # Core scrape fields are not in field_management groups — never wipe a good
+    # title/description with empty or placeholder scrape output on override.
+    from utils.job_quality import preserve_core_fields_on_empty_scrape
+    row = preserve_core_fields_on_empty_scrape(row, existing_data)
+    # A re-scrape that found no date keeps the stored one.
+    for column in ("date_posted", "close_date"):
+        if row.get(column) is None:
+            row.pop(column, None)
+
+    # A thin posting stored no skills ([] counts as done). When a re-scrape
+    # brings real posting text, extract them again (NULL = not extracted yet).
+    from utils.job_quality import MIN_POSTING_CHARS, posting_text
+    if (existing_data.get("skills_raw") == []
+            and len(posting_text(existing_data.get("description"))) < MIN_POSTING_CHARS
+            and len(posting_text(row.get("description"))) >= MIN_POSTING_CHARS):
+        row["skills_raw"] = None
+
     # When resolution returned nothing, drop organization_id so existing
     # DB value is preserved rather than overwritten with NULL.
     if organization_id is None:
@@ -325,6 +342,10 @@ def save_job(job, source_id, *, resolver=None):
     If SHOULD_OVERRIDE_EXISTING is set, update the exact-URL row instead of skipping.
     Near-duplicates with a different URL are always skipped (never overwrite the other row).
 
+    New inserts also require a usable title and non-empty description so a
+    partial layout break cannot land thin rows. Overrides may still run with
+    thin scrapes; empty title/description are preserved from the existing row.
+
     Args:
         job: Job dict from the scraper.
         source_id: Source UUID.
@@ -332,23 +353,32 @@ def save_job(job, source_id, *, resolver=None):
             is resolved and written to the row. Callers that omit resolver
             continue to work unchanged.
 
-    Returns a tuple (status, job_id) where status is "added", "updated", "skipped", or "error",
-    and job_id is the DB uuid (or None if skipped/error).
+    New inserts whose posting text is too thin to use are not saved but
+    "held" for a person to check (utils.job_quality.review_hold_reason).
+
+    Returns a tuple (status, job_id) where status is "added", "updated",
+    "skipped", "held", or "error", and job_id is the DB uuid (or None if
+    skipped/held/error).
     """
     if not job.get("organization") or not job.get("job_title") or not job.get("listing_url"):
-        scraper_log(f"Skipping job due to missing required fields: {job.get('listing_url') or 'no_url'}")
+        listing = job.get("listing_url")
+        scraper_log(
+            "Skipping job due to missing required fields: "
+            f"{short_listing_url_for_log(listing) if listing else 'no_url'}"
+        )
         return "skipped", None
 
     # Canada-only board: drop explicit US locations regardless of source URL.
     # (Geocodio Canada-bias otherwise maps them to lookalikes like Boiestown NB.)
     if looks_like_us_location(job.get("location")):
         scraper_log(
-            f"Skipping US job: {job.get('listing_url')} "
+            f"Skipping US job: {short_listing_url_for_log(job.get('listing_url'))} "
             f"(location={job.get('location')!r})"
         )
         return "skipped", None
 
-    scraper_log(f"Checking for existing job with URL: {job['listing_url']}")
+    short_url = short_listing_url_for_log(job["listing_url"])
+    scraper_log(f"Checking for existing job with URL: {short_url}")
     try:
         existing_data = _find_existing_job(job)
         if existing_data:
@@ -360,8 +390,22 @@ def save_job(job, source_id, *, resolver=None):
     if existing_data:
         override_mode = is_truthy_env("SHOULD_OVERRIDE_EXISTING")
         if not override_mode:
-            scraper_log(f"Job already exists, skipping (SHOULD_OVERRIDE_EXISTING=0): {job['listing_url']}")
+            scraper_log(
+                f"Job already exists, skipping (SHOULD_OVERRIDE_EXISTING=0): {short_url}"
+            )
             return "skipped", None
+    else:
+        from utils.job_quality import insert_completeness_issues, review_hold_reason
+        quality_issues = insert_completeness_issues(job)
+        if quality_issues:
+            scraper_log(
+                f"Skipping incomplete job ({', '.join(quality_issues)}): {short_url}"
+            )
+            return "skipped", None
+        hold = review_hold_reason(job)
+        if hold:
+            scraper_log(f"Holding job for manual review ({hold}): {short_url}")
+            return "held", None
 
     # Resolve organization — we're about to write (insert or update)
     organization_id = None
@@ -380,11 +424,13 @@ def save_job(job, source_id, *, resolver=None):
         )
 
     if existing_data:
-        scraper_log(f"Job already exists, overwriting (SHOULD_OVERRIDE_EXISTING=1): {job['listing_url']}")
+        scraper_log(
+            f"Job already exists, overwriting (SHOULD_OVERRIDE_EXISTING=1): {short_url}"
+        )
         try:
             row = _build_update_row(job, source_id, existing_data, organization_id=organization_id)
             supabase.table("jobs").update(row).eq("id", existing_data["id"]).execute()
-            scraper_log(f"✅ Successfully overwrote existing job: {job['listing_url']}")
+            scraper_log(f"✅ Successfully overwrote existing job: {short_url}")
             return "updated", existing_data["id"]
         except Exception as e:
             scraper_log(f"❌ Error overwriting job: {e}")
@@ -402,17 +448,18 @@ def save_job(job, source_id, *, resolver=None):
         scraper_log(f"Error checking for near-duplicate job (proceeding with insert): {e}")
         near = None
     if near:
+        near_url = short_listing_url_for_log(near.get("listing_url"))
         scraper_log(
             f"Near-duplicate of existing job {near.get('id')} "
-            f"({near.get('listing_url')}), skipping insert: {job['listing_url']}"
+            f"({near_url}), skipping insert: {short_url}"
         )
         return "skipped", None
 
-    scraper_log(f"Inserting new job: {job['listing_url']}")
+    scraper_log(f"Inserting new job: {short_url}")
     try:
         resp = supabase.table("jobs").insert(_job_row(job, source_id, organization_id=organization_id)).execute()
         inserted_id = (resp.data or [{}])[0].get("id") if resp.data else None
-        scraper_log(f"Successfully inserted new job: {job['listing_url']}")
+        scraper_log(f"Successfully inserted new job: {short_url}")
         return "added", inserted_id
     except Exception as e:
         err_str = str(e)
@@ -424,7 +471,7 @@ def save_job(job, source_id, *, resolver=None):
                 try:
                     row = _build_update_row(job, source_id, existing, organization_id=organization_id)
                     supabase.table("jobs").update(row).eq("id", existing["id"]).execute()
-                    scraper_log(f"Updated existing job after insert conflict: {job['listing_url']}")
+                    scraper_log(f"Updated existing job after insert conflict: {short_url}")
                     return "updated", existing["id"]
                 except Exception as e2:
                     scraper_log(f"Failed to update existing row after insert conflict: {e2}")

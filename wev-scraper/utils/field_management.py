@@ -45,18 +45,10 @@ def get_field_groups():
 
         # Work type detection (from location text analysis)
         "work_type": {
-            "fields": ["work_type", "is_remote"],
+            "fields": ["work_type"],
             "process_flag": "SHOULD_GEOCODE",  # These are processed in normalize_job_data
             "reprocess_flag": "SHOULD_RE_GEOCODE",  # Follow same logic as geocoding
             "description": "Work type detection from location text (remote/hybrid/office)"
-        },
-
-        # Values tagging fields
-        "values": {
-            "fields": ["values"],
-            "process_flag": "SHOULD_TAG_VALUES",
-            "reprocess_flag": "SHOULD_RE_TAG_VALUES",
-            "description": "Work values tagging using predefined taxonomy"
         },
 
         # Skills tagging fields

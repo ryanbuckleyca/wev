@@ -21,7 +21,11 @@ def _make_job(url="https://example.com/jobs/123", org="Acme", title="Widget Make
         "date_posted": "2026-03-01",
         "close_date": None,
         "listing_url": url,
-        "description": "A great job.",
+        "description": (
+            "The coordinator plans weekly youth programs, supervises volunteers, "
+            "tracks the budget with the director, reports to funders each quarter "
+            "and welcomes new families to the centre."
+        ),
         "employment_type": "Full-time",
         "wage": "$60,000",
     }

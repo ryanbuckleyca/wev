@@ -66,3 +66,34 @@ def test_has_next_page(page):
     
     page.set_content('<div>No button</div>')
     assert scraper.has_next_page(page) is False
+
+
+def _card(slug, host, *, grid_item=True):
+    inner = f"""
+        <div class="elementor-widget-wrap">
+            <h4 class="elementor-heading-title"><a href="/{slug}/">{slug}</a></h4>
+            <ul class="elementor-icon-list-items">
+                <li class="elementor-icon-list-item">
+                    <span class="elementor-icon-list-text"><span class="sr-only-text">Hosted by: </span>{host}</span>
+                </li>
+            </ul>
+        </div>"""
+    return f'<div class="jet-listing-grid__item">{inner}</div>' if grid_item else inner
+
+
+def test_get_listing_data_reads_each_jobs_own_card(page):
+    """The live board nests every card inside one outer widget wrap; each job
+    must get its own card's employer, not the last card's."""
+    scraper = CSIScraper(make_source())
+    cards = _card("job1", "NABORS") + _card("job2", "Evergreen") + _card("job3", "Equality Fund")
+    page.set_content(f'<div class="elementor-widget-wrap"><div class="jet-listing-grid">{cards}</div></div>')
+    hosts = [scraper.get_listing_data(a)["organization"] for a in page.locator("h4 a").all()]
+    assert hosts == ["NABORS", "Evergreen", "Equality Fund"]
+
+
+def test_get_listing_data_nearest_wrap_without_grid_items(page):
+    scraper = CSIScraper(make_source())
+    cards = _card("job1", "NABORS", grid_item=False) + _card("job2", "Evergreen", grid_item=False)
+    page.set_content(f'<div class="elementor-widget-wrap">{cards}</div>')
+    hosts = [scraper.get_listing_data(a)["organization"] for a in page.locator("h4 a").all()]
+    assert hosts == ["NABORS", "Evergreen"]

@@ -44,6 +44,8 @@
     "process": "npx tsx wev-scraper/run.ts unified-post",
     "process:local": "npm run process -- --env local",
     "process:staging": "npm run process -- --env staging",
+    "values:backfill": "npx tsx wev-scraper/run.ts values:backfill",
+    "values:review": "npx tsx wev-scraper/run.ts values:review",
     "push:skip": "git push --no-verify",
     "restore": "npx tsx supabase/restore.ts",
     "restore:local": "npm run restore -- --env local",

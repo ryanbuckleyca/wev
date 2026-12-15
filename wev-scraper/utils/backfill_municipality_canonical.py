@@ -92,7 +92,7 @@ def backfill_accent_merges(*, apply: bool, quiet: bool) -> dict[str, int]:
             if apply:
                 supabase.table("jobs").update({"municipality": new}).eq("id", row["id"]).execute()
             if not quiet:
-                print(f"\t{'UPDATE' if apply else 'WOULD UPDATE'} {row['id']}: {old!r} -> {new!r}")
+                print(f"{'UPDATE' if apply else 'WOULD UPDATE'} {row['id']}: {old!r} -> {new!r}")
             updated += 1
 
     return {"updated": updated, "unchanged": unchanged, "merge_groups": len(merge_groups)}

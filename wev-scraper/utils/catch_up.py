@@ -1,7 +1,7 @@
 """Find and process unprocessed orgs and jobs.
 
 Reusable helpers used by scrape.py and by ad-hoc scripts like process_unprocessed.py.
-- An "unprocessed job" lacks any of: summary, values, is_sse, valid language, skills,
+- An "unprocessed job" lacks any of: summary, is_sse, valid language, skills,
   or organization_id. Skills uses the skills_raw / jobs.skills contract — see
   job_needs_skills. organization_id is resolved here, not left for a separate backfill.
 - An "unprocessed organization" lacks any of: sector_id, governance_subtype,
@@ -23,7 +23,7 @@ from typing import Any, Dict, List, NamedTuple, Tuple
 
 from utils.db import fetch_all_rows, supabase
 from utils.env import is_truthy_env
-from utils.governance_taxonomy import resolve_governance
+from utils.governance_taxonomy import EXCLUDED_SUBTYPE, resolve_governance
 from utils.log import scraper_log as _log
 
 VALID_LANGUAGES = frozenset({"en", "fr", "bilingual"})
@@ -44,6 +44,9 @@ DEFAULT_CATCH_UP_ORG_LIMIT = 20
 _ORG_BOOL_FIELDS = frozenset({"is_sse"})
 _ORG_LIST_FIELDS = frozenset({"values_list", "values_rated", "must_haves_met", "nice_to_haves_met", "skills"})
 _ORG_LANGUAGE_FIELDS = frozenset({"language"})
+# Published values (utils.org_values) are written as one unit, and only when the
+# assessment actually checked them; see filter_assessment_update_fields.
+_ORG_VALUES_GROUP = ("values_raw", "values_source_url", "values", "values_list", "values_rated")
 
 
 def _is_org_field_missing(org: Dict[str, Any], field: str) -> bool:
@@ -90,7 +93,9 @@ def job_needs_skills(job: Dict[str, Any]) -> bool:
         return True
     if not isinstance(skills_raw, list):
         return True
-    if not any(str(s).strip() for s in skills_raw):
+    from utils.skill_quotes import skill_labels
+
+    if not skill_labels(skills_raw):
         return False
     if not esco_tagging_enabled():
         return False
@@ -116,7 +121,7 @@ def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
     """Return (job, needs[]) tuples for every job that is missing post-processing fields."""
     jobs: List[dict] = fetch_all_rows(
         "jobs",
-        "id, listing_url, summary, values, is_sse, language, skills, skills_raw, "
+        "id, listing_url, summary, is_sse, language, skills, skills_raw, "
         "description, organization_id, job_title, organization, municipality, province, "
         "location, scraped_at",
         order_by="scraped_at",
@@ -127,8 +132,6 @@ def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
         needs: List[str] = []
         if not (j.get("summary") or "").strip():
             needs.append("summary")
-        if not j.get("values"):
-            needs.append("values")
         if j.get("is_sse") is None:
             needs.append("sse")
         if j.get("language") not in VALID_LANGUAGES:
@@ -140,6 +143,21 @@ def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
         if needs:
             unprocessed.append((j, needs))
     return unprocessed
+
+
+_DESCRIPTION_ABSENT_FLAG = "description via=absent"
+_OWN_PAGES_UNREAD = "own_pages_unread"  # organization_assessment.OWN_PAGES_UNREAD
+_DESCRIPTION_PAGES_UNREAD = "description_pages_unread"  # organization_assessment.DESCRIPTION_PAGES_UNREAD
+_MEMBERSHIP_PREFIXES = ("membership=", "membership_source=", "membership_unverified")
+
+
+def _description_checked_absent(org: Dict[str, Any]) -> bool:
+    """The last assessment looked and found no description in the org's own words."""
+    details = org.get("sse_details")
+    flags = details.get("flags") if isinstance(details, dict) else None
+    # Not when that assessment could not read the org's pages: nothing was checked.
+    return (isinstance(flags, list) and _DESCRIPTION_ABSENT_FLAG in flags
+            and _OWN_PAGES_UNREAD not in flags and _DESCRIPTION_PAGES_UNREAD not in flags)
 
 
 def find_missing_org_fields(org: Dict[str, Any]) -> List[str]:
@@ -156,16 +174,30 @@ def find_missing_org_fields(org: Dict[str, Any]) -> List[str]:
     # complete); only a genuinely unclassified org (null subtype) needs assessment.
     if not org.get("governance_subtype"):
         needs.append("governance_subtype")
-    desc_en = org.get("description_en") or org.get("description")
-    if not (desc_en or "").strip():
-        needs.append("description_en")
-    if not (org.get("description_fr") or "").strip():
-        needs.append("description_fr")
+    # Descriptions are the organization's own words. One that publishes none
+    # (checked: "description via=absent") is complete without one.
+    if not _description_checked_absent(org):
+        desc_en = org.get("description_en") or org.get("description")
+        if not (desc_en or "").strip():
+            needs.append("description_en")
+        if not (org.get("description_fr") or "").strip():
+            needs.append("description_fr")
     if org.get("language") not in VALID_LANGUAGES:
         needs.append("language")
-    if not org.get("values_list"):
-        needs.append("values_list")
+    # No "values" need: most organizations publish no values list, and an empty
+    # list is a complete answer. scripts/backfill_org_published_values.py fills
+    # values_raw for rows never checked (values_raw IS NULL).
     return needs
+
+
+def is_non_sse_org(org: Dict[str, Any]) -> bool:
+    """Already assessed as not social economy.
+
+    Such organizations stay out of the assessment backlog: re-assessing them
+    spends model quota on employers outside the site's focus, and the sector
+    list has no place for some of them (a provincial government, a city).
+    """
+    return org.get("governance_subtype") == EXCLUDED_SUBTYPE
 
 
 def find_unprocessed_organizations(
@@ -173,7 +205,8 @@ def find_unprocessed_organizations(
 ) -> List[Tuple[Dict[str, Any], List[str]]]:
     """Return (org, needs[]) tuples for organizations eligible for assessment.
 
-    Eligible means incomplete AND not parked. A row is parked once
+    Eligible means incomplete, not parked, and not already assessed as non
+    social economy (see ``is_non_sse_org``). A row is parked once
     assessment_skip_reason is set, which happens after any attempt that failed to
     complete it; only an admin (or include_parked) brings it back.
     """
@@ -202,6 +235,8 @@ def find_unprocessed_organizations(
         # fetch_all_rows only supports equality filters, so parked rows are
         # filtered here rather than pushed down to PostgREST.
         if not include_parked and o.get("assessment_skip_reason") is not None:
+            continue
+        if is_non_sse_org(o):
             continue
         needs = find_missing_org_fields(o)
         if needs:
@@ -240,16 +275,54 @@ class OrgAssessmentWriteResult:
     applied: bool
 
 
+def _is_description_flag(flag: object) -> bool:
+    return isinstance(flag, str) and (flag.strip().lower().startswith(("description via=", "description_"))
+                                      or flag in (_OWN_PAGES_UNREAD, _DESCRIPTION_PAGES_UNREAD))
+
+
+def _merged_description_flags(stored: list, result: list, org: Dict[str, Any], filtered: Dict[str, Any]) -> list:
+    """The row's flags with this run's description provenance.
+
+    When a locale is kept from the row (fill-only), its stored provenance
+    stays and this run's flags are scoped to the locale it wrote: a source
+    found for new English text must not certify the English already stored.
+    """
+    kept_locales = [lang for lang in ("en", "fr") if not _is_org_field_missing(org, f"description_{lang}")]
+    written = [lang for lang in ("en", "fr") if f"description_{lang}" in filtered]
+    if not (kept_locales and written):
+        return [*(f for f in stored if not _is_description_flag(f)), *(f for f in result if _is_description_flag(f))]
+    source = next((f.split("=", 1)[1] for f in result if isinstance(f, str) and f.startswith("description_source=")), None)
+    new: list = []
+    for lang in written:
+        translated = f"description_translated={lang}"
+        if translated in result:
+            new.append(translated)
+        elif source:
+            new.append(f"description_source_{lang}={source}")
+        new += [f for f in result if isinstance(f, str) and f.startswith(f"description_source_{lang}=")]
+    replaced = tuple(f"description_translated={lang}" for lang in written) + tuple(
+        f"description_source_{lang}=" for lang in written)
+    old = [f for f in stored if not (isinstance(f, str) and (f.startswith(replaced) or f == _DESCRIPTION_ABSENT_FLAG))]
+    return [*old, *dict.fromkeys(new)]
+
+
 def filter_assessment_update_fields(
     org: Dict[str, Any],
     outcome: Any,
 ) -> Dict[str, Any]:
     """Return assessor DB fields to write — only those still missing on *org*."""
-    from utils.organization_assessment import _attach_org_language, _result_to_db_fields
+    from utils.organization_assessment import (
+        AssessmentOutcome,
+        _attach_org_language,
+        _result_to_db_fields,
+        keep_stored_membership,
+    )
 
     filtered: Dict[str, Any] = {}
     if not outcome.result:
         return filtered
+    # A run that read none of the org's pages keeps its verified membership.
+    outcome = AssessmentOutcome(keep_stored_membership(outcome.result, org), getattr(outcome, "skip_reason", None))
     db_fields = _result_to_db_fields(outcome.result)
 
     # Catch-up used to skip name-based language classification; LLM public_language
@@ -277,8 +350,49 @@ def filter_assessment_update_fields(
             db_fields["sse_details"] = draft["sse_details"]
 
     for field_name, value in db_fields.items():
+        if field_name in _ORG_VALUES_GROUP:
+            continue
         if value is not None and _is_org_field_missing(org, field_name):
             filtered[field_name] = value
+
+    # Description provenance goes with the row's existing sse_details (which
+    # the fill-only filter above would otherwise keep as it was): either the
+    # page a filled description came from, or that the org was checked and
+    # publishes none, so it is complete without one.
+    # A run that read none of the org's pages checked nothing: no absence is
+    # recorded, so the org stays incomplete and is tried again.
+    result_flags = outcome.result.get("flags") or []
+    unread = _OWN_PAGES_UNREAD in result_flags or _DESCRIPTION_PAGES_UNREAD in result_flags
+    description_missing = any(_is_org_field_missing(org, f) for f in ("description_en", "description_fr"))
+    description_filled = any(f in filtered for f in ("description_en", "description_fr", "description"))
+    checked_absent = _DESCRIPTION_ABSENT_FLAG in result_flags and description_missing and not unread
+    if ((description_filled or checked_absent)
+            and "sse_details" not in filtered and isinstance(org.get("sse_details"), dict)):
+        stored = dict(org["sse_details"])
+        stored["flags"] = _merged_description_flags(stored.get("flags") or [], result_flags, org, filtered)
+        filtered["sse_details"] = stored
+
+    # Membership (who votes, for non-profits): record what this run found even
+    # when the row already has sse_details, so the review list stays current.
+    # Governance itself is not changed here (catch-up fills missing fields only).
+    membership = [f for f in result_flags if isinstance(f, str) and f.startswith(_MEMBERSHIP_PREFIXES)]
+    if membership:
+        base = filtered.get("sse_details") or org.get("sse_details")
+        if isinstance(base, dict):
+            stored = dict(base)
+            kept = [f for f in stored.get("flags") or []
+                    if not (isinstance(f, str) and f.startswith(_MEMBERSHIP_PREFIXES))]
+            stored["flags"] = [*kept, *membership]
+            stored["membership"] = (db_fields.get("sse_details") or {}).get("membership")
+            filtered["sse_details"] = stored
+
+    # Values: replace the whole group when this run checked published values
+    # and the row never had (values_raw NULL). That also clears Knowdell lists
+    # inferred by older assessments.
+    if "values_raw" in db_fields and org.get("values_raw") is None:
+        for key in _ORG_VALUES_GROUP:
+            if key in db_fields:
+                filtered[key] = db_fields[key]
 
     # is_sse defaults to false in the DB, so the missing-predicate treats it as
     # already set. Keep the boolean locked to whatever rating this write leaves
@@ -391,7 +505,10 @@ def persist_org_assessment_outcome(
 
     filtered = filter_assessment_update_fields(current, outcome)
     reason = resolve_org_skip_reason(current, outcome, filtered)
-    payload = {**filtered, "assessment_skip_reason": reason}
+    # The values group goes in a second update that requires values_raw to be
+    # NULL when it commits, so values a reviewer saved after the reload win.
+    values_part = {k: filtered[k] for k in _ORG_VALUES_GROUP if k in filtered}
+    payload = {**{k: v for k, v in filtered.items() if k not in values_part}, "assessment_skip_reason": reason}
 
     query = supabase.table("organizations").update(payload).eq("id", oid)
     query = _require_unchanged_reason(query, current.get("assessment_skip_reason"))
@@ -399,6 +516,28 @@ def persist_org_assessment_outcome(
 
     if not resp.data:
         return OrgAssessmentWriteResult(filtered, reason, False)
+    def save_evidence(written) -> None:
+        # Only fields still missing are filled, so record which ones this run
+        # set: the rest were written by an earlier assessment with its own evidence.
+        result = getattr(outcome, "result", None)
+        if result and written:
+            from utils.organization_repository import save_assessment_evidence
+
+            save_assessment_evidence(supabase, oid, result.get("evidence"), written)
+
+    if values_part:
+        try:
+            vresp = (supabase.table("organizations").update(values_part).eq("id", oid)
+                     .is_("values_raw", "null").execute())
+        except Exception:
+            # The first update is committed: keep the evidence for its fields.
+            save_evidence([k for k in filtered if k not in values_part])
+            raise
+        if not vresp.data:
+            for key in values_part:  # someone else checked the values meanwhile
+                filtered.pop(key, None)
+
+    save_evidence(list(filtered))
 
     # Reflect both the admin's concurrent edits and our own write, so callers log
     # what is actually missing now rather than what was missing at selection time.
@@ -459,7 +598,7 @@ def org_batch_limit() -> int:
 # ---------------------------------------------------------------------------
 
 _LLM_ID_CHUNK = 100
-_NON_SKILLS_NEEDS = frozenset({"summary", "values", "sse", "language"})
+_NON_SKILLS_NEEDS = frozenset({"summary", "sse", "language"})
 
 
 class OrgPassResult(NamedTuple):
@@ -722,7 +861,7 @@ def process_unprocessed_jobs(
     """Link organizations, then run the unified post-processor and ESCO tagger.
 
     Jobs that only lack organization_id are linked here. They are not sent to
-    the LLM. Jobs that need summary, values, SSE, or language go through
+    the LLM. Jobs that need summary, SSE, or language go through
     task="all". Jobs that only need skills_raw go through task="skills".
     """
     outcome = JobCatchUpResult()
@@ -1294,28 +1433,126 @@ def _retry_parked_org(row: Dict[str, Any]) -> str:
         return f"Cleared {name}, but could not read it back to assess."
     needs = find_missing_org_fields(fresh)
     if not needs:
-        return f"{name} already has a full profile."
-    result = process_unprocessed_organizations([(fresh, needs)])
+        return f"{name} already has a full profile. It is off the list."
+    before = _parked_missing_labels(fresh)
+    original_reason = row.get("assessment_skip_reason")
+    try:
+        result = process_unprocessed_organizations([(fresh, needs)])
+    except Exception as exc:  # noqa: BLE001 - put it back on the list, then report
+        # The flag was cleared above; without this the org would leave the
+        # list while the message says it stayed.
+        _park_org(fresh, original_reason)
+        return f"Tried {name} again, but it failed ({exc}). {_listing_status(row['id'])}"
+    after_row = _reload_org(row["id"]) or {}
+    still_missing = _parked_missing_labels(after_row) if after_row else before
+    filled = [label for label in before if label not in still_missing]
+    added = _added_values(filled, after_row)
+    label = name.rstrip(".")
     if result.success:
-        return f"Filled in {name}."
+        return f"Filled in {label}.{added} It is off the list."
     reason = result.parked_reasons[0] if result.parked_reasons else "unknown"
     detail = _PARKED_PLAIN.get(reason, reason)
-    return f"Tried {name} again. Still waiting: {detail}"
+    missing = (
+        f" Still missing: {', '.join(still_missing)}."
+        if still_missing else ""
+    )
+    return f"Tried {label} again. {detail}{added}{missing} {_listing_status(row['id'], after_row)}"
 
 
+_ADDED_VALUE_WIDTH = 90
+
+
+def _added_values(labels: List[str], row: Dict[str, Any]) -> str:
+    """' Added: sector → x, …' with each filled field's new value, one line each."""
+    if not labels:
+        return ""
+    field_for = {label: field for field, label in _MISSING_FIELD_LABELS.items()}
+    parts = []
+    for label in labels:
+        value = " ".join(str(row.get(field_for.get(label, ""), "") or "").split())
+        if len(value) > _ADDED_VALUE_WIDTH:
+            value = value[: _ADDED_VALUE_WIDTH - 1].rstrip() + "…"
+        parts.append(f"\n      {label} → {value}" if value else f"\n      {label}")
+    return " Added:" + "".join(parts) + "\n   "
+
+
+def _listing_status(oid: Any, row: Dict[str, Any] | None = None) -> str:
+    """Say whether the org is back on the review list, from what the DB now holds."""
+    row = row if row else _reload_org(oid)
+    if not row:
+        return "Could not check whether it is still listed."
+    if row.get("assessment_skip_reason"):
+        return "It stays listed."
+    return "It goes back to the normal assessment queue."
+
+
+# Required assessed fields → labels shown in the parked-org completeness checklist.
 _MISSING_FIELD_LABELS = {
     "sector_id": "sector",
-    "governance_subtype": "governance",
+    "governance_subtype": "governance subtype",
     "description_en": "English description",
     "description_fr": "French description",
     "language": "language",
-    "values_list": "values",
 }
+_REQUIRED_PROFILE_FIELDS = tuple(_MISSING_FIELD_LABELS.keys())
 
 
 def _parked_missing_labels(row: Dict[str, Any]) -> List[str]:
     """Human labels for the profile fields this parked org still lacks."""
     return [_MISSING_FIELD_LABELS.get(f, f) for f in find_missing_org_fields(row)]
+
+
+def _parked_present_labels(row: Dict[str, Any]) -> List[str]:
+    """Human labels for required profile fields that are already set."""
+    missing = set(find_missing_org_fields(row))
+    return [
+        _MISSING_FIELD_LABELS[field]
+        for field in _REQUIRED_PROFILE_FIELDS
+        if field not in missing
+    ]
+
+
+def _profile_completeness_lines(row: Dict[str, Any]) -> List[str]:
+    """Lines naming what is missing vs already set for a complete org profile."""
+    missing = _parked_missing_labels(row)
+    present = _parked_present_labels(row)
+    lines: List[str] = []
+    if missing:
+        lines.append("  Missing for a complete profile:")
+        lines.extend(f"    - {label}" for label in missing)
+    else:
+        lines.append(
+            "  Missing for a complete profile: (none — every required field looks filled)"
+        )
+    if present:
+        lines.append(f"  Already present: {', '.join(present)}")
+    return lines
+
+
+def _incomplete_profile_intro(row: Dict[str, Any], *, partial: bool) -> str:
+    """Short reason sentence; the checklist lists the concrete missing fields."""
+    missing = _parked_missing_labels(row)
+    multi_site = (
+        " Job posting places can differ from the organization's home base — that is fine."
+        if partial
+        else ""
+    )
+    if missing:
+        started = (
+            "Assessment started but the profile is still incomplete"
+            if partial
+            else "The profile is still incomplete"
+        )
+        return (
+            f"{started}.{multi_site} "
+            "See the checklist below. Retry the assessment, set the org place, "
+            "or set it aside."
+        )
+    # Parked as incomplete, but required columns look filled (stale flag / race).
+    return (
+        "This organization is still marked incomplete, but every required profile "
+        "field looks filled now. Retry to clear the flag, or set it aside."
+    )
 
 
 def _parked_intro(row: Dict[str, Any]) -> str:
@@ -1338,20 +1575,31 @@ def _parked_intro(row: Dict[str, Any]) -> str:
         SKIP_REASON_NO_NEW_FIELDS,
         SKIP_REASON_INCOMPLETE_BACKLOG,
     ):
-        missing = _parked_missing_labels(row)
-        still = (", ".join(missing) if missing else "some fields")
-        if reason == SKIP_REASON_PARTIAL_FILL:
-            return (
-                f"Assessment started but the profile is still incomplete "
-                f"(still needs: {still}). Job posting places can differ from the "
-                f"organization's home base — that is fine. Retry, set the org place, "
-                f"or set it aside."
-            )
-        return (
-            f"The profile is still incomplete (still needs: {still}). "
-            "Retry the assessment, set the org place, or set it aside."
+        return _incomplete_profile_intro(
+            row, partial=(reason == SKIP_REASON_PARTIAL_FILL)
         )
-    return _parked_sentence(row) + " You can try the assessment again or set it aside."
+    return (
+        _parked_sentence(row)
+        + " You can try the assessment again or set it aside."
+    )
+
+
+# Reasons whose non-terminal listing (the scrape's summary) includes the
+# checklist. The interactive review shows it for every reason but a private
+# home: knowing what is missing is what lets a person look it up.
+_SUMMARY_CHECKLIST_REASONS = frozenset({
+    SKIP_REASON_PARTIAL_FILL,
+    SKIP_REASON_NO_NEW_FIELDS,
+    SKIP_REASON_INCOMPLETE_BACKLOG,
+    "location_mismatch",
+})
+
+
+def _shows_profile_completeness(reason: str, *, interactive: bool = True) -> bool:
+    """Whether this parked reason should print the missing/present field checklist."""
+    if interactive:
+        return reason != "private_residence"
+    return reason in _SUMMARY_CHECKLIST_REASONS
 
 
 def _posting_source(url: str) -> str:
@@ -1413,6 +1661,9 @@ def _prompt_parked_org(row: Dict[str, Any]) -> str:
     org_place = _parked_place(row)
     print(f"\n{name}")
     print(f"  {_parked_intro(row)}")
+    if _shows_profile_completeness(reason):
+        for line in _profile_completeness_lines(row):
+            print(line)
     _print_parked_postings(row.get("id"), org_place=org_place)
     if row.get("website"):
         print(f"  Website: {row['website']}")
@@ -1484,11 +1735,15 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
         ]
         for row in rows:
             lines.append(f"  {row.get('name') or '(unnamed)'} — {_parked_sentence(row)}")
+            reason = row.get("assessment_skip_reason") or ""
+            if _shows_profile_completeness(reason, interactive=False):
+                lines.extend(_profile_completeness_lines(row))
             for job in source_jobs_for_org(row.get("id")):
                 lines.extend(source_job_lines(job))
         lines.append(
             "This run is not a terminal, so nothing was chosen. "
-            "Re-run the scraper in a terminal: c corrects the place, r assesses once more, i stops listing it."
+            "Re-run the scraper in a terminal: c corrects the place, r assesses once more, "
+            "i stops listing it."
         )
         return lines
 
@@ -1506,22 +1761,34 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
                 "Stopped the organization review. The rest stay listed for the next scrape."
             )
             break
-        if action == "ignore":
-            if _set_parked_reason(row, SKIP_REASON_IGNORED):
-                lines.append(f"Stopped listing {name}.")
-            else:
-                lines.append(f"Could not update {name}. It stays listed.")
-        elif action == "retry":
-            lines.append(_retry_parked_org(row))
-        elif action == "correct":
-            city, province = row.get("_corrected_place") or (None, None)
-            if city and province:
-                lines.append(_correct_parked_place(row, city, province))
-            else:
-                lines.append(f"Left {name} for the next scrape.")
-        else:
-            lines.append(f"Left {name} for the next scrape.")
+        try:
+            line = _apply_parked_action(row, action)
+        except Exception as exc:  # noqa: BLE001 - one org must not end the review
+            line = (
+                f"Could not finish {name} ({exc}). It stays listed; "
+                "the review goes on."
+            )
+        # Shown now, so the result is next to the choice that caused it; also
+        # kept for the summary at the end.
+        print(f"  → {line}")
+        lines.append(line)
     return lines
+
+
+def _apply_parked_action(row: Dict[str, Any], action: str) -> str:
+    """Carry out one review choice and say what happened."""
+    name = row.get("name") or "(unnamed)"
+    if action == "ignore":
+        if _set_parked_reason(row, SKIP_REASON_IGNORED):
+            return f"Stopped listing {name}."
+        return f"Could not update {name}. It stays listed."
+    if action == "retry":
+        return _retry_parked_org(row)
+    if action == "correct":
+        city, province = row.get("_corrected_place") or (None, None)
+        if city and province:
+            return _correct_parked_place(row, city, province)
+    return f"Left {name} for the next scrape."
 
 
 def maintain_organization_duplicates(*, interactive: bool) -> List[str]:
@@ -1548,18 +1815,28 @@ def maintain_organization_duplicates(*, interactive: bool) -> List[str]:
         apply_auto_merges(decisions)
         lines.append(f"Merged {auto_count} exact duplicate organization pair(s).")
 
-    lines.extend(describe_duplicate_reviews(decisions))
-    reviews = [decision for decision in decisions if decision.bucket == "review"]
+    review_summary = describe_duplicate_reviews(decisions)
+    reviews = [
+        decision
+        for decision in decisions
+        if decision.bucket in ("review", "skip")
+    ]
     if reviews and interactive:
+        # Summary is captured before prompts; skip clusters may merge during review.
+        if review_summary:
+            lines.append("Pre-review state:")
+            lines.extend(review_summary)
         _log("These organization pairs need a yes or a skip before the jobs can link.")
         review_interactively(decisions, apply=True)
         lines.append("Those pairs were prompted in this run.")
-    elif reviews:
-        lines.append(
-            "This run is not a terminal, so those pairs were not prompted. "
-            "Re-run the scraper in a terminal, or: "
-            "python -m scripts.merge_duplicate_organizations --prod --needs-review --interactive"
-        )
+    else:
+        lines.extend(review_summary)
+        if reviews:
+            lines.append(
+                "This run is not a terminal, so those pairs were not prompted. "
+                "Re-run the scraper in a terminal, or: "
+                "python -m scripts.merge_duplicate_organizations --prod --needs-review --interactive"
+            )
     return lines
 
 
@@ -1671,13 +1948,18 @@ def catch_up_unprocessed(*, skip_orgs: bool = False, skip_jobs: bool = False) ->
             )
         except Exception as exc:
             _log(f"Organization duplicate check failed: {exc}")
+        review_failed = False
         try:
             review_lines.extend(
                 review_parked_organizations(interactive=sys.stdin.isatty())
             )
         except Exception as exc:
-            _log(f"Could not list parked organizations: {exc}")
-        if not any(line.strip() for line in review_lines):
+            review_failed = True
+            review_lines.append(
+                f"Could not list parked organizations ({exc}). They are still "
+                "listed; run the review again."
+            )
+        if not review_failed and not any(line.strip() for line in review_lines):
             review_lines = ["Manual review: nothing waiting."]
         else:
             review_lines = ["Manual review", *review_lines]

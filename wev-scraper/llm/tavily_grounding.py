@@ -155,6 +155,80 @@ def entity_require_terms(name: str | None) -> list[str]:
     return out[:8]
 
 
+# Results that are not a page anyone can open and cite: Tavily's own generated
+# company profiles (tavily.com/knowledge/...) summarize other sources.
+_NOT_CITABLE_HOSTS = frozenset({"tavily.com"})
+
+
+def _snippet_max_chars(preferred: bool) -> int:
+    """Longest snippet kept, so one long page (e.g. a whole social post with
+    its comments) cannot fill the evidence budget on its own. The employer's
+    own pages get more room: they are where a mission is stated."""
+    if preferred:
+        return _env_int("TAVILY_PREFERRED_SNIPPET_MAX_CHARS", 1800)
+    return _env_int("TAVILY_SNIPPET_MAX_CHARS", 900)
+
+
+def _max_results_per_host(preferred: bool) -> int:
+    """How many results one site may contribute: more for the employer's own."""
+    if preferred:
+        return _env_int("TAVILY_MAX_PER_PREFERRED_HOST", 4)
+    return _env_int("TAVILY_MAX_PER_HOST", 2)
+
+
+def _shorten(text: str, max_chars: int) -> str:
+    """At most *max_chars* characters, the "…" included, cut at a word if possible."""
+    if max_chars <= 0 or len(text) <= max_chars:
+        return text
+    cut = text[: max_chars - 1]
+    return (cut.rsplit(" ", 1)[0] or cut) + "…"
+
+
+def _search_with_retries(q: str, search_kwargs: dict, *, required: bool) -> dict | None:
+    """One Tavily search with retries; None on soft failure (raises when *required*)."""
+    max_retries = _tavily_max_retries()
+    results: dict | None = None
+    last_exc: Exception | None = None
+    for attempt in range(max_retries + 1):
+        try:
+            results = _client().search(q, **search_kwargs)
+            break
+        except Exception as exc:
+            last_exc = exc
+            if attempt < max_retries:
+                backoff = min(2.0, 0.5 * (2**attempt))
+                logger.warning(
+                    "Tavily search failed (attempt %s/%s): %s — retrying in %.1fs",
+                    attempt + 1,
+                    max_retries + 1,
+                    exc,
+                    backoff,
+                )
+                time.sleep(backoff)
+                continue
+            logger.error(
+                "Tavily search failed after %s attempts: %s",
+                max_retries + 1,
+                exc,
+            )
+            if required:
+                raise TavilyGroundingError(
+                    f"Tavily search failed after {max_retries + 1} attempts: {exc}"
+                ) from exc
+            logger.info("Continuing without evidence (required=False)")
+            return None
+
+    if results is None:
+        msg = f"Tavily search returned no response ({last_exc})"
+        if required:
+            logger.error(msg)
+            raise TavilyGroundingError(msg)
+        logger.warning(msg + " — continuing without evidence")
+        return None
+
+    return results
+
+
 def fetch_tavily_context(
     query: str,
     *,
@@ -164,8 +238,13 @@ def fetch_tavily_context(
     prefer_hosts: list[str] | None = None,
     require_terms: list[str] | None = None,
     required: bool = False,
+    sources_out: list[dict] | None = None,
 ) -> str:
     """Return concatenated Tavily snippets for *query*, or '' on soft failure.
+
+    When *sources_out* is a list, one ``{url, title, preferred}`` dict is
+    appended for each snippet that made it into the returned text, in order, so
+    callers can record what the model read.
 
     When *prefer_hosts* / *include_domains* are set (e.g. known employer site),
     matching URLs are ranked first so models see the right org before noise.
@@ -231,60 +310,41 @@ def fetch_tavily_context(
     if domains:
         search_kwargs["include_domains"] = domains[:5]
 
-    max_retries = _tavily_max_retries()
-    results: dict | None = None
-    last_exc: Exception | None = None
-    for attempt in range(max_retries + 1):
-        try:
-            results = _client().search(q, **search_kwargs)
-            break
-        except Exception as exc:
-            last_exc = exc
-            if attempt < max_retries:
-                backoff = min(2.0, 0.5 * (2**attempt))
-                logger.warning(
-                    "Tavily search failed (attempt %s/%s): %s — retrying in %.1fs",
-                    attempt + 1,
-                    max_retries + 1,
-                    exc,
-                    backoff,
-                )
-                time.sleep(backoff)
-                continue
-            logger.error(
-                "Tavily search failed after %s attempts: %s",
-                max_retries + 1,
-                exc,
-            )
-            if required:
-                raise TavilyGroundingError(
-                    f"Tavily search failed after {max_retries + 1} attempts: {exc}"
-                ) from exc
-            logger.info("Continuing without evidence (required=False)")
-            return ""
-
+    results = _search_with_retries(q, search_kwargs, required=required)
     if results is None:
-        msg = f"Tavily search returned no response ({last_exc})"
-        if required:
-            logger.error(msg)
-            raise TavilyGroundingError(msg)
-        logger.warning(msg + " — continuing without evidence")
         return ""
 
+    # The employer's own site is the best evidence for mission, description
+    # and website. When the open search found none of its pages, ask once
+    # more within that site (one extra search, only in that case).
+    own_hosts = sorted(prefer_hosts_norm)
+    if own_hosts and not domains and _env_int("TAVILY_OWN_SITE_FOLLOWUP", 1):
+        found = results.get("results") or []
+        if not any(_host(item.get("url")) in prefer_hosts_norm for item in found):
+            own = _search_with_retries(
+                q, {**search_kwargs, "include_domains": own_hosts[:5]}, required=False
+            )
+            if own:
+                results = {**results, "results": [*(own.get("results") or []), *found]}
+
     try:
-        ranked: list[tuple[int, str]] = []
+        ranked: list[tuple[int, str, dict]] = []
         for item in results.get("results") or []:
             content = (item.get("content") or "").strip()
             url = (item.get("url") or "").strip()
-            title = (item.get("title") or "").strip()
+            # Some titles are a whole post: keep one short line.
+            title = _shorten(" ".join((item.get("title") or "").split()), 120)
             if not content:
                 continue
             host = _host(url)
+            if host in _NOT_CITABLE_HOSTS:
+                continue
             # Prefer known employer hosts (0), then everything else (1).
             rank = 0 if host and host in prefer_hosts_norm else 1
             header = " | ".join(p for p in (title, url) if p)
+            content = _shorten(content, _snippet_max_chars(rank == 0))
             block = f"{header}\n{content}" if header else content
-            ranked.append((rank, block))
+            ranked.append((rank, block, {"url": url, "title": title, "preferred": rank == 0}))
 
         ranked.sort(key=lambda pair: pair[0])
         if terms:
@@ -309,21 +369,108 @@ def fetch_tavily_context(
                     len(ranked),
                 )
 
-        pieces = [block for _, block in ranked]
+        # Cap each site's share so one site cannot fill the evidence (the
+        # ranking above already put the employer's own site first).
+        per_host: dict[str, int] = {}
+        varied: list[tuple[int, str, dict]] = []
+        for rank, block, source in ranked:
+            host = _host(source["url"]) or source["url"]
+            if per_host.get(host, 0) >= _max_results_per_host(rank == 0):
+                continue
+            per_host[host] = per_host.get(host, 0) + 1
+            varied.append((rank, block, source))
+        ranked = varied
+
+        pieces = [block for _, block, _ in ranked]
         text = "\n\n".join(pieces).strip()
         if len(text) > max_chars:
             text = text[:max_chars].rsplit(" ", 1)[0] + "…"
+        if sources_out is not None:
+            # A snippet counts as read when it starts inside the capped text.
+            offset = 0
+            for block, (_, _, source) in zip(pieces, ranked, strict=True):
+                if offset >= len(text):
+                    break
+                sources_out.append(source)
+                offset += len(block) + 2
         logger.info(
             "tavily: query_chars=%s results=%s preferred_hits=%s context_chars=%s",
             len(q),
             len(pieces),
-            sum(1 for r, _ in ranked if r == 0),
+            sum(1 for r, _, _ in ranked if r == 0),
             len(text),
         )
         return text
     except Exception as exc:
         logger.warning("Tavily result processing failed: %s", exc)
         return ""
+
+
+class TavilySearchError(RuntimeError):
+    """Every Tavily search attempt failed (not the same as no results)."""
+
+
+def fetch_tavily_pages(
+    query: str,
+    *,
+    include_domains: list[str],
+    max_results: int = 5,
+    max_page_chars: int = 60000,
+) -> list[dict]:
+    """Return ``[{url, title, text}]`` for *query* restricted to *include_domains*.
+
+    Unlike :func:`fetch_tavily_context` this keeps results separate (so a
+    caller can tie extracted text to the page it came from) and asks Tavily
+    for each page's full text, falling back to the snippet. Returns [] when
+    the search ran and found nothing; raises ``TavilySearchError`` when Tavily
+    is not configured or every attempt failed, so callers can tell an outage
+    from "no pages".
+    """
+    q = (query or "").strip()
+    domains = [d for d in ((_host(x) or str(x).strip().lower()) for x in include_domains or []) if d]
+    if not q or not domains:
+        return []
+    if not is_tavily_available():
+        # Not "no results": callers must not treat a skipped search as a miss.
+        raise TavilySearchError("Tavily unavailable (TAVILY_API_KEY missing)")
+    depth = (os.environ.get("TAVILY_SEARCH_DEPTH") or "basic").strip().lower()
+    if depth not in ("basic", "advanced"):
+        depth = "basic"
+    kwargs: dict = {
+        "search_depth": depth,
+        "max_results": max(1, max_results),
+        "include_domains": domains[:5],
+        "include_raw_content": "text",
+        "timeout": _tavily_timeout_sec(),
+    }
+    results: dict | None = None
+    for attempt in range(_tavily_max_retries() + 1):
+        try:
+            try:
+                results = _client().search(q, **kwargs)
+            except TypeError:
+                # Older clients only accept a boolean.
+                kwargs["include_raw_content"] = True
+                results = _client().search(q, **kwargs)
+            break
+        except Exception as exc:
+            logger.warning("tavily pages: search failed (attempt %s): %s", attempt + 1, exc)
+            if attempt < _tavily_max_retries():  # no sleep after the last attempt
+                time.sleep(min(2.0, 0.5 * (2**attempt)))
+    if results is None:
+        raise TavilySearchError(f"tavily search failed after {_tavily_max_retries() + 1} attempts")
+    pages: list[dict] = []
+    for item in results.get("results") or []:
+        url = (item.get("url") or "").strip()
+        text = (item.get("raw_content") or "").strip() or (item.get("content") or "").strip()
+        if url and text:
+            pages.append({
+                "url": url,
+                "title": (item.get("title") or "").strip(),
+                "text": text[:max_page_chars],
+            })
+    logger.info("tavily pages: query_chars=%s domains=%s pages=%s", len(q), domains[:5], len(pages))
+    return pages
 
 
 def trim_evidence(evidence: str, *, max_chars: int) -> str:

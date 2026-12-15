@@ -15,6 +15,7 @@ import { resolveOrgSlugs } from './resolve-org-slugs';
 import { formatSearchQuery, normalizeLocation } from './search-utils';
 import { expandSourceFilterSelection } from './source-brands';
 import { expandSectorFilterIds } from '@/lib/sectors';
+import { MATCHED_JOB_VALUES_COLUMN, withMatchedJobValues } from '@/lib/jobs/employer-values';
 
 // Re-exported for callers that historically imported these from server-data.
 export {
@@ -24,8 +25,8 @@ export {
 } from './age-filter';
 
 export const BULLETIN_CACHE_TAG = 'bulletin-jobs';
-export const BULLETIN_JOB_SELECT =
-  'id, job_title, organization, organization_id, location, municipality, province, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, has_compensation, source, values, skills, unit_text, min_value, max_value, hours_per_week, language';
+// `values` is the employer's values (a job's values are its employer's).
+export const BULLETIN_JOB_SELECT = `id, job_title, organization, organization_id, location, municipality, province, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, has_compensation, source, ${MATCHED_JOB_VALUES_COLUMN}, skills, unit_text, min_value, max_value, hours_per_week, language`;
 
 /**
  * Jobs "X of Y" denominator (`totalAvailable`):
@@ -234,7 +235,13 @@ export async function fetchBulletinQueryPayload(
     console.error('Error fetching total available jobs:', totalAvailableResult.error.message);
   }
 
-  const jobs = Array.isArray(jobsResult.data) ? jobsResult.data : [];
+  // An employer with no published values comes back as null; cards expect [].
+  const jobs = withMatchedJobValues(
+    (Array.isArray(jobsResult.data) ? jobsResult.data : []) as {
+      values?: string[] | null;
+      skills?: string[] | null;
+    }[],
+  );
   await resolveOrgSlugs(supabase, jobs);
   const labelMap = await resolveSkillLabels(supabase, jobs, input.locale);
 

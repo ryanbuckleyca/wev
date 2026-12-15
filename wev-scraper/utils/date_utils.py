@@ -171,7 +171,7 @@ def is_recent_job(
     against the same clock (avoids boundary drift vs ``_prepare_date_posted``).
     """
     if date_posted_str is None:
-        print("\tNotice: No date provided, skipping date check.")
+        print("Notice: No date provided, skipping date check.")
         return False
 
     is_recent = False

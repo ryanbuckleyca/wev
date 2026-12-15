@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+from utils.job_quality import description_text
+
 
 @dataclass
 class WorkValue:
@@ -62,7 +64,7 @@ def format_job_chunks(
     """Format a list of jobs into numbered text blocks for LLM prompts."""
     chunks: list[str] = []
     for idx, job in enumerate(jobs, 1):
-        description = (job.get("description") or "")[:max_desc_chars]
+        description = description_text(job.get("description"))[:max_desc_chars]
         parts = [
             f"JOB {idx}:",
             f"Organization: {job.get('organization', 'Unknown')}",

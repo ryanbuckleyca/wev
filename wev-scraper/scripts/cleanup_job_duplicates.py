@@ -2,32 +2,24 @@
 """Clean up duplicate jobs based on listing_url.
 
 Usage:
-    python scripts/cleanup_job_duplicates.py --dry-run          # preview (test DB)
-    python scripts/cleanup_job_duplicates.py                    # delete dupes (test DB)
-    python scripts/cleanup_job_duplicates.py --prod --dry-run   # preview (prod DB)
-    python scripts/cleanup_job_duplicates.py --prod             # delete dupes (prod DB)
+    python -m scripts.cleanup_job_duplicates --dry-run          # preview (test DB)
+    python -m scripts.cleanup_job_duplicates                    # delete dupes (test DB)
+    python -m scripts.cleanup_job_duplicates --prod --dry-run   # preview (prod DB)
+    python -m scripts.cleanup_job_duplicates --prod             # delete dupes (prod DB)
 """
 
 import argparse
-import os
 import sys
 from collections import defaultdict
+from pathlib import Path
 
-# --prod must be checked before utils.db is imported so USE_PROD_DB is set
-# before the Supabase client is created at module load time.
+from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+
+# --prod must load .env.production before utils.db is imported, or the
+# client is built from the local .env settings.
 if "--prod" in sys.argv[1:]:
-    _confirm = os.environ.get("CONFIRM_PROD_RUN")
-    if sys.stdin.isatty():
-        print("\nWARNING: You are about to run against the PRODUCTION database.")
-        print("This will modify real data.\n")
-        _resp = input("Type YES to continue, anything else to abort: ")
-        if _resp.strip() != "YES":
-            print("Aborted.")
-            sys.exit(1)
-    elif _confirm != "YES":
-        print("Refusing to run against production in non-interactive mode. Set CONFIRM_PROD_RUN=YES to override.")
-        sys.exit(1)
-    os.environ["USE_PROD_DB"] = "1"
+    confirm_prod_run(full_prod=True)
+    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
     print("Using PRODUCTION database")
 else:
     print("Using TEST database")
@@ -36,12 +28,14 @@ from utils.db import fetch_all_rows, supabase
 
 
 def _row_quality_score(job: dict) -> tuple:
-    """Higher score = more data. Used to pick the best row to keep."""
-    values = job.get("values")
-    has_values = isinstance(values, list) and len(values) > 0
+    """Higher score = more data. Used to pick the best row to keep.
+
+    jobs.values is not scored: a job's values are its employer's, and new rows
+    never get them, so ranking on it would keep an older, emptier duplicate.
+    """
     has_summary = bool((job.get("summary") or "").strip())
     has_description = bool((job.get("description") or "").strip())
-    return (has_values, has_summary, has_description, job.get("scraped_at", ""))
+    return (has_summary, has_description, job.get("scraped_at", ""))
 
 
 def cleanup_job_duplicates(dry_run: bool = False):

@@ -1,4 +1,3 @@
-import json
 from unittest.mock import MagicMock, patch
 
 from llm.groq import GroqProvider, _strip_org_name
@@ -86,41 +85,6 @@ def test_complete():
         mock_req.return_value = {"choices": [{"message": {"content": "response"}}]}
         res = provider.complete("hello")
         assert res == "response"
-
-def test_summarize_and_tag_values():
-    provider = GroqProvider(api_key="key")
-    # The regex for summary: expects it to end with newline or }
-    mock_response = (
-        "summary: This is a summary.\n"
-        "skills: [python, testing]\n"
-        "values: [Ambition, Integrity]\n"
-    )
-    # We also need to mock the taxonomy for values check
-    with patch("utils.job_values_prompts.get_work_values_set", return_value={"Ambition", "Integrity"}), \
-         patch("utils.job_values_prompts._get_formatted_taxonomy", return_value="mock"):
-        with patch.object(provider, "complete", return_value=mock_response):
-            res = provider.summarize_and_tag_values("job text", org_name="Test Org")
-            assert res["summary"] == "This is a summary."
-            assert "python" in res["skills"]
-            assert "Ambition" in res["values"]
-
-def test_summarize_and_tag_values_batch():
-    provider = GroqProvider(api_key="key")
-    batch_data = [
-        {"index": 1, "summary": "Sum 1", "skills": ["s1"], "values": ["Ambition"]},
-        {"index": 2, "summary": "Sum 2", "skills": ["s2"], "values": ["Integrity"]}
-    ]
-    mock_response = f"Here is JSON: {json.dumps(batch_data)}"
-
-    with patch("utils.job_values_prompts.get_work_values_set", return_value={"Ambition", "Integrity"}), \
-         patch("utils.job_values_prompts._get_formatted_taxonomy", return_value="mock"):
-        with patch.object(provider, "complete", return_value=mock_response):
-            jobs = [{"job_title": "J1"}, {"job_title": "J2"}]
-            res = provider.summarize_and_tag_values_batch(jobs)
-            assert len(res) == 2
-            assert res[0]["summary"] == "Sum 1"
-            assert res[1]["summary"] == "Sum 2"
-            assert "Ambition" in res[0]["values"]
 
 def test_summarize_text():
     provider = GroqProvider(api_key="key")

@@ -34,8 +34,8 @@ print("=" * 70)
 print("UNPROCESSED JOBS")
 print("=" * 70)
 
-# Jobs: unprocessed = missing summary OR missing values OR is_sse IS NULL OR language NOT IN (en,fr,bilingual) OR organization_id IS NULL OR skills IS NULL
-job_resp = supabase.table("jobs").select("id, job_title, organization, listing_url, summary, values, is_sse, language, organization_id, skills, scraped_at").execute()
+# Jobs: unprocessed = missing summary OR is_sse IS NULL OR language NOT IN (en,fr,bilingual) OR organization_id IS NULL OR skills IS NULL
+job_resp = supabase.table("jobs").select("id, job_title, organization, listing_url, summary, is_sse, language, organization_id, skills, scraped_at").execute()
 all_jobs = job_resp.data or []
 print(f"Total jobs in DB: {len(all_jobs)}")
 
@@ -44,8 +44,6 @@ for j in all_jobs:
     reasons = []
     if not (j.get("summary") or "").strip():
         reasons.append("no_summary")
-    if not j.get("values"):
-        reasons.append("no_values")
     if j.get("is_sse") is None:
         reasons.append("no_sse")
     lang = j.get("language")
@@ -91,7 +89,7 @@ print("=" * 70)
 # missing description_en OR missing description_fr OR missing language
 # First check columns exist
 try:
-    org_resp = supabase.table("organizations").select("id, name, sector_id, governance_subtype, description, description_en, description_fr, mission_statement, values_list, values_rated, language, municipality, province, slug, website, location, is_sse, sse_rating, created_at, updated_at").execute()
+    org_resp = supabase.table("organizations").select("id, name, sector_id, governance_subtype, description, description_en, description_fr, mission_statement, values_list, values_rated, values_raw, language, municipality, province, slug, website, location, is_sse, sse_rating, created_at, updated_at").execute()
 except Exception as e:
     print(f"Warning: Some columns may not exist, trying reduced select: {e}")
     org_resp = supabase.table("organizations").select("*").execute()
@@ -120,8 +118,9 @@ for o in all_orgs:
         reasons.append("no_sse")
     if not o.get("website"):
         reasons.append("no_website")
-    if not o.get("values_list"):
-        reasons.append("no_values_list")
+    elif "values_raw" in o and o["values_raw"] is None:
+        # Never checked for published values (an empty list = checked, none published).
+        reasons.append("values_not_checked")
     if reasons:
         unprocessed_orgs.append((o, reasons))
 

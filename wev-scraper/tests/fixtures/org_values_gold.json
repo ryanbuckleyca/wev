@@ -1,0 +1,448 @@
+{
+  "_about": "Opus-reviewed gold set for organization-published values (2026-12-09). expected: extracted | absent | skip. values_raw lists the published item labels verbatim; complete=false means the page has more items than were captured (score recall on the listed ones only). skip = could not verify (blocked/robots). values_raw_en (optional) holds the site's own English labels, item for item; a match in either language counts. values_raw_alt (optional) is a second published list; extracting either list counts.",
+  "orgs": [
+    {
+      "id": 530,
+      "name": "Go Jeunesse",
+      "website": "https://gojeunesse.org",
+      "expected": "extracted",
+      "source_url": "https://gojeunesse.org/notre-organisme/",
+      "heading": "Des valeurs qui inspirent chacune de nos actions",
+      "values_raw": [
+        "L’égalité",
+        "Le respect",
+        "La persévérance",
+        "La confiance"
+      ],
+      "complete": true
+    },
+    {
+      "id": 1902,
+      "name": "Halton Food for Thought",
+      "website": "https://www.haltonfoodforthought.com",
+      "expected": "extracted",
+      "source_url": "https://www.haltonfoodforthought.com/about-us",
+      "heading": "Our Values",
+      "values_raw": [
+        "Community Building",
+        "Universality",
+        "Partnership",
+        "Youth-Led",
+        "Stewardship",
+        "Equity, Diversity, and Inclusion"
+      ],
+      "complete": true,
+      "notes": "'Equity, Diversity, and Inclusion' is ONE item; must not comma-split"
+    },
+    {
+      "id": 3270,
+      "name": "Project Canoe",
+      "website": "https://canoe.org",
+      "expected": "extracted",
+      "source_url": "https://canoe.org/mission-vision-values",
+      "heading": "Values",
+      "values_raw": ["EQUITY", "YOUTH CENTRED", "CULTURE OF CARE"],
+      "complete": false,
+      "notes": "Mission & Vision & Values page; previously over-refused"
+    },
+    {
+      "id": 8,
+      "name": "Thames Talbot Land Trust",
+      "website": "https://www.thamestalbotlandtrust.ca/",
+      "expected": "extracted",
+      "source_url": "https://www.thamestalbotlandtrust.ca/",
+      "heading": "Our Values",
+      "values_raw": [
+        "Integrity",
+        "Diversity, Equity & Inclusion",
+        "Passion & Commitment",
+        "Intention",
+        "Accountability & Transparency"
+      ],
+      "complete": true
+    },
+    {
+      "id": 605,
+      "name": "ROHMI",
+      "website": "https://rohmi.ca",
+      "expected": "extracted",
+      "source_url": "https://rohmi.ca/raison-detre-et-mission/",
+      "heading": "Valeurs",
+      "values_raw": [
+        "La démocratie",
+        "Le respect, la tolérance, l’inclusion et l’ouverture",
+        "L’entraide et la solidarité",
+        "La justice sociale"
+      ],
+      "complete": true,
+      "notes": "second item is one published item"
+    },
+    {
+      "id": 2206,
+      "name": "Caledon Community Services",
+      "website": "https://www.ccs4u.org",
+      "expected": "extracted",
+      "source_url": "https://www.ccs4u.org/about",
+      "heading": "VALUES",
+      "values_raw": [
+        "Leadership",
+        "Integrity",
+        "Responsiveness",
+        "Inclusiveness",
+        "Innovation",
+        "Partnership"
+      ],
+      "complete": true
+    },
+    {
+      "id": 2090,
+      "name": "YMCA of Northern Alberta",
+      "website": "https://ymcanab.ca",
+      "expected": "extracted",
+      "source_url": "https://ymcanab.ca/about-us",
+      "heading": "Values",
+      "values_raw": [
+        "Inclusion",
+        "Respect",
+        "Honesty",
+        "Caring",
+        "Responsibility"
+      ],
+      "complete": true
+    },
+    {
+      "id": 2587,
+      "name": "Sysco Canada Inc.",
+      "website": "https://www.sysco.ca",
+      "expected": "extracted",
+      "source_url": "https://www.sysco.ca/en-us/About/Company-Profile/Our-Purpose",
+      "heading": "Our Values",
+      "values_raw": [
+        "Rooted in Integrity",
+        "Committed to Inclusion",
+        "Drive Together",
+        "Define Excellence",
+        "Grow Responsibly"
+      ],
+      "complete": true
+    },
+    {
+      "id": 386,
+      "name": "Moelle épinière et motricité Québec",
+      "website": "https://www.moelleepiniere.com/",
+      "expected": "extracted",
+      "source_url": "https://www.moelleepiniere.com/organisme/a-propos/mission-valeurs-histoire/",
+      "heading": "Valeurs",
+      "values_raw": [
+        "L’autonomie",
+        "L’empathie",
+        "L’inclusion et la justice sociale",
+        "Le respect",
+        "La solidarité"
+      ],
+      "complete": true,
+      "values_raw_en": [
+        "Independence",
+        "Empathy",
+        "Inclusion and Social Justice",
+        "Respect",
+        "Solidarity"
+      ],
+      "source_url_en": "https://www.moelleepiniere.com/en/mission-values-history",
+      "notes": "bilingual site; either language's published labels count (decided 2026-12-09)"
+    },
+    {
+      "id": 1645,
+      "name": "Endeavour Consulting for Non-Profits",
+      "website": "https://endeavourvolunteer.ca",
+      "expected": "extracted",
+      "source_url": "https://endeavourvolunteer.ca/about/",
+      "heading": "Our Values",
+      "values_raw": [
+        "Committed",
+        "Collaborative",
+        "Inclusive",
+        "Impactful",
+        "Growth-oriented"
+      ],
+      "complete": true
+    },
+    {
+      "id": 2048,
+      "name": "Fondation Gisèle Faubert",
+      "website": "https://fondationgiselefaubert.org",
+      "expected": "extracted",
+      "source_url": "https://fondationgiselefaubert.org/la-maison-gisele-faubert/",
+      "heading": "Nos valeurs",
+      "values_raw": ["Dignité", "Empathie", "Générosité", "Excellence"],
+      "complete": true,
+      "notes": "/la-fondation/ has a 'Nos valeurs ou principes directeurs' heading whose items are not in page text"
+    },
+    {
+      "id": 1165,
+      "name": "Enviroc Fondasol Group",
+      "website": "https://www.enviroc.ca",
+      "expected": "extracted",
+      "source_url": "https://www.enviroc.ca/fr/qui-sommes-nous/",
+      "heading": "Nos valeurs",
+      "values_raw": [
+        "Curiosité et amélioration continue",
+        "Excellence Opérationnelle",
+        "Respect et responsabilité",
+        "Collaboration Engagée"
+      ],
+      "complete": true,
+      "values_raw_en": [
+        "Curiosity and Continuous Improvement",
+        "Operational Excellence",
+        "Respect and Accountability",
+        "Committed Collaboration"
+      ],
+      "source_url_en": "https://www.enviroc.ca/en/who-are-we",
+      "notes": "bilingual site; either language’s published labels count (decided 2026-12-09)"
+    },
+    {
+      "id": 2461,
+      "name": "Cooke Aquaculture Inc.",
+      "website": "https://www.cookeaquaculture.com",
+      "expected": "extracted",
+      "source_url": "https://cookeseafood.com/about-cooke/",
+      "heading": "Our Values",
+      "values_raw": ["Belonging", "Respect", "Betterment", "Accountability"],
+      "complete": true,
+      "notes": "employer site redirects to cookeseafood.com"
+    },
+    {
+      "id": 936,
+      "name": "the frank theatre",
+      "website": "https://www.thefranktheatre.com",
+      "expected": "extracted",
+      "source_url": "https://www.thefranktheatre.com/about",
+      "heading": "Our Core Values",
+      "values_raw": [
+        "Prioritising",
+        "Queering",
+        "Fostering",
+        "Valuing Process",
+        "Adapting",
+        "Collaborating"
+      ],
+      "complete": true
+    },
+    {
+      "id": 1801,
+      "name": "IMPACT",
+      "website": "https://impacttransform.org",
+      "expected": "extracted",
+      "source_url": "https://impacttransform.org/about/",
+      "heading": "What We Stand For / The Principles that Guide Our Work",
+      "values_raw": ["Local communities know their contexts best."],
+      "complete": false,
+      "notes": "publishes both principles (/about/, 'What We Stand For') and values in a sentence on the French careers page; both count (decided 2026-12-09). The extractor keeps one list per org, so either scores.",
+      "values_raw_alt": [
+        "le respect",
+        "l’égalité",
+        "la dignité",
+        "l’intégrité",
+        "l’innovation"
+      ],
+      "source_url_alt": "https://impacttransform.org/fr/a-propos/emplois-et-appels-doffre"
+    },
+    {
+      "id": 2096,
+      "name": "KidsAbility",
+      "website": "https://www.kidsability.ca",
+      "expected": "extracted",
+      "notes": "org-level strategic-plan page has 'Our Values'; the KidsAbility School page is a program sub-unit and does not count (decided 2026-12-09)",
+      "source_url": "https://www.kidsability.ca/about-us/who-we-are/strategic-plan/",
+      "heading": "Our Values",
+      "values_raw": [
+        "Culture of Curiosity",
+        "Spirit of Collaboration",
+        "Community of Belonging",
+        "Commitment to Integrity",
+        "Foundation of Excellence"
+      ],
+      "complete": true
+    },
+    {
+      "id": 1332,
+      "name": "AFEAS (now Égalya)",
+      "website": "https://www.afeas.qc.ca",
+      "expected": "absent"
+    },
+    {
+      "id": 1480,
+      "name": "Musée des métiers d'art du Québec",
+      "website": "https://www.mumaq.com",
+      "expected": "absent",
+      "notes": "Mission + Vision only; no values"
+    },
+    {
+      "id": 949,
+      "name": "LUSH Valley Food Action Society",
+      "website": "https://lushvalley.org",
+      "expected": "absent"
+    },
+    {
+      "id": 1544,
+      "name": "Justice Pro Bono",
+      "website": "https://www.justiceprobono.ca",
+      "expected": "absent"
+    },
+    {
+      "id": 1764,
+      "name": "Lighthouse Festival",
+      "website": "https://lighthousetheatre.com",
+      "expected": "absent"
+    },
+    {
+      "id": 384,
+      "name": "Inspirit Foundation",
+      "website": "https://inspiritfoundation.org",
+      "expected": "absent"
+    },
+    {
+      "id": 2120,
+      "name": "Alberta Council for the Ukrainian Arts",
+      "website": "https://acuarts.ca",
+      "expected": "absent",
+      "notes": "has Our Mission; mission must not become values"
+    },
+    {
+      "id": 85,
+      "name": "La Table de quartier Hochelaga-Maisonneuve",
+      "website": "https://www.ltqhm.org",
+      "expected": "absent"
+    },
+    {
+      "id": 64,
+      "name": "Carrefour Jeunesse-Emploi Hochelaga-Maisonneuve",
+      "website": "https://www.cjehm.org",
+      "expected": "absent"
+    },
+    {
+      "id": 170,
+      "name": "Voies culturelles des faubourgs",
+      "website": "https://voiesculturelles.qc.ca",
+      "expected": "absent"
+    },
+    {
+      "id": 278,
+      "name": "Shades of Green",
+      "website": "https://www.shadesofgreen.org",
+      "expected": "absent",
+      "notes": "website is a US military resort; probable wrong-org match in DB"
+    },
+    {
+      "id": 500,
+      "name": "KW Habilitation",
+      "website": "https://kwhab.ca",
+      "expected": "absent"
+    },
+    {
+      "id": 715,
+      "name": "Corporation du Centre Jean-Claude Malépart",
+      "website": "https://corporationcentrejeanclaudemalepart.com/",
+      "expected": "absent"
+    },
+    {
+      "id": 828,
+      "name": "LEA Consulting",
+      "website": "https://www.lea.ca",
+      "expected": "absent"
+    },
+    {
+      "id": 1276,
+      "name": "Dhyana Cleaning",
+      "website": "https://www.dhyanacleaning.com",
+      "expected": "extracted",
+      "source_url": "http://www.dhyanacleaning.com/company-vision.html",
+      "heading": null,
+      "values_raw": ["humility", "integrity", "mastery"],
+      "complete": true,
+      "notes": "items share the lead-in 'We clean with'; the value is the part that differs (decided 2026-12-09)"
+    },
+    {
+      "id": 1384,
+      "name": "Valley Environmental Services",
+      "website": "https://ves.ca/",
+      "expected": "absent"
+    },
+    {
+      "id": 1488,
+      "name": "Solidarité Ahuntsic",
+      "website": "https://solidariteahuntsic.org",
+      "expected": "absent"
+    },
+    {
+      "id": 1594,
+      "name": "Sault Ste. Marie Region Conservation Authority",
+      "website": "https://ssmrca.ca/",
+      "expected": "absent"
+    },
+    {
+      "id": 2325,
+      "name": "Centre d'initiatives pour le développement communautaire L'Unité",
+      "website": "https://centre-unite.com",
+      "expected": "absent"
+    },
+    {
+      "id": 2694,
+      "name": "Bach Children's Chorus",
+      "website": "https://www.bachchildrenschorus.ca",
+      "expected": "extracted",
+      "source_url": "https://www.bachchildrenschorus.ca/services-1-1",
+      "heading": "VALUES",
+      "values_raw": ["MENTORSHIP", "GROWTH", "BELONGING", "CONNECTION"],
+      "complete": true,
+      "notes": "VALUES section on the strategic-plan page (confirmed by user 2026-12-09)"
+    },
+    {
+      "id": 2928,
+      "name": "Special Olympics Alberta",
+      "website": "https://www.specialolympics.ab.ca",
+      "expected": "absent"
+    },
+    {
+      "id": 3154,
+      "name": "Talisker Resources Ltd.",
+      "website": "https://taliskerresources.com/",
+      "expected": "absent"
+    },
+    {
+      "id": 3269,
+      "name": "SolarShare Co-op",
+      "website": "https://www.solarbonds.ca",
+      "expected": "absent"
+    },
+    {
+      "id": 1972,
+      "name": "Toronto Symphony Orchestra",
+      "website": "https://www.tso.ca",
+      "expected": "absent",
+      "notes": "values may exist only in strategic-plan PDF; PDFs out of scope"
+    },
+    {
+      "id": 1046,
+      "name": "Edge Consultants",
+      "website": "https://edgesustainability.com",
+      "expected": "skip",
+      "notes": "homepage 'Values' block with service tiles; ambiguous"
+    },
+    {
+      "id": 3046,
+      "name": "Teva Pharmaceutical Industries Ltd.",
+      "website": "https://www.tevapharm.com",
+      "expected": "skip",
+      "notes": "site unreachable"
+    },
+    {
+      "id": 1696,
+      "name": "Salvation Army Toronto Harbour Light Ministries",
+      "website": "https://www.torontoharbourlight.ca",
+      "expected": "skip",
+      "notes": "robots disallowed"
+    }
+  ]
+}

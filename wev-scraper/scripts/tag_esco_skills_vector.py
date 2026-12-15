@@ -86,6 +86,7 @@ from llm.jina_embedding import (  # noqa: E402
     JinaEmbeddingService,
 )
 from utils.db import fetch_all_rows, supabase  # noqa: E402
+from utils.skill_quotes import skill_labels  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -402,13 +403,14 @@ def tag_esco_skills_vector(
     # non-SSE / --retag). Embedding is SSE-only — applied when collecting phrases.
     jobs_with_phrases = []
     jobs_cleared_no_phrases = 0
+    clear_failures: list[str] = []
     skipped_non_sse_embed = 0
 
     for job in jobs:
         skills_raw = job.get("skills_raw")
         valid_phrases: list[str] = []
         if isinstance(skills_raw, list):
-            valid_phrases = [str(s).strip() for s in skills_raw if str(s).strip()]
+            valid_phrases = skill_labels(skills_raw)
 
         if not valid_phrases:
             # Durable empty extract (skills_raw=[]) must clear stale whole-job
@@ -420,6 +422,7 @@ def tag_esco_skills_vector(
                     _clear_job_esco_tags(job_id, label_suffix="no phrases")
                     jobs_cleared_no_phrases += 1
                 except Exception as e:
+                    clear_failures.append(job_id)
                     logger.error(
                         f"[vector-tagger] job {job_id}: clear on empty skills_raw failed — {e!r}"
                     )
@@ -454,6 +457,11 @@ def tag_esco_skills_vector(
     if jobs_cleared_no_phrases:
         print(f"Cleared stale tags on {jobs_cleared_no_phrases} jobs with empty skills_raw.")
 
+    if clear_failures:
+        # catch-up treats skills_raw=[] as done and will not retry these.
+        print(f"✗ Could not clear old tags on {len(clear_failures)} jobs; re-run with --job-ids "
+              + " ".join(clear_failures))
+
     if not jobs_with_phrases:
         print("No SSE jobs with skills_raw phrases — nothing to embed.")
         return {
@@ -461,7 +469,7 @@ def tag_esco_skills_vector(
             "inserted": 0,
             "zero_match_jobs": 0,
             "avg_top1_score": 0.0,
-            "errors": 0,
+            "errors": len(clear_failures),
         }
 
     try:
@@ -475,7 +483,7 @@ def tag_esco_skills_vector(
             "inserted": 0,
             "zero_match_jobs": 0,
             "avg_top1_score": 0.0,
-            "errors": 1,
+            "errors": 1 + len(clear_failures),
         }
 
     # 2. Embed phrases and dispatch writes in bounded job groups.
@@ -488,7 +496,7 @@ def tag_esco_skills_vector(
     total_inserted = 0
     zero_match_jobs = 0
     top1_scores: list[float] = []
-    errors = 0
+    errors = len(clear_failures)
     print_lock = threading.Lock()
     done = 0
     total_jobs = len(jobs_with_phrases)
@@ -687,7 +695,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    tag_esco_skills_vector(
+    result = tag_esco_skills_vector(
         job_ids=args.job_ids,
         dry_run=args.dry_run,
         retag=args.retag,
@@ -695,6 +703,8 @@ def main() -> None:
         limit=args.limit,
         workers=args.workers,
     )
+    if result.get("errors"):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

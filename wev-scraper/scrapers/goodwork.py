@@ -113,28 +113,28 @@ class GoodWorkScraper(BaseScraper):
         don't reflect the true total — we try the next page and stop when empty.
         """
         if self.current_page_number >= MAX_PAGES:
-            scraper_log(f"\tGoodWork: reached max page limit ({MAX_PAGES}), stopping")
+            scraper_log(f"GoodWork: reached max page limit ({MAX_PAGES}), stopping")
             return False
         try:
             count = page.locator(self.listing_selector).count()
             if count == 0:
-                scraper_log(f"\tGoodWork: no listings on page {self.current_page_number}, stopping pagination")
+                scraper_log(f"GoodWork: no listings on page {self.current_page_number}, stopping pagination")
                 return False
             return True
         except Exception as e:
-            scraper_log(f"\tGoodWork: error checking for next page: {e}")
+            scraper_log(f"GoodWork: error checking for next page: {e}")
             return False
 
     def go_next_page(self, page):
         next_page_num = self.current_page_number + 1
         next_url = self._build_page_url(next_page_num)
-        scraper_log(f"\tGoodWork: navigating to page {next_page_num} → {next_url}")
+        scraper_log(f"GoodWork: navigating to page {next_page_num} → {next_url}")
         page.goto(next_url, wait_until="domcontentloaded")
         self.current_page_number += 1
         try:
             page.wait_for_selector(self.listing_selector, timeout=5_000)
         except Exception:
-            scraper_log(f"\tGoodWork: no listings on page {next_page_num}, stopping pagination")
+            scraper_log(f"GoodWork: no listings on page {next_page_num}, stopping pagination")
             self.should_quit_list = True
 
     def fetch_jobs(self, headless=True):
@@ -181,7 +181,7 @@ class GoodWorkScraper(BaseScraper):
                     title = h2
                 elif h2:
                     scraper_log(
-                        f"\t\tGoodWork: skipping category H2 as title: {h2!r}"
+                        f"\tGoodWork: skipping category H2 as title: {h2!r}"
                     )
         return title or "Unknown"
 
@@ -198,7 +198,7 @@ class GoodWorkScraper(BaseScraper):
     def extract_location(self, page, listing_data):
         location = self._extract_labeled_field(page, LOCATION_LABELS)
         if not location:
-            scraper_log("\t\tNotice: Could not locate location for this posting.")
+            scraper_log("\tNotice: Could not locate location for this posting.")
         return location
 
     def extract_wage(self, page, listing_data):

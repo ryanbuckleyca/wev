@@ -31,6 +31,7 @@ from utils.catch_up import (  # noqa: E402
     _park_org,
     find_missing_org_fields,
     find_unprocessed_jobs,
+    is_non_sse_org,
     job_catch_up_lines,
     job_needs_skills,
     maintain_organization_duplicates,
@@ -49,7 +50,7 @@ _log(f"DB URL: {config.url}")
 
 
 def fetch_unprocessed_jobs():
-    """Fetch all jobs that lack summary/values/sse/language/skills OR organization_id."""
+    """Fetch all jobs that lack summary/sse/language/skills OR organization_id."""
     _log("Fetching jobs from DB...")
     all_jobs = []
     page = 0
@@ -59,7 +60,7 @@ def fetch_unprocessed_jobs():
         resp = (
             supabase.table("jobs")
             .select(
-                "id, listing_url, summary, values, is_sse, language, "
+                "id, listing_url, summary, is_sse, language, "
                 "organization_id, skills, skills_raw, description, job_title, organization, "
                 "municipality, province, location, scraped_at"
             )
@@ -84,8 +85,6 @@ def fetch_unprocessed_jobs():
         if not (j.get("summary") or "").strip():
             needs.append("summary")
 
-        if not j.get("values"):
-            needs.append("values")
 
         if j.get("is_sse") is None:
             needs.append("sse")
@@ -166,6 +165,8 @@ def fetch_unprocessed_orgs(include_parked=False):
     for o in all_orgs:
         if not include_parked and o.get("assessment_skip_reason") is not None:
             parked += 1
+            continue
+        if is_non_sse_org(o):
             continue
 
         needs = _missing_org_fields(o)
@@ -374,13 +375,18 @@ def _run_manual_review() -> None:
         review_lines.extend(maintain_organization_duplicates(interactive=sys.stdin.isatty()))
     except Exception as exc:
         _log(f"Organization duplicate check failed: {exc}")
+    review_failed = False
     try:
         review_lines.extend(
             review_parked_organizations(interactive=sys.stdin.isatty())
         )
     except Exception as exc:
-        _log(f"Could not list parked organizations: {exc}")
-    if len(review_lines) == 1:
+        review_failed = True
+        review_lines.append(
+            f"Could not list parked organizations ({exc}). They are still "
+            "listed; run the review again."
+        )
+    if len(review_lines) == 1 and not review_failed:
         review_lines.append("Manual review: nothing waiting.")
     for line in review_lines:
         _log(line)
