@@ -120,7 +120,9 @@ def _needs_skills_reextract(job: Dict[str, Any], opts: ProcessingOptions) -> boo
     unless force / reextract-below.
     """
     if not (job.get("description") or "").strip():
-        return False
+        # No posting text: re-extract only to clear skills stored earlier
+        # (made up from the title), which then become [].
+        return bool(opts.force_reextract_skills and job.get("skills_raw"))
     if opts.force_reextract_skills:
         return True
     raw = job.get("skills_raw")

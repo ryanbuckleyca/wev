@@ -255,3 +255,14 @@ def test_a_thin_posting_that_gets_real_text_has_its_skills_extracted_again(mock_
     # Not when it was already a real posting (an empty list there is the model's answer).
     real = {"id": "job-1", "description": _REAL_POSTING, "skills_raw": []}
     assert "skills_raw" not in _build_update_row(_base_job(description=_REAL_POSTING + " Bienvenue!"), "src-1", real)
+
+
+@patch("utils.db.extract_and_guard")
+def test_a_rescrape_without_dates_keeps_the_stored_dates(mock_extract):
+    mock_extract.return_value = _make_extraction()
+    from utils.db import _build_update_row, _job_row
+
+    assert _job_row(_base_job(date_posted="", close_date=" "), "src-1")["date_posted"] is None
+    row = _build_update_row(_base_job(date_posted="", close_date=""), "src-1", {"id": "job-1"})
+    assert "date_posted" not in row and "close_date" not in row
+    assert _build_update_row(_base_job(), "src-1", {"id": "job-1"})["date_posted"] == "2026-01-01"
