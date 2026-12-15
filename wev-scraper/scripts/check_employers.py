@@ -1,39 +1,37 @@
 #!/usr/bin/env python
-"""Compare two Gemini models on the same employers, without saving anything.
+"""Re-assess employers with the current code and check the answers, without saving anything.
 
-Each employer is assessed twice, once per model, from the same web search (the
-search runs once and both models read the same results). Nothing is written to
-the database: the answers go to ``wev-data/model_compare/``.
+Each employer is assessed the way production does it (flash, falling back to
+flash-lite), from a fresh web search. Nothing is written to the database: the
+answers go to ``wev-data/employer_check/``, one file per employer for you to
+judge (``ok``, ``wrong`` or ``unsure`` per field), next to what is stored now.
 
-The sample is the employers of the postings in ``wev-data/field_check`` (you
-reviewed those, so your verdicts on the stored answers are shown too), then the
-employers of the other ``wev-data/skill_check`` postings.
+The sample is the employers of the postings in ``wev-data/field_check`` (your
+verdicts on the stored answers are shown too), then the employers of the other
+``wev-data/skill_check`` postings.
 
     # production (reads only)
-    venv/bin/python -m scripts.compare_org_models --prod --limit 15
+    venv/bin/python -m scripts.check_employers --prod --limit 15
 
-    # after a prompt or code change: compare everything again (verdicts are kept
-    # where the answers did not change); repeat with the same date to resume
-    venv/bin/python -m scripts.compare_org_models --prod --again 2026-12-15
+    # after a prompt or code change: check everything again (verdicts are kept
+    # where the answer did not change); repeat with the same date to resume
+    venv/bin/python -m scripts.check_employers --prod --again 2026-12-16
+
+    # only some employers, e.g. to test a rule on past mistakes
+    venv/bin/python -m scripts.check_employers --prod --ids 10,36,423
 
     # rebuild summary.md and count your verdicts, no model calls
-    venv/bin/python -m scripts.compare_org_models --score
+    venv/bin/python -m scripts.check_employers --score
 
 Results are kept per employer in ``results.jsonl``; a later run skips the
-employers already compared, so a run stopped by a quota limit picks up where
-it left off. Each employer also gets a file in ``orgs/`` to judge, and
-``summary.md`` counts how often the models agree.
-
-Each description and mission says where it came from: found on the employer's
-own page (with the link), or translated by the model. Results from before that
-was recorded are compared again on the next run; the file is rebuilt, keeping
-your verdict on every answer that did not change and your notes.
+employers already checked, so a run stopped by a quota limit picks up where it
+left off. A file that is rebuilt keeps your verdict on every answer that did
+not change, your "should be" corrections and your notes.
 """
 
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import os
 import re
@@ -58,27 +56,22 @@ if DB_TARGET == "prod":
 os.environ["USE_PROD_DB"] = "1" if DB_TARGET == "prod" else "0"
 
 DATA = ROOT / "wev-data"
-OUT = DATA / "model_compare"
+OUT = DATA / "employer_check"
 RESULTS = OUT / "results.jsonl"
 ORG_DIR = OUT / "orgs"
 SUMMARY = OUT / "summary.md"
 
-FLASH = "gemini-3.6-flash"
-LITE = "gemini-3.5-flash-lite"
-
-# Fields compared exactly (the model's choice must match).
-# Published values: the items copied from the employer's site, and the work
-# values matched to them. The values step has its own model setting
-# (ORG_VALUES_MODEL), switched with each run so it too is compared.
 VALUE_FIELDS = ["values_raw", "values_list"]
+# Fields with one right answer.
 EXACT_FIELDS = ["is_sse", "sse_rating", "governance_subtype", "sector_id", "language", "website", *VALUE_FIELDS]
-# Free text: you judge which reads better.
+# Free text, shown in full with where it came from.
 TEXT_FIELDS = ["description_en", "description_fr", "mission_statement_en", "mission_statement_fr"]
-JUDGED_FIELDS = ["is_sse", "governance_subtype", "sector_id", *TEXT_FIELDS, *VALUE_FIELDS]
-VERDICTS = ("flash", "lite", "both", "neither", "unsure")
+JUDGED_FIELDS = ["name", "is_sse", "governance_subtype", "sector_id", *TEXT_FIELDS, *VALUE_FIELDS]
+VERDICTS = ("ok", "wrong", "unsure")
 
 # Field-check fields whose stored answer you already judged, keyed to ours.
 HUMAN_FIELDS = {
+    "org name": "name",
     "org SSE": "is_sse",
     "sector": "sector_id",
     "governance": "governance_subtype",
@@ -88,6 +81,7 @@ HUMAN_FIELDS = {
 }
 
 LABELS = {
+    "name": "name",
     "is_sse": "social economy",
     "sse_rating": "SSE rating",
     "governance_subtype": "governance",
@@ -101,6 +95,8 @@ LABELS = {
     "values_raw": "values found",
     "values_list": "work values",
 }
+
+NEW, STORED = "new answer", "stored now"
 
 
 def _sector_names() -> dict[str, str]:
@@ -152,50 +148,42 @@ def _sample(limit: int, done: set[int]) -> list[tuple[dict, dict[str, str]]]:
     return [(by_id[o], h) for o, h in picked if o in by_id and by_id[o].get("name")]
 
 
-def _share_search() -> None:
-    """Run each web search once; the second model gets the same results."""
-    import llm.gemini_fallback as gf
+def _sample_ids(ids: list[int]) -> list[tuple[dict, dict[str, str]]]:
+    from utils.db import supabase
 
-    original = gf.fetch_tavily_context
-    cache: dict[tuple, tuple[str, list]] = {}
-
-    def fetch(query, **kwargs):
-        sink = kwargs.pop("sources_out", None)
-        key = (str(query), json.dumps(kwargs, sort_keys=True, default=str))
-        if key not in cache:
-            sources: list = []
-            cache[key] = (original(query, sources_out=sources, **kwargs), sources)
-        text, sources = cache[key]
-        if sink is not None:
-            sink.extend(copy.deepcopy(sources))
-        return text
-
-    gf.fetch_tavily_context = fetch
+    rows = supabase.table("organizations").select("*").in_("id", ids).execute().data or []
+    by_id = {r["id"]: r for r in rows}
+    return [(by_id[o], {}) for o in ids if o in by_id and by_id[o].get("name")]
 
 
-def _assessor(model: str):
-    """An assessor whose chain is this one model (no fallback to the other)."""
-    os.environ["GEMINI_SSE_PRIMARY_MODEL"] = model
-    os.environ["GEMINI_SSE_LITE_MODEL"] = model
-    from utils.organization_assessment import OrganizationAssessor
-
-    return OrganizationAssessor()
+_PROPOSED: dict[str, str | None] = {"name": None}
 
 
-def _run_one(assessor, model: str, org: dict) -> tuple[dict | None, str]:
-    """Return (answer, error). The answer is only kept if *model* gave it."""
-    assessor.provider._last_successful = None
-    os.environ["ORG_VALUES_MODEL"] = model
+def _capture_names() -> None:
+    """Record the name the model proposes (a re-assessment never renames, so
+    the update itself keeps the stored name)."""
+    import utils.organization_assessment as oa
+
+    original = oa.keep_stored_membership
+
+    def keep(result, org):
+        _PROPOSED["name"] = (result or {}).get("canonical_name")
+        return original(result, org)
+
+    oa.keep_stored_membership = keep
+
+
+def _assess(assessor, org: dict) -> tuple[dict | None, str]:
+    """Return (answer, error)."""
+    _PROPOSED["name"] = None
     try:
         update = assessor.assess_and_build_update(dict(org))
     except Exception as exc:  # one employer failing must not end the run
         return None, f"{type(exc).__name__}: {exc}"
     if update is None:
         return None, "no answer (assessment failed or quota ran out)"
-    used = assessor.provider.current_model
-    if used != model:
-        return None, f"answered by {used}, not {model}"
-    return _answer(update), ""
+    model = getattr(assessor.provider, "current_model", None)
+    return {**_answer(update), "name": _PROPOSED["name"], "model": model}, ""
 
 
 def _text_flags(details) -> list[str]:
@@ -205,16 +193,11 @@ def _text_flags(details) -> list[str]:
 
 
 def _answer(row: dict) -> dict:
-    """The compared fields of an assessment (or a stored row), with their text flags."""
+    """The checked fields of an assessment (or a stored row), with their text flags."""
     details = row.get("sse_details") if isinstance(row.get("sse_details"), dict) else {}
     values = (details.get("evidence") or {}).get("values") or {}
     return {**{f: row.get(f) for f in EXACT_FIELDS + TEXT_FIELDS}, "text_flags": _text_flags(row.get("sse_details")),
             "values_described_as": details.get("values_described_as") or values.get("described_as")}
-
-
-def _complete(rec: dict) -> bool:
-    """Both models answered, with values and text sources (older records are redone)."""
-    return all(rec.get(m) and all(f in rec[m] for f in [*VALUE_FIELDS, "text_flags"]) for m in ("flash", "lite"))
 
 
 def _provenance(field: str, answer: dict) -> str | None:
@@ -242,6 +225,11 @@ def _load_results() -> list[dict]:
     return [json.loads(line) for line in RESULTS.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def _save_results(records: list[dict]) -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    RESULTS.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
+
+
 def _show(field: str, value, sectors: dict[str, str]) -> str:
     if isinstance(value, list):
         return "; ".join(str(v) for v in value) if value else "(none)"
@@ -258,45 +246,23 @@ def _described(field: str, answer: dict) -> str:
     return f' (described as "{term}")' if field == "values_raw" and answer.get(field) and term else ""
 
 
-def _values_section(rec: dict) -> list[str]:
-    flash, lite, stored, human = rec["flash"], rec["lite"], rec["stored"], rec.get("human") or {}
-    lines = []
-    for f in VALUE_FIELDS:
-        mark = "" if flash.get(f) == lite.get(f) else "  ≠"
-        lines += [
-            f"### {LABELS[f]}{mark}",
-            "",
-            f"- flash: {_show(f, flash.get(f), {})}{_described(f, flash)}",
-            f"- flash-lite: {_show(f, lite.get(f), {})}{_described(f, lite)}",
-            f"- stored now: {_show(f, stored.get(f), {})}{_described(f, stored)}"
-            + (f" (you marked it `{human[f]}`)" if f in human else ""),
-            "",
-        ]
-    return lines
-
-
-def _verdict_line(rec: dict, f: str) -> str:
-    same = f not in TEXT_FIELDS and rec["flash"].get(f) == rec["lite"].get(f)
-    return f"- ?: {LABELS[f]}" + (" (same answer)" if same else "")
-
-
 def _file_verdicts(text: str) -> dict[str, str]:
     """{field: verdict} from a review file, answered lines only."""
     out = {}
     for field in JUDGED_FIELDS:
-        m = re.search(rf"^- (\w+): {re.escape(LABELS[field])}(?: \(same answer\))?$", text, re.M)
+        m = re.search(rf"^- (\w+): {re.escape(LABELS[field])}(?: \(unchanged\))?$", text, re.M)
         if m and m.group(1) in VERDICTS:
             out[field] = m.group(1)
     return out
 
 
 _SHOULD_BE_RE = re.compile(r"^[ \t]*(?:[->][ \t]*)?should be\b", re.I)
-# A generated answer line: a correction ends where the next model's answer starts.
-_ANSWER_START_RE = re.compile(r"^(?:- )?(?:flash|flash-lite|stored now)\b[^:\n]*:")
+# A generated answer line: a correction ends where the next answer starts.
+_ANSWER_START_RE = re.compile(r"^(?:- )?(?:new answer|stored now)\b[^:\n]*:|^_.*_$")
 
 
 def _section_key(heading: str) -> str:
-    """A section heading without the "≠" added when the two models disagree."""
+    """A section heading without the "≠" added when the answer changed."""
     return heading.rstrip().removesuffix("≠").rstrip()
 
 
@@ -319,7 +285,6 @@ def _corrections(text: str) -> dict[str, list[str]]:
 
 def _with_corrections(text: str, corrections: dict[str, list[str]]) -> str:
     """*text* with each section's corrections put back at the end of that section."""
-    lines = text.split("\n")
     out: list[str] = []
     section = None
 
@@ -329,7 +294,7 @@ def _with_corrections(text: str, corrections: dict[str, list[str]]) -> str:
                 out.pop()
             out.extend(["", *corrections[section], ""])
 
-    for line in lines:
+    for line in text.split("\n"):
         if line.startswith(("### ", "## ")):
             flush()
             section = _section_key(line) if line.startswith("### ") else None
@@ -338,23 +303,23 @@ def _with_corrections(text: str, corrections: dict[str, list[str]]) -> str:
     return "\n".join(out)
 
 
-def _rebuilt(old_text: str, new_text: str, prev: dict | None, rec: dict) -> str:
-    """The new file, with each verdict whose answers did not change, your
-    "should be" corrections (always: they are the right answer) and the old notes."""
+def _notes(text: str) -> list[str]:
+    return text.split("\n## Notes\n", 1)[1].strip("\n").split("\n") if "\n## Notes\n" in text else []
+
+
+def _rebuilt(old_text: str, new_text: str, kept: dict[str, str], reset: list[str], note: str | None) -> str:
+    """*new_text* with the *kept* verdicts, the old file's corrections and notes, and *note*."""
     new_text = _with_corrections(new_text, _corrections(old_text.split("\n## Notes\n", 1)[0]))
-    kept = {f: v for f, v in _file_verdicts(old_text).items()
-            if prev and all((prev.get(m) or {}).get(f) == rec[m].get(f) for m in ("flash", "lite"))}
     lines = new_text.split("\n")
     for i, line in enumerate(lines):
         for f, verdict in kept.items():
-            if re.match(rf"^- \?: {re.escape(LABELS[f])}(?: \(same answer\))?$", line):
+            if re.match(rf"^- \?: {re.escape(LABELS[f])}(?: \(unchanged\))?$", line):
                 lines[i] = line.replace("- ?:", f"- {verdict}:", 1)
     if re.search(r"^reviewed: yes", old_text, re.M) and set(kept) == set(JUDGED_FIELDS):
         lines = ["reviewed: yes" if line == "reviewed: no" else line for line in lines]
-    notes = old_text.split("\n## Notes\n", 1)[1].strip("\n").split("\n") if "\n## Notes\n" in old_text else []
-    reset = sorted(set(_file_verdicts(old_text)) - set(kept), key=JUDGED_FIELDS.index)
+    notes = _notes(old_text)
     if reset:
-        notes.append(f"- compared again {rec['date']}: the answers changed, so these are back to ?: "
+        notes.append(f"- {note}: the answer changed, so these are back to ?: "
                      + ", ".join(LABELS[f] for f in reset) + ".")
     text = "\n".join(lines).rstrip("\n")
     if notes:
@@ -362,11 +327,17 @@ def _rebuilt(old_text: str, new_text: str, prev: dict | None, rec: dict) -> str:
     return text + "\n"
 
 
-def _org_file(rec: dict, sectors: dict[str, str], prev: dict | None = None) -> None:
-    """Write the employer's review file; an existing one is rebuilt, keeping what still applies."""
-    path = ORG_DIR / f"{rec['id']}.md"
-    old_text = path.read_text(encoding="utf-8") if path.exists() else None
-    stored, flash, lite, human = rec["stored"], rec["flash"], rec["lite"], rec.get("human") or {}
+def _org_text(rec: dict, sectors: dict[str, str], prev: dict | None) -> str:
+    """The review file for one employer, without any verdicts."""
+    stored, answer, human = rec["stored"], rec["answer"], rec.get("human") or {}
+    before = (prev or {}).get("answer") or {}
+
+    def changed(f: str) -> bool:
+        return bool(before) and before.get(f) != answer.get(f)
+
+    def marked(f: str) -> str:
+        return f" (you marked it `{human[f]}`)" if f in human else ""
+
     lines = [
         f"# {rec['name']}",
         "",
@@ -374,45 +345,56 @@ def _org_file(rec: dict, sectors: dict[str, str], prev: dict | None = None) -> N
         "reviewed: no",
         "",
         "```text",
-        "Replace each \"?\" with which model got it right:",
-        "  flash    only flash is right",
-        "  lite     only flash-lite is right",
-        "  both     both are right (or equally good)",
-        "  neither  both are wrong",
-        "  unsure   can't tell from what you can check",
-        "Then set \"reviewed: yes\". Check against the employer's own website.",
+        "Replace each \"?\" with one verdict on the new answer:",
+        "  ok      right, checked against the employer's own website",
+        "  wrong   wrong: add a line \"should be: …\" under that answer",
+        "  unsure  you can't tell from what you can check",
+        "Then set \"reviewed: yes\". \"≠\" marks an answer that changed since the last check.",
         "```",
         "",
         "## Your verdicts",
         "",
     ]
-    lines += [_verdict_line(rec, f) for f in JUDGED_FIELDS]
+    lines += [f"- ?: {LABELS[f]}" + (" (unchanged)" if before and not changed(f) else "") for f in JUDGED_FIELDS]
     lines += ["", "## Answers", ""]
-    for f in EXACT_FIELDS:
-        if f in VALUE_FIELDS:
-            continue
-        mark = "" if flash.get(f) == lite.get(f) else "  ≠"
+    for f in ["name", *[f for f in EXACT_FIELDS if f not in VALUE_FIELDS]]:
+        stored_value = rec["name"] if f == "name" else stored.get(f)
         lines += [
-            f"### {LABELS[f]}{mark}",
+            f"### {LABELS[f]}" + ("  ≠" if changed(f) else ""),
             "",
-            f"- flash: {_show(f, flash.get(f), sectors)}",
-            f"- flash-lite: {_show(f, lite.get(f), sectors)}",
-            f"- stored now: {_show(f, stored.get(f), sectors)}"
-            + (f" (you marked it `{human[f]}`)" if f in human else ""),
+            f"- {NEW}: {_show(f, answer.get(f), sectors)}",
+            f"- {STORED}: {_show(f, stored_value, sectors)}{marked(f)}",
             "",
         ]
     for f in TEXT_FIELDS:
-        lines += [f"### {LABELS[f]}", ""]
-        for title, answer in (("flash", flash), ("flash-lite", lite), (
-                "stored now" + (f" (you marked it `{human[f]}`)" if f in human else ""), stored)):
-            lines += [f"{title}:", "", f"> {_show(f, answer.get(f), sectors)}", ""]
-            source = _provenance(f, answer)
+        lines += [f"### {LABELS[f]}" + ("  ≠" if changed(f) else ""), ""]
+        for title, ans in ((NEW, answer), (STORED + marked(f), stored)):
+            lines += [f"{title}:", "", f"> {_show(f, ans.get(f), sectors)}", ""]
+            source = _provenance(f, ans)
             if source:
                 lines += [f"_{source}_", ""]
-    lines += _values_section(rec)
-    text = "\n".join(lines)
-    if old_text is not None:
-        text = _rebuilt(old_text, text, prev, rec)
+    for f in VALUE_FIELDS:
+        lines += [
+            f"### {LABELS[f]}" + ("  ≠" if changed(f) else ""),
+            "",
+            f"- {NEW}: {_show(f, answer.get(f), {})}{_described(f, answer)}",
+            f"- {STORED}: {_show(f, stored.get(f), {})}{_described(f, stored)}{marked(f)}",
+            "",
+        ]
+    return "\n".join(lines)
+
+
+def _org_file(rec: dict, sectors: dict[str, str], prev: dict | None = None) -> None:
+    """Write the employer's review file; an existing one is rebuilt, keeping what still applies."""
+    path = ORG_DIR / f"{rec['id']}.md"
+    text = _org_text(rec, sectors, prev)
+    if path.exists():
+        old_text = path.read_text(encoding="utf-8")
+        before = (prev or {}).get("answer") or {}
+        old = _file_verdicts(old_text)
+        kept = {f: v for f, v in old.items() if prev and before.get(f) == rec["answer"].get(f)}
+        reset = sorted(set(old) - set(kept), key=JUDGED_FIELDS.index)
+        text = _rebuilt(old_text, text, kept, reset, f"checked again {rec['date']}")
     ORG_DIR.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
@@ -427,126 +409,109 @@ def _read_verdicts() -> dict[int, dict[str, str]]:
 
 
 def _summary(records: list[dict]) -> str:
-    done = [r for r in records if r.get("flash") and r.get("lite")]
+    done = [r for r in records if r.get("answer")]
     lines = [
-        "# Flash vs flash-lite on the same employers",
+        "# Employer check",
         "",
-        f"{len(done)} employers compared ({FLASH} and {LITE}, same web search for both).",
-        "Nothing here was saved to the database.",
+        "Made by `wev-scraper/scripts/check_employers.py`.",
         "",
-        "## How often they agree",
+        f"{len(done)} employers re-assessed with the current code (flash, falling back to flash-lite,",
+        "as in production). Nothing here was saved to the database.",
         "",
-        "| Field | Same answer | Different |",
-        "| --- | --- | --- |",
     ]
-    for f in EXACT_FIELDS:
-        same = sum(1 for r in done if r["flash"].get(f) == r["lite"].get(f))
-        lines.append(f"| {LABELS[f]} | {same} | {len(done) - same} |")
-    lines += ["", "Descriptions and missions are free text, so they always differ in wording: judge them in `orgs/`.", ""]
-
     verdicts = _read_verdicts()
-    lines += ["## Which was right (employers you've reviewed)", ""]
+    lines += ["## How often the new answer is right (employers you've reviewed)", ""]
     if not verdicts:
         lines.append("None reviewed yet: set `reviewed: yes` in a file under `orgs/`.")
     else:
-        lines += ["| Field | flash only | flash-lite only | both | neither | unsure |", "| --- | --- | --- | --- | --- | --- |"]
+        lines += ["| Field | ok | wrong | unsure | right |", "| --- | --- | --- | --- | --- |"]
         for f in JUDGED_FIELDS:
             c = Counter(v.get(f) for v in verdicts.values() if v.get(f))
-            lines.append(f"| {LABELS[f]} | {c['flash']} | {c['lite']} | {c['both']} | {c['neither']} | {c['unsure']} |")
-        right = Counter()
-        for v in verdicts.values():
-            for verdict in v.values():
-                if verdict in ("flash", "both"):
-                    right["flash"] += 1
-                if verdict in ("lite", "both"):
-                    right["lite"] += 1
-                if verdict != "unsure":
-                    right["judged"] += 1
-        if right["judged"]:
-            lines += [
-                "",
-                f"Across {len(verdicts)} employers and {right['judged']} judged answers: "
-                f"flash right {right['flash']} times ({right['flash'] / right['judged']:.0%}), "
-                f"flash-lite right {right['lite']} times ({right['lite'] / right['judged']:.0%}).",
-            ]
-    failed = [r for r in records if not (r.get("flash") and r.get("lite"))]
+            judged = c["ok"] + c["wrong"]
+            share = f"{c['ok'] / judged:.0%}" if judged else "–"
+            lines.append(f"| {LABELS[f]} | {c['ok']} | {c['wrong']} | {c['unsure']} | {share} |")
+        lines += ["", f"{len(verdicts)} employers reviewed. Small samples: read each share as ±20–30 points."]
+    changed = [r for r in done if r.get("answer", {}).get("name") and r["answer"]["name"] != r["name"]]
+    if changed:
+        lines += ["", "## Names the model would give differently", "",
+                  "| Stored | New answer |", "| --- | --- |"]
+        lines += [f"| {r['name']} | {r['answer']['name']} |" for r in changed]
+    failed = [r for r in records if not r.get("answer")]
     if failed:
-        lines += ["", "## Not compared", ""]
+        lines += ["", "## Not checked", ""]
         lines += [f"- {r['name']} (id {r['id']}): {r.get('error')}" for r in failed]
     return "\n".join(lines) + "\n"
+
+
+def _complete(rec: dict) -> bool:
+    """Answered, with values and text sources."""
+    return bool(rec.get("answer")) and all(f in rec["answer"] for f in [*VALUE_FIELDS, "text_flags"])
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--prod", action="store_true", help="read employers from production (nothing is written there)")
-    ap.add_argument("--limit", type=int, default=15, help="employers to compare this run (default 15)")
+    ap.add_argument("--limit", type=int, default=15, help="employers to check this run (default 15)")
     ap.add_argument("--score", action="store_true", help="only rebuild summary.md from saved results and your verdicts")
+    ap.add_argument("--ids", type=lambda s: [int(x) for x in s.split(",") if x.strip()],
+                    help="check only these employers (organization ids, comma-separated), e.g. to test a rule")
     ap.add_argument("--again", metavar="YYYY-MM-DD",
-                    help="compare again the employers last compared before this date (after a code change); "
+                    help="check again the employers last checked before this date (after a code change); "
                          "use the same date on later days to pick up where a quota limit stopped it")
     args = ap.parse_args()
 
     sectors = _sector_names()
     records = _load_results()
     if args.score:
+        OUT.mkdir(parents=True, exist_ok=True)
         SUMMARY.write_text(_summary(records), encoding="utf-8")
         print(f"Wrote {SUMMARY.relative_to(ROOT)}")
         return 0
 
     done = {r["id"] for r in records if _complete(r) and (not args.again or str(r.get("date") or "") >= args.again)}
-    sample = _sample(args.limit, done)
+    sample = _sample_ids(args.ids) if args.ids else _sample(args.limit, done)
     if not sample:
-        print("Every employer in the sample is already compared. Use --score to rebuild the summary.")
+        print("Every employer in the sample is already checked. Use --score to rebuild the summary.")
         return 0
-    print(f"Comparing {len(sample)} employers ({'production' if DB_TARGET == 'prod' else 'local'} database, read only).")
+    print(f"Checking {len(sample)} employers ({'production' if DB_TARGET == 'prod' else 'local'} database, read only).")
 
-    _share_search()
-    flash, lite = _assessor(FLASH), _assessor(LITE)
-    OUT.mkdir(parents=True, exist_ok=True)
+    from utils.organization_assessment import OrganizationAssessor
+
+    _capture_names()
+    assessor = OrganizationAssessor()
     kept = list(records)
-    earlier = {r["id"]: r for r in records if r.get("flash") and r.get("lite")}
-    flash_failures = 0
+    earlier = {r["id"]: r for r in records if r.get("answer")}
+    failures = 0
     for n, (org, human) in enumerate(sample, 1):
-        name = org["name"]
-        print(f"[{n}/{len(sample)}] {name}", flush=True)
-        # Flash first: its quota is the scarce one, so stop before spending lite on an org flash can't do.
-        f_ans, f_err = _run_one(flash, FLASH, org)
-        l_ans, l_err = (None, "skipped (flash failed)") if f_ans is None else _run_one(lite, LITE, org)
+        print(f"[{n}/{len(sample)}] {org['name']}", flush=True)
+        answer, error = _assess(assessor, org)
+        prev = earlier.get(org["id"])
+        if answer is None:
+            print(f"  → not checked: {error}" + ("; keeping the earlier answer" if prev else ""), flush=True)
+            failures += 1
+            if failures >= 2:
+                print("Two employers in a row failed (quota, network or a missing key: see above). "
+                      "Stopping; re-run later to continue.")
+                break
+            if not prev:
+                kept = [r for r in kept if r["id"] != org["id"]] + [
+                    {"id": org["id"], "name": org["name"], "date": date.today().isoformat(), "error": error}]
+                _save_results(kept)
+            continue
+        failures = 0
         rec = {
             "id": org["id"],
-            "name": name,
+            "name": org["name"],
             "date": date.today().isoformat(),
             "stored": _answer(org),
-            "human": human,
-            "flash": f_ans,
-            "lite": l_ans,
-            "error": f_err or l_err,
+            "human": {**((prev or {}).get("human") or {}), **human},
+            "answer": answer,
         }
-        prev = earlier.get(org["id"])
-        if prev and not (f_ans and l_ans):
-            print(f"  → not compared again ({rec['error']}); keeping the earlier answers", flush=True)
-            flash_failures += f_ans is None
-            if flash_failures >= 2:
-                print("Flash failed twice in a row, probably out of quota. Stopping; re-run later to continue.")
-                break
-            continue
-        if prev:
-            # Compared before text sources were recorded: these answers replace
-            # the earlier ones; the file keeps your verdicts where they still apply.
-            rec["human"] = {**(prev.get("human") or {}), **human}
         kept = [r for r in kept if r["id"] != org["id"]] + [rec]
-        RESULTS.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept), encoding="utf-8")
-        if f_ans and l_ans:
-            _org_file(rec, sectors, prev)
-            diffs = [LABELS[f] for f in EXACT_FIELDS if f_ans.get(f) != l_ans.get(f)]
-            print(f"  → differ on: {', '.join(diffs)}" if diffs else "  → same choices", flush=True)
-            flash_failures = 0
-        else:
-            print(f"  → not compared: {rec['error']}", flush=True)
-            flash_failures += f_ans is None
-            if flash_failures >= 2:
-                print("Flash failed twice in a row, probably out of quota. Stopping; re-run later to continue.")
-                break
+        _save_results(kept)
+        _org_file(rec, sectors, prev)
+        diffs = [LABELS[f] for f in JUDGED_FIELDS if prev and prev["answer"].get(f) != answer.get(f)]
+        print(f"  → changed since last check: {', '.join(diffs)}" if diffs else "  → checked", flush=True)
 
     SUMMARY.write_text(_summary(kept), encoding="utf-8")
     print(f"\nDone. Judge the files in {ORG_DIR.relative_to(ROOT)}/, then see {SUMMARY.relative_to(ROOT)}.")

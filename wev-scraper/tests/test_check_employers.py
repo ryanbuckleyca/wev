@@ -1,6 +1,6 @@
-"""compare_org_models: where each text came from, and rebuilt review files."""
+"""check_employers: where each text came from, and rebuilt review files."""
 
-from scripts.compare_org_models import _org_file, _provenance
+from scripts.check_employers import _org_file, _provenance
 
 _FLAGS = ["description via=extracted", "description_source=https://x.ca/a-propos",
           "description_translated=en", "mission via=extracted", "mission_source=search"]
@@ -23,34 +23,69 @@ def test_each_text_says_whether_it_was_found_or_translated():
     assert _provenance("description_fr", {"description_fr": "Old."}) is None  # not recorded then
 
 
-def _rec(**flash_texts):
-    return {"id": 1, "name": "X", "date": "2026-12-14", "human": {},
-            "flash": _answer(**flash_texts), "lite": _answer(), "stored": _answer(text_flags=[])}
+def _rec(**texts):
+    return {"id": 1, "name": "X inc.", "date": "2026-12-16", "human": {"is_sse": "ok"},
+            "answer": {**_answer(**texts), "name": "X"}, "stored": _answer(text_flags=[])}
 
 
 def test_a_rebuilt_file_keeps_verdicts_on_unchanged_answers_and_the_notes(tmp_path, monkeypatch):
-    monkeypatch.setattr("scripts.compare_org_models.ORG_DIR", tmp_path)
+    monkeypatch.setattr("scripts.check_employers.ORG_DIR", tmp_path)
     prev = _rec(description_fr="Ancien texte.")
     _org_file(prev, {})
     path = tmp_path / "1.md"
-    old = (path.read_text().replace("- ?: social economy", "- both: social economy")
-           .replace("- ?: description (fr)", "- neither: description (fr)").replace("reviewed: no", "reviewed: yes")
+    old = (path.read_text().replace("- ?: social economy", "- ok: social economy")
+           .replace("- ?: description (fr)", "- wrong: description (fr)").replace("reviewed: no", "reviewed: yes")
            + "\n## Notes\n\n- my note\n")
     path.write_text(old)
 
     _org_file(_rec(), {}, prev)
     text = path.read_text()
-    assert "- both: social economy (same answer)" in text
-    assert "- ?: description (fr)" in text  # flash's answer changed
+    assert "- ok: social economy (unchanged)" in text
+    assert "- ?: description (fr)" in text  # the answer changed
+    assert "### description (fr)  ≠" in text
     assert "reviewed: no" in text
     assert "- my note" in text
     assert "back to ?: description (fr)." in text
     assert "_found on https://x.ca/a-propos_" in text
-    assert "### mission (fr)" in text
+    assert "(you marked it `ok`)" in text
+
+
+def test_the_name_shows_what_the_model_would_call_it():
+    from scripts.check_employers import _org_text, _summary
+
+    text = _org_text(_rec(), {}, None)
+    assert "### name\n\n- new answer: X\n- stored now: X inc." in text
+    assert "| X inc. | X |" in _summary([_rec()])
+
+
+def test_the_proposed_name_is_captured_from_the_assessment(monkeypatch):
+    import scripts.check_employers as ce
+    import utils.organization_assessment as oa
+
+    monkeypatch.setattr(oa, "keep_stored_membership", lambda result, org: result)
+    ce._capture_names()
+
+    class Assessor:
+        provider = type("P", (), {"current_model": "flash"})()
+
+        def assess_and_build_update(self, org):
+            oa.keep_stored_membership({"canonical_name": "Foo"}, org)
+            return {"is_sse": True}
+
+    answer, error = ce._assess(Assessor(), {"name": "Foo Inc."})
+    assert error == "" and answer["name"] == "Foo" and answer["model"] == "flash"
+
+
+def test_a_correction_stops_before_the_source_line():
+    from scripts.check_employers import _corrections
+
+    old = ("### mission (en)\n\nnew answer:\n\n> old\n\nshould be: Right.\n\n"
+           "_found on https://x.ca_\n\nstored now:\n\n> s\n")
+    assert _corrections(old) == {"### mission (en)": ["should be: Right."]}
 
 
 def test_a_rebuild_keeps_your_should_be_corrections_in_their_sections():
-    from scripts.compare_org_models import _corrections, _with_corrections
+    from scripts.check_employers import _corrections, _with_corrections
 
     old = ("### SSE rating\n\n- flash: strong_yes\n- should be weak_yes, membership unconfirmed\n\n"
            "### description (en)\n\nflash:\n> x\n> should be: \"Line one.\nLine two.\" (source: https://x.ca)\n\n"
@@ -63,7 +98,7 @@ def test_a_rebuild_keeps_your_should_be_corrections_in_their_sections():
 
 
 def test_a_mission_from_a_mandate_says_so():
-    from scripts.compare_org_models import _provenance
+    from scripts.check_employers import _provenance
 
     answer = {"mission_statement_en": "To monitor birds.",
               "text_flags": ["mission via=extracted", "mission_source=https://x.ca/about", "mission_from=mandate"]}
@@ -71,7 +106,7 @@ def test_a_mission_from_a_mandate_says_so():
 
 
 def test_a_synonym_is_shown_as_the_employer_wrote_it():
-    from scripts.compare_org_models import _described, _provenance
+    from scripts.check_employers import _described, _provenance
 
     assert _described("values_raw", {"values_raw": "Respect", "values_described_as": "what we stand for"}) == \
         ' (described as "what we stand for")'
@@ -82,25 +117,23 @@ def test_a_synonym_is_shown_as_the_employer_wrote_it():
 
 
 def test_without_its_heading_a_mission_shows_the_employers_term():
-    from scripts.compare_org_models import _provenance
+    from scripts.check_employers import _provenance
 
     answer = {"mission_statement_fr": "x", "text_flags": ["mission_source=https://x.ca", "mission_described_as=raison d’être"]}
     assert _provenance("mission_statement_fr", answer) == 'found on https://x.ca (described as "raison d’être")'
 
 
-def test_a_correction_survives_when_the_models_start_or_stop_agreeing():
-    from scripts.compare_org_models import _corrections, _with_corrections
+def test_a_correction_survives_when_the_answer_changes():
+    from scripts.check_employers import _corrections, _with_corrections
 
-    old = "### SSE rating  ≠\n\n- flash: strong_yes\n- flash-lite: weak_yes\n- should be weak_yes\n"
-    new = "### SSE rating\n\n- flash: weak_yes\n- flash-lite: weak_yes\n"
+    old = "### SSE rating  ≠\n\n- new answer: strong_yes\n- stored now: weak_yes\n- should be weak_yes\n"
+    new = "### SSE rating\n\n- new answer: weak_yes\n- stored now: weak_yes\n"
     assert "- should be weak_yes" in _with_corrections(new, _corrections(old))
-    back = _with_corrections(old.replace("- should be weak_yes\n", ""), _corrections(new + "- should be x\n"))
-    assert "- should be x" in back
 
 
 def test_a_correction_under_one_answer_stops_at_the_next_answer():
-    from scripts.compare_org_models import _corrections
+    from scripts.check_employers import _corrections
 
-    old = ("### description (en)\n\nflash:\n\n> old flash\n\n> should be: Right text.\n\n"
-           "flash-lite:\n\n> old lite\n\nstored now:\n\n> old stored\n")
+    old = ("### description (en)\n\nnew answer:\n\n> old answer\n\n> should be: Right text.\n\n"
+           "stored now:\n\n> old stored\n")
     assert _corrections(old) == {"### description (en)": ["> should be: Right text."]}
