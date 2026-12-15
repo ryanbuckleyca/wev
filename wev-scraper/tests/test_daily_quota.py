@@ -261,3 +261,78 @@ def test_unified_all_skipped_reports_permission_denied():
         assert "None" not in result["error"]
     finally:
         clear_permission_denied_providers()
+
+
+class _FlakyProvider(_FailingProvider):
+    """Answers each prompt with itself; the first call for job 2 fails as Gemini 'busy'."""
+
+    def __init__(self):
+        self.prompts: list[str] = []
+
+    def complete(self, prompt, model=None, system=None, **kwargs):
+        self.prompts.append(prompt)
+        if prompt == "2" and self.prompts.count("2") == 1:
+            raise LLMProviderError("503 UNAVAILABLE: This model is currently experiencing high demand.")
+        return prompt
+
+
+def test_a_retry_resends_only_the_jobs_still_unanswered(monkeypatch):
+    import llm.unified_provider as up
+
+    monkeypatch.setattr(up, "UNIFIED_BATCH_TOKENS", 1)  # one job per call
+    monkeypatch.setattr(up.time, "sleep", lambda s: None)
+    provider = _FlakyProvider()
+    proc = _unified_with(("gemini-primary", provider))
+    proc._build_unified_prompt = lambda batch, include_sse=False: "|".join(str(j["id"]) for j in batch)
+    proc._parse_unified_response = lambda raw, n: {"results": [{"answer": raw}] * n}
+
+    result = proc.process_jobs([{"id": 1}, {"id": 2}, {"id": 3}])
+    assert [r["answer"] for r in result["results"]] == ["1", "2", "3"]
+    assert provider.prompts == ["1", "2", "2", "3"]  # job 1 is not sent again
+
+
+class _QuotaAfterFirst(_FlakyProvider):
+    """Answers job 1, then hits the daily quota."""
+
+    def complete(self, prompt, model=None, system=None, **kwargs):
+        self.prompts.append(prompt)
+        if prompt != "1":
+            raise LLMProviderError("429 RESOURCE_EXHAUSTED: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+        return prompt
+
+
+def _stub_prompts(proc):
+    proc._build_unified_prompt = lambda batch, include_sse=False: "|".join(str(j["id"]) for j in batch)
+    proc._parse_unified_response = lambda raw, n: {"results": [{"answer": raw}] * n}
+
+
+def test_each_job_names_the_provider_that_answered_it(monkeypatch):
+    import llm.unified_provider as up
+
+    clear_daily_exhausted_providers()
+    monkeypatch.setattr(up, "UNIFIED_BATCH_TOKENS", 1)
+    first, second = _QuotaAfterFirst(), _FlakyProvider()
+    proc = _unified_with(("gemini-flash", first), ("gemini-lite", second))
+    _stub_prompts(proc)
+    try:
+        result = proc.process_jobs([{"id": 1}, {"id": 3}])
+    finally:
+        clear_daily_exhausted_providers()
+    assert [r["answer"] for r in result["results"]] == ["1", "3"]
+    assert result["providers"] == ["gemini-flash", "gemini-lite"]
+    assert second.prompts == ["3"]
+
+
+def test_the_setting_never_grows_a_providers_own_batch(monkeypatch):
+    import llm.unified_provider as up
+
+    class OnePerCall(_FlakyProvider):
+        def get_token_limits(self):
+            return {"max_tokens_per_request": 8000, "recommended_batch_size": 1}
+
+    monkeypatch.setattr(up, "UNIFIED_BATCH_TOKENS", 4000)
+    provider = OnePerCall()
+    proc = _unified_with(("ollama", provider))
+    _stub_prompts(proc)
+    proc.process_jobs([{"id": 1}, {"id": 3}, {"id": 4}])
+    assert provider.prompts == ["1", "3", "4"]

@@ -66,10 +66,11 @@ _GEMINI_TRANSIENT_BACKOFF_S = 15.0
 UNIFIED_MAX_DESC_CHARS = 60000
 TERMS_MAX_DESC_CHARS = UNIFIED_MAX_DESC_CHARS
 
-# Most tokens of postings sent in one call (0 = the provider's own budget, about
-# 50,000 on Gemini, so 10 typical postings share one call). A smaller budget
-# gives long postings a call of their own, so their answer isn't squeezed.
-UNIFIED_BATCH_TOKENS = int(os.getenv("UNIFIED_BATCH_TOKENS", "0") or 0)
+# Most tokens of postings sent in one call: about 3 typical postings, and a long
+# one alone. Measured on flash-lite (2026-12-16, same 20 postings): 86% of
+# reviewed skills found in small calls vs 74% with 10 postings per call. Costs
+# about 4x the requests. 0 = the provider's own budget (about 50,000 on Gemini).
+UNIFIED_BATCH_TOKENS = int(os.getenv("UNIFIED_BATCH_TOKENS", "4000") or 0)
 
 
 # English words or endings: a label without them ("animation", "Excel") is not
@@ -367,6 +368,13 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
 
         logger.info(f"Processing {len(jobs)} jobs with unified processor")
 
+        # Answers kept as each call succeeds, by position in *jobs*: a retry or the
+        # next backend is sent only the jobs still unanswered, never the calls
+        # that already worked (that multiplied requests while Gemini was busy).
+        # Each answer keeps the provider that gave it: one batch can now mix them.
+        answered: dict[int, tuple[Any, str]] = {}
+        position = {id(job): i for i, job in enumerate(jobs)}
+
         for provider_info in self.providers:
             provider_name = provider_info['name']
             perm_key = self._perm_key(provider_info)
@@ -403,13 +411,16 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                 def build_prompt(batch: List[Dict], _sse: bool = UNIFIED_INCLUDE_SSE_FIELDS) -> str:
                     return self._build_unified_prompt(batch, include_sse=_sse)
 
-                def parse_response(raw: str, batch: List[Dict]) -> List[Any]:
+                def parse_response(raw: str, batch: List[Dict], _name: str = provider_name) -> List[Any]:
                     parsed = self._parse_unified_response(raw, len(batch))
                     results = parsed.get("results", [])
                     # Pad to batch length if needed
                     while len(results) < len(batch):
                         results.append(None)
-                    return results[:len(batch)]
+                    results = results[:len(batch)]
+                    for job, result in zip(batch, results, strict=False):
+                        answered[position[id(job)]] = (result, _name)
+                    return results
 
                 # On Gemini, retry transient 503/high-demand before falling to the next backend.
                 attempts = (
@@ -418,15 +429,23 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                 all_results = None
                 for attempt in range(attempts):
                     try:
-                        all_results = provider.complete_batch(
-                            items=jobs,
-                            build_prompt=build_prompt,
-                            parse_response=parse_response,
-                            system=system,
-                            task="unified",
-                            raise_for_fallback=True,
-                            token_budget=UNIFIED_BATCH_TOKENS or None,
-                        )
+                        remaining = [job for i, job in enumerate(jobs) if i not in answered]
+                        # The setting only ever shrinks a provider's own batch
+                        # (Ollama sends one posting per call and cuts long prompts).
+                        own = (provider.get_token_limits() or {}).get("recommended_batch_size")
+                        budget = min(UNIFIED_BATCH_TOKENS, own) if UNIFIED_BATCH_TOKENS and own else None
+                        if remaining:
+                            provider.complete_batch(
+                                items=remaining,
+                                build_prompt=build_prompt,
+                                parse_response=parse_response,
+                                system=system,
+                                task="unified",
+                                raise_for_fallback=True,
+                                token_budget=budget or UNIFIED_BATCH_TOKENS or None,
+                            )
+                        all_results = [(answered.get(i) or (None, None))[0] for i in range(len(jobs))]
+                        all_providers = [(answered.get(i) or (None, None))[1] for i in range(len(jobs))]
                         break
                     except Exception as e:
                         transient = error_suggests_try_next_provider(e)
@@ -468,6 +487,8 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
 
                 return {
                     "results": all_results,
+                    # Who answered each job (a retry can move later jobs to the next backend).
+                    "providers": all_providers,
                     "count": len(all_results),
                     "provider": provider_name,
                     "uses_google_search_grounding": _gs,

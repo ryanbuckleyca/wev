@@ -370,14 +370,15 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
             counts["errors"] += len(batch)
             continue
 
-        for job, job_result in zip(batch, results_list, strict=True):
+        providers = result.get("providers") or [result.get("provider")] * len(results_list)
+        for job, job_result, job_provider in zip(batch, results_list, providers, strict=True):
             if not isinstance(job_result, dict) or not job_result:
                 scraper_log(f"✗ Invalid or empty result for job {job['id']}")
                 counts["errors"] += 1
                 continue
 
             if not opts.dry_run:
-                update_data = _build_update_data(opts.task, job_result, job, result.get("provider"))
+                update_data = _build_update_data(opts.task, job_result, job, job_provider)
                 if update_data:
                     try:
                         _try_db_write(job, update_data, supabase)
