@@ -336,3 +336,21 @@ def test_the_setting_never_grows_a_providers_own_batch(monkeypatch):
     _stub_prompts(proc)
     proc.process_jobs([{"id": 1}, {"id": 3}, {"id": 4}])
     assert provider.prompts == ["1", "3", "4"]
+
+
+def test_answers_survive_when_every_provider_then_fails(monkeypatch):
+    import llm.unified_provider as up
+
+    clear_daily_exhausted_providers()
+    monkeypatch.setattr(up, "UNIFIED_BATCH_TOKENS", 1)
+    proc = _unified_with(("gemini-flash", _QuotaAfterFirst()), ("gemini-lite", _QuotaAfterFirst()))
+    _stub_prompts(proc)
+    try:
+        result = proc.process_jobs([{"id": 1}, {"id": 3}])
+        assert "error" not in result
+        assert result["results"] == [{"answer": "1"}, None]
+        assert result["providers"] == ["gemini-flash", None]
+        with pytest.raises(DailyQuotaExhaustedError):  # the next batch still stops the run
+            proc.process_jobs([{"id": 4}])
+    finally:
+        clear_daily_exhausted_providers()

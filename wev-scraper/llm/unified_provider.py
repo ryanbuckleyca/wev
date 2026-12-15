@@ -523,6 +523,24 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                     logger.warning(f"💥 Failed with {provider_name}: {e}")
                 continue
 
+        # Some calls worked before every backend failed (often: the daily quota ran
+        # out mid-batch). Keep those answers; the rest come back None and are
+        # retried next run. If every backend is out of quota, the next batch aborts.
+        if answered:
+            logger.warning(
+                "Kept %s of %s answers before every provider failed: %s",
+                len(answered), len(jobs), last_error,
+            )
+            kept = [answered.get(i) or (None, None) for i in range(len(jobs))]
+            return {
+                "results": [result for result, _ in kept],
+                "providers": [name for _, name in kept],
+                "count": len(jobs),
+                "provider": next(name for _, name in reversed(kept) if name),
+                "attempted_providers": attempted_providers,
+                "fallbacks": list(fallbacks),
+            }
+
         # If every API backend burned daily quota while others were mid-cooldown, abort now.
         self._raise_if_all_daily_quotas_exhausted(last_error, fallbacks)
 
