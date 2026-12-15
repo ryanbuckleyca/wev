@@ -341,6 +341,8 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
                 "provider_used": counts["provider_used"],
                 "deferred": len(all_eligible) - i,
             }
+            # The skills saved before the quota ran out still get their review file.
+            _write_skills_review(counts["unverified_skills"])
             raise
         except Exception as e:
             scraper_log(f"✗ Batch processing failed: {e}")
@@ -412,18 +414,7 @@ def process_jobs_unified(opts: ProcessingOptions | None = None) -> Dict[str, Any
                 print(f"  ✓ Processed job {job['id'][:8]}... ({', '.join(actions) or 'no actions'})")
 
     counts["processed"] = processed_count
-    try:
-        review_file = write_review_file(counts["unverified_skills"])
-    except OSError as e:
-        # The run's writes are done; a review list that can't be saved is
-        # rebuilt from the database (scripts.apply_skill_review --list).
-        review_file = None
-        scraper_log(f"✗ Could not write the skills review file: {e}")
-    if review_file:
-        print(
-            f"⚠ {len(counts['unverified_skills'])} skills kept but not found in their "
-            f"posting: check them in {review_file}"
-        )
+    _write_skills_review(counts["unverified_skills"])
     if result and result.get("provider"):
         counts["provider_used"] = result.get("provider")
     if counts["provider_used"]:
@@ -464,6 +455,22 @@ def _grounded_mentions(items, description: str, kinds: set[str] | None = None) -
             entry["kind"] = kind
         kept.append(entry)
     return kept
+
+
+def _write_skills_review(rows: list[dict]) -> None:
+    """Write the run's review file of skills whose quote was not found."""
+    try:
+        review_file = write_review_file(rows)
+    except OSError as e:
+        # The run's writes are done; a review list that can't be saved is
+        # rebuilt from the database (scripts.apply_skill_review --list).
+        scraper_log(f"✗ Could not write the skills review file: {e}")
+        return
+    if review_file:
+        print(
+            f"⚠ {len(rows)} skills kept but not found in their "
+            f"posting: check them in {review_file}"
+        )
 
 
 def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None, provider: str | None = None) -> dict:

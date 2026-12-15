@@ -419,7 +419,10 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
                         results.append(None)
                     results = results[:len(batch)]
                     for job, result in zip(batch, results, strict=False):
-                        answered[position[id(job)]] = (result, _name)
+                        # Only a real answer counts: an unreadable reply leaves the
+                        # job for the retry or the next backend.
+                        if isinstance(result, dict) and result:
+                            answered[position[id(job)]] = (result, _name)
                     return results
 
                 # On Gemini, retry transient 503/high-demand before falling to the next backend.

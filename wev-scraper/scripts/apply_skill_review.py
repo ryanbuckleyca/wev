@@ -67,6 +67,9 @@ def list_from_database() -> int:
     return 0
 
 
+_CHUNK = 100
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("review_file", type=Path, nargs="?")
@@ -83,32 +86,42 @@ def main(argv: list[str] | None = None) -> int:
     if not decisions:
         print("No keep/drop answers in the file yet.")
         return 0
-    rows = (
-        supabase.table("jobs")
-        .select("id, skills_raw, is_sse")
-        .in_("id", list(decisions))
-        .execute()
-        .data
-    ) or []
-    retag: list[str] = []
-    for row in rows:
-        before = skill_entries(row.get("skills_raw"))
-        after = apply_decisions(before, decisions[row["id"]])
-        if after == before:
-            continue
-        dropped = [s["label"] for s in before if s["label"] not in {a["label"] for a in after}]
-        print(f"{row['id'][:8]}: {len(before) - len(after)} dropped {dropped or ''}".rstrip())
-        if dropped and row.get("is_sse") is True:
-            retag.append(row["id"])
-        if not args.dry_run:
-            supabase.table("jobs").update({"skills_raw": after}).eq("id", row["id"]).execute()
-    if retag:
-        target = " --prod" if args.prod else ""
-        print(
-            "\nRefresh the ESCO tags of the jobs that lost a skill:\n"
-            f"  venv/bin/python -m scripts.tag_esco_skills_vector{target} --retag "
-            f"--job-ids {' '.join(retag)}"
+    rows: list[dict] = []
+    ids = list(decisions)
+    # In chunks: one request for every id would pass the 1,000-row cap and the
+    # URL length limit.
+    for start in range(0, len(ids), _CHUNK):
+        rows.extend(
+            supabase.table("jobs")
+            .select("id, skills_raw, is_sse")
+            .in_("id", ids[start:start + _CHUNK])
+            .execute()
+            .data
+            or []
         )
+    retag: list[str] = []
+    try:
+        for row in rows:
+            before = skill_entries(row.get("skills_raw"))
+            after = apply_decisions(before, decisions[row["id"]])
+            if after == before:
+                continue
+            dropped = [s["label"] for s in before if s["label"] not in {a["label"] for a in after}]
+            if not args.dry_run:
+                supabase.table("jobs").update({"skills_raw": after}).eq("id", row["id"]).execute()
+            print(f"{row['id'][:8]}: {len(before) - len(after)} dropped {dropped or ''}".rstrip())
+            if dropped and row.get("is_sse") is True:
+                retag.append(row["id"])
+    finally:
+        # Printed even when a later write fails: a re-run skips the jobs
+        # already changed, so this is the only record of their stale tags.
+        if retag:
+            target = " --prod" if args.prod else ""
+            print(
+                "\nRefresh the ESCO tags of the jobs that lost a skill:\n"
+                f"  venv/bin/python -m scripts.tag_esco_skills_vector{target} --retag "
+                f"--job-ids {' '.join(retag)}"
+            )
     return 0
 
 

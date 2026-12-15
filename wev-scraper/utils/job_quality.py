@@ -46,6 +46,9 @@ _DETAILS_BLOCK_MAX_CHARS = 400
 
 _BLOCK_TAG_RE = re.compile(r"(?i)<\s*(?:br|/p|/li|/h[1-6]|/div|/tr)\b[^>]*>")
 _HIDDEN_RE = re.compile(r"(?is)<(script|style|noscript)\b.*?</\1\s*>")
+# A tag starts with a letter, "/" or "!" right after "<": "need <5 years" or
+# "salary > $50,000" in a plain-text posting is not markup.
+_TAG_RE = re.compile(r"<[/!]?[A-Za-z][^<>]*>|<!--.*?-->", re.S)
 _DATA_URI_RE = re.compile(r"data:[\w/+.-]+;base64,[A-Za-z0-9+/=\s]+")
 
 
@@ -60,7 +63,7 @@ def description_text(description) -> str:
     text = _HIDDEN_RE.sub(" ", description or "")
     text = _DATA_URI_RE.sub(" ", text)
     text = _BLOCK_TAG_RE.sub("\n", text)
-    text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+    text = html.unescape(_TAG_RE.sub(" ", text))
     lines = (" ".join(line.split()) for line in text.splitlines())
     return "\n".join(line for line in lines if line)
 

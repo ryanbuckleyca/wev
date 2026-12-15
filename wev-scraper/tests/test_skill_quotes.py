@@ -48,7 +48,8 @@ def test_review_file_round_trip(tmp_path):
     assert read_review_file(path) == {}
     path.write_text(text.replace("- ?: rédaction", "- keep: rédaction").replace("- ?: gestion", "- drop: gestion"))
     decisions = read_review_file(path)
-    assert decisions == {"job-1": {"rédaction": "keep", "gestion de crise": "drop"}}
+    assert decisions == {"job-1": {"rédaction": {"verdict": "keep", "quote": "rédaction"},
+                                   "gestion de crise": {"verdict": "drop", "quote": None}}}
     stored = [{"label": "rédaction", "quote": "rédaction", "verified": False},
               {"label": "gestion de crise", "quote": None, "verified": False},
               {"label": "français écrit", "quote": "français écrit", "verified": True}]
@@ -102,3 +103,112 @@ def test_the_review_list_query_is_built_without_error(monkeypatch):
     monkeypatch.setattr(review, "write_review_file", lambda rows: None)
     assert review.list_from_database() == 0
     assert sent["value"] == '[{"verified": false}]'
+
+
+def _decide(path, verdict="drop"):
+    path.write_text(path.read_text().replace("- ?:", f"- {verdict}:"))
+    return read_review_file(path)
+
+
+def test_a_label_or_quote_with_a_bar_or_line_break_keeps_its_decision(tmp_path):
+    rows = [{"id": "job-1", "title": "Poste\nde nuit", "link": "https://x",
+             "label": "lecture | écriture", "quote": "lire et\nécrire | id: job-2"}]
+    decisions = _decide(write_review_file(rows, tmp_path))
+    assert decisions == {"job-1": {"lecture | écriture": {"verdict": "drop", "quote": "lire et écrire | id: job-2"}}}
+    stored = [{"label": "lecture | écriture", "quote": "lire et\nécrire | id: job-2", "verified": False}]
+    assert apply_decisions(stored, decisions["job-1"]) == []
+
+
+def test_two_runs_in_the_same_second_get_two_files(tmp_path):
+    rows = [{"id": "job-1", "title": "t", "link": "", "label": "CRM", "quote": None}]
+    assert write_review_file(rows, tmp_path) != write_review_file(rows, tmp_path)
+    assert len(list(tmp_path.iterdir())) == 2
+
+
+def test_an_old_answer_does_not_touch_a_re_extracted_skill(tmp_path):
+    rows = [{"id": "job-1", "title": "t", "link": "", "label": "CRM", "quote": "a CRM"}]
+    decisions = _decide(write_review_file(rows, tmp_path))["job-1"]
+    new_quote = [{"label": "CRM", "quote": "Salesforce CRM", "verified": False}]
+    now_verified = [{"label": "CRM", "quote": "a CRM", "verified": True}]
+    assert apply_decisions(new_quote, decisions) == new_quote
+    assert apply_decisions(now_verified, decisions) == now_verified
+
+
+def test_plain_text_comparisons_are_not_taken_for_tags():
+    from utils.job_quality import description_text
+
+    text = "Applicants need <5 years of experience and Excel; salary > $50,000."
+    assert description_text(text) == text
+    assert description_text("<p>Hi <b>there</b></p><!-- note -->next") == "Hi there\nnext"
+
+
+class _Jobs:
+    """A fake jobs table: rows by id; the update for *fail_on* raises."""
+
+    def __init__(self, rows, fail_on=None):
+        self.rows, self.fail_on, self.requests = rows, fail_on, []
+
+    def table(self, name):
+        return _Query(self)
+
+
+class _Query:
+    def __init__(self, db):
+        self.db, self.ids, self.update_id = db, None, None
+
+    def select(self, *a):
+        return self
+
+    def in_(self, column, ids):
+        self.ids = ids
+        self.db.requests.append(len(ids))
+        return self
+
+    def update(self, values):
+        self.update_id = True
+        return self
+
+    def eq(self, column, value):
+        if self.update_id and value == self.db.fail_on:
+            raise RuntimeError("database down")
+        return self
+
+    def execute(self):
+        return self
+
+    @property
+    def data(self):
+        return [r for r in self.db.rows if r["id"] in (self.ids or [])]
+
+
+def _review_file(tmp_path, n):
+    rows = [{"id": f"job-{i}", "title": "t", "link": "", "label": "CRM", "quote": None} for i in range(n)]
+    path = write_review_file(rows, tmp_path)
+    _decide(path)
+    return path
+
+
+def test_applying_a_large_review_file_fetches_every_job_in_chunks(tmp_path, monkeypatch, capsys):
+    import scripts.apply_skill_review as review
+
+    db = _Jobs([{"id": f"job-{i}", "is_sse": False,
+                 "skills_raw": [{"label": "CRM", "quote": None, "verified": False}]} for i in range(250)])
+    monkeypatch.setattr(review, "supabase", db)
+    assert review.main([str(_review_file(tmp_path, 250))]) == 0
+    assert db.requests == [100, 100, 50]
+    assert capsys.readouterr().out.count("1 dropped") == 250
+
+
+def test_the_retag_command_is_printed_when_a_later_write_fails(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    import scripts.apply_skill_review as review
+
+    db = _Jobs([{"id": f"job-{i}", "is_sse": True,
+                 "skills_raw": [{"label": "CRM", "quote": None, "verified": False}]} for i in range(2)],
+               fail_on="job-1")
+    monkeypatch.setattr(review, "supabase", db)
+    with pytest.raises(RuntimeError):
+        review.main([str(_review_file(tmp_path, 2))])
+    out = capsys.readouterr().out
+    assert "--job-ids job-0" in out and "job-1\n" not in out.split("--job-ids")[1]

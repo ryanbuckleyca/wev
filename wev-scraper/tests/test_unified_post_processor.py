@@ -368,9 +368,10 @@ def test_process_jobs_unified_batch_result_mismatch(mock_supabase, mock_get_proc
     assert res["errors"] == 2
 
 
+@patch("scripts.unified_post_processor._write_skills_review")
 @patch("scripts.unified_post_processor.get_unified_processor")
 @patch("scripts.unified_post_processor.supabase")
-def test_process_jobs_unified_rethrows_daily_quota_exhausted(mock_supabase, mock_get_processor):
+def test_process_jobs_unified_rethrows_daily_quota_exhausted(mock_supabase, mock_get_processor, mock_review):
     from llm.cooldown import DailyQuotaExhaustedError
 
     mock_processor = mock_get_processor.return_value
@@ -397,6 +398,8 @@ def test_process_jobs_unified_rethrows_daily_quota_exhausted(mock_supabase, mock
     assert mock_processor.process_jobs.call_count == 1
     assert caught.value.partial["deferred"] == 2
     assert caught.value.partial["processed"] == 0
+    # The skills saved before the quota ran out still get their review file.
+    mock_review.assert_called_once()
 
 
 @patch("scripts.unified_post_processor.get_unified_processor")

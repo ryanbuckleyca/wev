@@ -354,3 +354,28 @@ def test_answers_survive_when_every_provider_then_fails(monkeypatch):
             proc.process_jobs([{"id": 4}])
     finally:
         clear_daily_exhausted_providers()
+
+
+class _Unreadable(_FlakyProvider):
+    def complete(self, prompt, model=None, system=None, **kwargs):
+        self.prompts.append(prompt)
+        if prompt == "1":
+            return "not json"
+        raise LLMProviderError("429 RESOURCE_EXHAUSTED: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+
+
+def test_an_unreadable_reply_is_retried_by_the_next_provider(monkeypatch):
+    import llm.unified_provider as up
+
+    clear_daily_exhausted_providers()
+    monkeypatch.setattr(up, "UNIFIED_BATCH_TOKENS", 1)
+    second = _FlakyProvider()
+    proc = _unified_with(("gemini-flash", _Unreadable()), ("gemini-lite", second))
+    proc._build_unified_prompt = lambda batch, include_sse=False: "|".join(str(j["id"]) for j in batch)
+    proc._parse_unified_response = lambda raw, n: {"results": [{"answer": raw}] * n if raw != "not json" else []}
+    try:
+        result = proc.process_jobs([{"id": 1}, {"id": 3}])
+    finally:
+        clear_daily_exhausted_providers()
+    assert [r["answer"] for r in result["results"]] == ["1", "3"]
+    assert result["providers"] == ["gemini-lite", "gemini-lite"]
