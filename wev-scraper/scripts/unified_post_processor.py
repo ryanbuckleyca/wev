@@ -457,6 +457,27 @@ def _grounded_mentions(items, description: str, kinds: set[str] | None = None) -
     return kept
 
 
+def _add_new_credentials(stored, credentials: list) -> list | None:
+    """Add credentials to the stored qualifications without removing any.
+
+    Labels are compared ignoring case and spacing, so "Class 5  licence" and
+    "class 5 licence" count as one. Returns None when nothing new was found,
+    so the column is left alone.
+    """
+
+    def key(label) -> str:
+        return " ".join(str(label or "").lower().split())
+
+    current = list(stored) if isinstance(stored, list) else []
+    seen = {key(q.get("label")) for q in current if isinstance(q, dict)}
+    added = []
+    for credential in credentials:
+        if key(credential["label"]) not in seen:
+            seen.add(key(credential["label"]))
+            added.append(credential)
+    return current + added if added else None
+
+
 def _write_skills_review(rows: list[dict]) -> None:
     """Write the run's review file of skills whose quote was not found."""
     try:
@@ -527,6 +548,15 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
                 continue
             if items or (job or {}).get(column) is None:
                 update_data[column] = items
+    elif task in ("all", "skills"):
+        # A skills pass always replaces skills_raw, and the prompt moves
+        # licences out of it into qualifications. When the model saw only part
+        # of the posting, keep the licences it found by adding them to what is
+        # stored, so they are not lost from both columns.
+        credentials = _grounded_mentions(job_result.get("qualifications"), text, kinds={"credential"})
+        merged = _add_new_credentials((job or {}).get("qualifications"), credentials or [])
+        if merged is not None:
+            update_data["qualifications"] = merged
 
     # A posting with almost no text of its own (only the board's details
     # block) asks for no skills: whatever the model listed (or left out) was

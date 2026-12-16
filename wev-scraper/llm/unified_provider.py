@@ -89,6 +89,25 @@ def skills_in_english(language: str | None, skills: list[str]) -> bool:
     return sum(1 for s in skills if _ENGLISH_HINT.search(s)) > len(skills) / 2
 
 
+def _describe_json_failure(text: str, window: int = 150) -> str:
+    """Say why text is not a JSON array: the error, where it is, and the text around it."""
+    import json
+
+    text = text.strip()
+    if not text:
+        return "empty reply"
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError as e:
+        before = text[max(0, e.pos - window):e.pos]
+        after = text[e.pos:e.pos + window]
+        return (
+            f"{e.msg} at char {e.pos} of {len(text)} (line {e.lineno} col {e.colno}); "
+            f"around it: {before!r} <<HERE>> {after!r}"
+        )
+    return f"valid JSON but a {type(parsed).__name__}, not an array ({len(text)} chars)"
+
+
 def _is_gemini_provider_name(name: str) -> bool:
     return "gemini" in (name or "").lower()
 
@@ -349,7 +368,11 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
         if result is not None:
             return {"results": enforce_limits(result), "count": len(result)}
 
-        logger.error(f"Failed to parse unified response: {response[:200]}...")
+        logger.error(
+            "Failed to parse unified response: %s... (%s)",
+            response[:200],
+            _describe_json_failure(stripped),
+        )
         return {"results": [], "count": 0, "error": "Failed to parse response"}
 
     def process_jobs(self, jobs: List[Dict[str, Any]]) -> Dict[str, Any]:
