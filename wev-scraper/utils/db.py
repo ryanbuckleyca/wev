@@ -331,6 +331,12 @@ def _build_update_row(job, source_id, existing_data, *, organization_id=None):
             and len(posting_text(row.get("description"))) >= MIN_POSTING_CHARS):
         row["skills_raw"] = None
 
+    # New posting text: the stored language requirements quoted the old text,
+    # so they are read again (NULL = not read yet).
+    if (row.get("description")
+            and posting_text(row.get("description")) != posting_text(existing_data.get("description"))):
+        row["language_required"] = None
+
     # When resolution returned nothing, drop organization_id so existing
     # DB value is preserved rather than overwritten with NULL.
     if organization_id is None:

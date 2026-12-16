@@ -52,7 +52,11 @@ _LANGUAGE_NAMES = {
     "english": "en", "anglais": "en", "eng": "en",
     "spanish": "es", "espagnol": "es", "español": "es",
     "arabic": "ar", "arabe": "ar",
-    "mandarin": "zh", "chinese": "zh", "cantonese": "yue",
+    "mandarin": "zh", "chinese": "zh", "chinois": "zh", "cantonese": "yue", "cantonais": "yue",
+    "vietnamese": "vi", "vietnamien": "vi", "russian": "ru", "russe": "ru",
+    "ukrainian": "uk", "ukrainien": "uk", "farsi": "fa", "persian": "fa", "persan": "fa",
+    "somali": "so", "tamil": "ta", "korean": "ko", "coréen": "ko", "japanese": "ja", "japonais": "ja",
+    "cri": "cr", "ojibway": "oj", "anishinaabemowin": "oj",
     "cree": "cr", "inuktitut": "iu", "ojibwe": "oj",
     "portuguese": "pt", "portugais": "pt",
     "italian": "it", "italien": "it",
@@ -66,6 +70,10 @@ _LANGUAGE_NAMES = {
 _CODE = re.compile(r"^[a-z]{2,3}$")
 
 
+def _pieces(words: list[str]) -> list[list[str]]:
+    return [words[i : i + _CHUNK_WORDS] for i in range(0, len(words), _CHUNK_WORDS)]
+
+
 def detect_posting_language(text: str | None) -> str | None:
     """'fr', 'en' or 'bilingual' for the posting's text; None if too little text.
 
@@ -76,9 +84,18 @@ def detect_posting_language(text: str | None) -> str | None:
     """
     french = english = 0
     chunks: list[list[str]] = []
+    short: list[str] = []  # consecutive short lines (list items), judged together
     for paragraph in re.split(r"\n+", text or ""):
         paragraph_words = _WORD.findall(paragraph.lower())
-        chunks += [paragraph_words[i : i + _CHUNK_WORDS] for i in range(0, len(paragraph_words), _CHUNK_WORDS)]
+        if len(paragraph_words) < _MIN_PARAGRAPH_WORDS:
+            short += paragraph_words
+            continue
+        if short:
+            chunks += _pieces(short)
+            short = []
+        chunks += _pieces(paragraph_words)
+    if short:
+        chunks += _pieces(short)
     for words in chunks:
         if len(words) < _MIN_PARAGRAPH_WORDS:
             continue
@@ -108,8 +125,9 @@ def language_requirements(items, text: str | None) -> list[dict] | None:
 
     Keeps items with a known language, a level of "required" or "asset", and
     a quote found in the posting. One item per language: "required" wins over
-    "asset". None when the model gave no list (leave the column alone); [] when
-    it read the posting and found no language asked for.
+    "asset". None when the model gave no list, or gave items none of which
+    held up (unknown: leave the column alone); [] only when the model itself
+    answered that the posting asks for no language.
     """
     if not isinstance(items, list):
         return None
@@ -128,4 +146,6 @@ def language_requirements(items, text: str | None) -> list[dict] | None:
             if not code or (code in kept and kept[code]["level"] == "required"):
                 continue
             kept[code] = {"language": code, "level": level, "quote": quote}
+    if items and not kept:
+        return None  # every item was rejected: that is not "none stated"
     return list(kept.values())

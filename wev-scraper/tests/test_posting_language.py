@@ -90,3 +90,44 @@ def test_one_line_english_then_french_posting_is_bilingual():
 def test_three_letter_codes_become_two_letter_codes():
     items = [{"language": "fra", "level": "required", "quote": "maîtrise du français"}]
     assert language_requirements(items, FRENCH)[0]["language"] == "fr"
+
+
+def test_a_posting_made_of_short_list_items_is_judged_by_them():
+    items = "\n".join(
+        [
+            "Gestion des activités communautaires",
+            "Animation des ateliers collectifs",
+            "Soutien aux familles du quartier",
+            "Accueil des nouveaux bénévoles",
+            "Planification des rencontres publiques",
+            "Suivi des dossiers administratifs",
+            "Préparation des documents internes",
+            "Communication avec les organismes partenaires",
+        ]
+    )
+    assert detect_posting_language(items + "\nPlease send your resume and cover letter to us.") == "fr"
+
+
+def test_items_that_all_fail_the_checks_are_unknown_not_none_stated():
+    items = [{"language": "es", "level": "required", "quote": "espagnol requis"}]  # not in the posting
+    assert language_requirements(items, FRENCH) is None
+
+
+def test_a_partial_read_only_fills_an_empty_column_with_what_it_found():
+    long_text = FRENCH + "\n" + ("Autres tâches connexes. " * 3000)
+    found = [{"language": "fr", "level": "required", "quote": "maîtrise du français à l'oral et à l'écrit"}]
+    empty = {"description": long_text, "language": "fr", "language_required": None}
+    data = _build_update_data("skills", {"language_required": found}, empty, "gemini")
+    assert data["language_required"] == found
+    # "None stated" from a partial read is not trusted, and a stored answer is kept.
+    data = _build_update_data("skills", {"language_required": []}, empty, "gemini")
+    assert "language_required" not in data
+    stored = dict(empty, language_required=[{"language": "en", "level": "asset", "quote": "x"}])
+    data = _build_update_data("skills", {"language_required": found}, stored, "gemini")
+    assert "language_required" not in data
+
+
+def test_a_bilingual_posting_with_one_word_per_line_is_bilingual():
+    english = " ".join([ENGLISH.split("\n")[0]] * 4)
+    french = " ".join([FRENCH.split("\n")[0]] * 4)
+    assert detect_posting_language("\n".join(f"{english} {french}".split())) == "bilingual"

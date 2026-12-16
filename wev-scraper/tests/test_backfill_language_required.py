@@ -35,3 +35,8 @@ def test_a_requirement_is_kept_even_after_many_passing_mentions():
     mention = "Our English classes and French workshops welcome newcomers. " * 30
     text = mention + "Bilingual in both official languages, preferred. " + mention
     assert "Bilingual in both official languages, preferred" in backfill.language_lines(text)
+
+
+def test_every_language_the_checker_knows_is_noticed():
+    assert backfill.language_lines("Chinese required.") == "Chinese required."
+    assert backfill.language_lines("Maîtrise du vietnamien, un atout.") != ""

@@ -266,3 +266,19 @@ def test_a_rescrape_without_dates_keeps_the_stored_dates(mock_extract):
     row = _build_update_row(_base_job(date_posted="", close_date=""), "src-1", {"id": "job-1"})
     assert "date_posted" not in row and "close_date" not in row
     assert _build_update_row(_base_job(), "src-1", {"id": "job-1"})["date_posted"] == "2026-01-01"
+
+
+@patch("utils.db.extract_and_guard")
+def test_new_posting_text_means_language_requirements_are_read_again(mock_extract):
+    """Stored requirements quote the old text, so a re-scrape with new text clears them."""
+    mock_extract.return_value = _make_extraction()
+    from utils.db import _build_update_row
+
+    same = _build_update_row(_base_job(), "src-1", {"id": "job-1", "description": "A great job."})
+    assert "language_required" not in same
+    changed = _build_update_row(
+        _base_job(description="A great job. Bilingual French/English required."),
+        "src-1",
+        {"id": "job-1", "description": "A great job."},
+    )
+    assert changed["language_required"] is None

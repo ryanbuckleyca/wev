@@ -618,11 +618,14 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
             update_data["language"] = written
 
     # jobs.language_required: the languages the job asks for, each with the
-    # posting's words. Written only when the model read the whole posting (a
-    # cut posting may hide its language line) and returned a list.
-    if task in ("all", "language", "skills", "terms") and seen_whole:
+    # posting's words. A whole read writes its answer, [] included. A partial
+    # read (the language line may be in the part not read) only fills an empty
+    # column with requirements it found, never "none stated".
+    if task in ("all", "language", "skills", "terms"):
         required = language_requirements(job_result.get("language_required"), text)
-        if required is not None:
+        if required is not None and (
+            seen_whole or (required and (job or {}).get("language_required") is None)
+        ):
             update_data["language_required"] = required
 
     return update_data

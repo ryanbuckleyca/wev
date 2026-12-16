@@ -69,8 +69,10 @@ STOP_AFTER_FAILED_BATCHES = 3
 _LANGUAGE_WORDS = re.compile(
     r"\b(?:fran[cç]ais\w*|french|anglais\w*|english|bilingu\w*|langu\w*|"
     r"espagnol|spanish|arabe|arabic|mandarin|cantonese|cantonais|cree|cri|"
-    r"inuktitut|ojibw\w*|portugais|portuguese|italien|italian|allemand|german|"
-    r"punjabi|tagalog|hindi|urdu|cr[ée]ole|creole|ASL|LSQ|signes|sign language)\b",
+    r"inuktitut|ojibw\w*|anishinaabemowin|portugais|portuguese|italien|italian|"
+    r"allemand|german|punjabi|tagalog|hindi|urdu|cr[ée]ole|creole|chinese|chinois|"
+    r"vietnam\w*|russian|russe|ukrain\w*|farsi|persian|persan|somali|tamil|"
+    r"korean|cor[ée]en|japanese|japonais|ASL|LSQ|signes|sign language)\b",
     re.IGNORECASE,
 )
 # Words that make a mention look like a requirement. Those pieces go first, so
@@ -169,7 +171,7 @@ def fetch_jobs(args) -> list[dict]:
                 .data
                 or []
             )
-        return rows
+        return rows[: args.limit] if args.limit else rows
     last_id = ""
     while True:
         query = supabase.table("jobs").select("id, description, language, language_required, is_sse")
@@ -270,8 +272,11 @@ def main() -> int:
         print("Dry run: nothing written.")
     answered = sum(tally[k] for k in ("stated a language", "named a language, asked for none", "no answer (left for a later run)"))
     left = tally["no answer (left for a later run)"] + (len(pending) - answered)
-    if left:
-        print(f"WARNING: {left} postings still have no language_required; run again later.")
+    if left or tally["write failed"]:
+        print(
+            f"WARNING: {left} postings got no answer and {tally['write failed']} writes failed; "
+            "those postings still have no language_required. Run again later."
+        )
         return 1
     return 0
 
