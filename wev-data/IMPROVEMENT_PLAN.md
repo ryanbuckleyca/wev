@@ -10,15 +10,15 @@ Confirmed by you (field check: 10 postings; skill check: 16 postings, 11 English
 
 | What job seekers see    | Right now  | Status                                                                       |
 | ----------------------- | ---------- | ---------------------------------------------------------------------------- |
-| Skills (FR postings)    | 82% / 70%  | 5 files updated to production's skills after #284 (no English labels left)   |
-| Skills (EN postings)    | 93% / 52%  | 11 confirmed. Missed skills: postings cut at 8,000 characters, merged skills |
-| Mission                 | 50%        | Production still holds November's answers: re-checking in employer_check     |
+| Skills (FR postings)    | 82% / 70%  | New prompt merged (#287); production backfill running. Re-measure after      |
+| Skills (EN postings)    | 93% / 52%  | Same backfill. Smaller batches found 86% of reviewed skills in the re-test   |
+| Mission                 | 50%        | Fixed in code (#283): 78% in employer_check. Production not re-assessed yet  |
 | Work type               | 60% → 100% | Fixed by #270: all 10 right with current rules; production already updated   |
-| Employer description    | 78%        | Next fix: copy "Who we are" word for word                                    |
-| Org name                | 67%        | 1 of 3 is the CSI bug (NABORS); 2 are long official names (self-name rule)   |
+| Employer description    | 78%        | Copy-word-for-word rule merged, but 3 of 10 ok in employer_check: look again |
+| Org name                | 67%        | Self-name rule merged (#288); CSI repair in #291. Not re-assessed yet        |
 | Summary, sector, values | 88–89%     | Good enough for now                                                          |
 | Language, SSE status    | 100%       | Done                                                                         |
-| Governance              | 3 of 10    | Can't measure: 7 of 10 were "unsure", for you too                            |
+| Governance              | 3 of 10    | Can't measure: 7 of 10 "unsure". Next: allow an "unknown" answer (your OK)   |
 
 For skills, the first number is precision (skills listed that are right) and the second
 is recall (real skills found).
@@ -45,10 +45,11 @@ Decided, and written into the report's skill definition
 Still to do, one at a time, each with your OK:
 
 1. ~~Re-mark the reviewed files for credentials; re-score.~~ Done: EN 93% / 52%, FR 82% / 70% (16 files).
-2. Prompt change (branch skills-credentials-quotes): credentials, one label per
-   skill, quote per skill, whole postings read as plain text. First re-test (v6):
-   95% of skills in the posting text, 0 of 15 known-wrong, but only 58% of
-   reviewed skills found. A completeness rule and smaller batches are being tested.
+2. ~~Prompt change: credentials, one label per skill, quote per skill, whole
+   postings read as plain text.~~ Merged (#287) with smaller batches (86% of
+   reviewed skills found, against 74% in large ones). Production backfill is
+   running; then ESCO retag, skill review file, re-measure. Follow-ups: #292
+   (JSON output, fewer unreadable replies), #293 (keep licences on partial reads).
 3. Group naming in English (naming.py); merge Microsoft 365 with Microsoft
    Office (skill_synonym_overrides.json).
 4. Report wording: copied-vs-AI sentence, the two column pairs, the CSLS
@@ -66,16 +67,18 @@ Fisheries Program Manager alone has 29 real skills.
 New bugs found in review:
 
 - GoodWork titles: 2 of 3 sampled GoodWork postings were saved with a sentence
-  or a date as the title (en-21b60dae, en-9b7b8a00).
-- CSI postings matched to the wrong employer: repair by re-scraping after
-  #286 merges (the re-scrape tool can't save until then).
+  or a date as the title (en-21b60dae, en-9b7b8a00). Not fixed yet.
+- CSI postings matched to the wrong employer: #291 re-links them from the live
+  board's "Hosted by" (41 of 85; 43 are no longer listed and need a decision).
+  It also fixes the scraper reading only 12 of the board's 60 jobs.
 
 ---
 
 ## Your part (only you can do these)
 
-### 1. Merge #284 once CodeRabbit is done (5 min)
+### 1. Merge the open PRs once CodeRabbit is done (5 min each)
 
+#289 (this report), #291 (CSI repair), #292 (JSON output), #293 (licences).
 I triage CodeRabbit's comments and fix them; you merge.
 
 ### 2. Field check round 2: re-check what changed (30 min)
