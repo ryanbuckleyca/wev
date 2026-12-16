@@ -3,6 +3,7 @@
 import { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { getJobLanguageLabel, getWorkTypeLabel } from '@/lib/bulletin/filter-labels';
+import { describeJobLanguage, type LanguageRequirement } from '@/lib/bulletin/job-language';
 import InfoPopover from './InfoPopover';
 import ProgressDonut from './ProgressDonut';
 import ExpandablePills, { ExpandablePillGroup } from './ExpandablePills';
@@ -25,7 +26,12 @@ interface CardFooterProps {
   selectedWorkTypes?: string[];
   /** Free-text location pill (org cards); same visual style as workType. */
   locationLabel?: string | null;
+  /** For a job, the language(s) it needs (language_needed); for an organization, its public language. */
   language?: string | null;
+  /** Jobs only: the language the posting is written in. */
+  postingLanguage?: string | null;
+  /** Jobs only: the languages the posting states, with its words. */
+  languageRequirements?: LanguageRequirement[] | null;
   /** Whether language describes a job requirement or an organization's public presence. */
   languageContext?: 'job' | 'organization';
   selectedLanguages?: string[];
@@ -48,6 +54,8 @@ export default function CardFooter({
   selectedWorkTypes = [],
   locationLabel = null,
   language,
+  postingLanguage = null,
+  languageRequirements = null,
   languageContext = 'job',
   selectedLanguages = [],
   isLoggedIn = true,
@@ -155,10 +163,19 @@ export default function CardFooter({
     // If no language filter is selected, the pill is not active but we still
     // surface a descriptive tooltip indicating the relevant language.
     let isMatched = false;
-    let tooltip =
+    const description =
       languageContext === 'organization'
         ? organizationDescription
-        : t('filters.language.tooltip.required', { lang: langLabel });
+        : describeJobLanguage(
+            {
+              needed: language,
+              neededLabel: langLabel,
+              postingLanguage,
+              requirements: languageRequirements,
+            },
+            t,
+          );
+    let tooltip = description;
 
     if (selectedLanguages.length === 0) {
       isMatched = false;
@@ -167,10 +184,7 @@ export default function CardFooter({
       const filterDescription = isMatched
         ? t('filters.language.tooltip.matchesFilter', { lang: langLabel })
         : t('filters.language.tooltip.doesNotMatch', { lang: langLabel });
-      tooltip =
-        languageContext === 'organization'
-          ? `${organizationDescription}<br/><br/>${filterDescription}`
-          : filterDescription;
+      tooltip = `${description}<br/><br/>${filterDescription}`;
     }
 
     return {

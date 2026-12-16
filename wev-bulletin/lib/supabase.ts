@@ -3,6 +3,8 @@
  * Do not add any env vars or createClient here; they would be exposed to the client bundle.
  */
 
+import type { LanguageRequirement } from '@/lib/bulletin/job-language';
+
 export interface CompensationMeta {
   confidence: number;
   raw: string;
@@ -43,7 +45,12 @@ export interface JobPosting {
   /** Stored as bigint cents in the DB. Supabase JS client returns this as number. */
   max_value?: number | null;
   hours_per_week?: number | null;
+  /** The language the posting is written in (en, fr, or bilingual = written in both). */
   language?: string | null;
+  /** Language(s) needed to do the job: en (English only), fr (French only) or bilingual. */
+  language_needed?: string | null;
+  /** The languages the posting states, each required or an asset, with its words. */
+  language_required?: LanguageRequirement[] | null;
   /** Metadata from the compensation extraction pipeline. Reserved for future use. */
   compensation_meta?: CompensationMeta | null;
 }

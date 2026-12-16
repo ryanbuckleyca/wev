@@ -223,8 +223,8 @@ describe('useJobFiltersModel', () => {
     });
 
     expect(result.current.languageOptions).toEqual([
-      { value: 'en', label: 'English' },
-      { value: 'fr', label: 'French' },
+      { value: 'en', label: 'English only' },
+      { value: 'fr', label: 'French only' },
       { value: 'bilingual', label: 'Bilingual' },
     ]);
 

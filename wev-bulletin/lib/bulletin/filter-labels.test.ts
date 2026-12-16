@@ -17,8 +17,8 @@ const t = (key: string) => {
 
 describe('filter-labels', () => {
   it('getJobLanguageLabel returns known labels', () => {
-    expect(getJobLanguageLabel('en', t)).toBe('English');
-    expect(getJobLanguageLabel('fr', t)).toBe('French');
+    expect(getJobLanguageLabel('en', t)).toBe('English only');
+    expect(getJobLanguageLabel('fr', t)).toBe('French only');
     expect(getJobLanguageLabel('bilingual', t)).toBe('Bilingual');
     expect(getJobLanguageLabel('other', t)).toBe('other');
   });

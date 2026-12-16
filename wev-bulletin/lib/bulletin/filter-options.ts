@@ -1,3 +1,4 @@
+import { jobNeededLanguage } from '@/lib/bulletin/job-language';
 import type { JobPosting } from '@/lib/supabase';
 import { brandSourceOptions } from './source-brands';
 import { normalizeLocation } from './search-utils';
@@ -33,7 +34,8 @@ export function buildFilterOptions(jobs: JobPosting[]): BulletinFilterOptions {
     if (job.organization) organizations.add(job.organization);
     if (job.source) sources.add(job.source);
     if (job.employment_type) employmentTypes.add(job.employment_type);
-    if (job.language) languages.add(job.language);
+    const needed = jobNeededLanguage(job);
+    if (needed) languages.add(needed);
 
     if (!job.province) return;
 

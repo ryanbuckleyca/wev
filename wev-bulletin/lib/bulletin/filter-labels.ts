@@ -15,8 +15,9 @@ export function getWorkTypeLabel(workType: string, t: TranslateFn): string {
 }
 
 export function getJobLanguageLabel(lang: string, t: TranslateFn): string {
-  if (lang === 'en') return t('filters.language.en');
-  if (lang === 'fr') return t('filters.language.fr');
+  // A job's language is what it needs: English only, French only, or both.
+  if (lang === 'en') return t('filters.language.only.en');
+  if (lang === 'fr') return t('filters.language.only.fr');
   if (lang === 'bilingual') return t('filters.language.bilingual');
   return lang;
 }
