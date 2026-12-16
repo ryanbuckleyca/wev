@@ -1,5 +1,6 @@
 'use client';
 
+import { jobNeededLanguage } from '@/lib/bulletin/job-language';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
@@ -49,6 +50,8 @@ function toJobPosting(job: OrgJobPosting, org: { name: string; slug: string | nu
     max_value: job.max_value ?? null,
     hours_per_week: job.hours_per_week ?? null,
     language: job.language ?? null,
+    language_needed: job.language_needed ?? null,
+    language_required: job.language_required ?? null,
   };
 }
 
@@ -103,7 +106,7 @@ function JobSkillFooter({
     profilePreferences,
   ]);
 
-  const hasFooter = skills.length > 0 || values.length > 0 || Boolean(job.language);
+  const hasFooter = skills.length > 0 || values.length > 0 || Boolean(jobNeededLanguage(job));
   if (!hasFooter) return null;
 
   return (
@@ -122,7 +125,9 @@ function JobSkillFooter({
         fadeBackground="var(--muted)"
         workType={job.work_type as 'remote' | 'hybrid' | 'office' | undefined}
         selectedWorkTypes={profile?.work_types ?? []}
-        language={job.language ?? undefined}
+        language={jobNeededLanguage(job) ?? undefined}
+        postingLanguage={job.language}
+        languageRequirements={job.language_required}
         selectedLanguages={profile?.preferred_languages ?? []}
         isLoggedIn={!!userId}
       />

@@ -264,7 +264,7 @@ const getOrganizationJobsCached = unstable_cache(
     let query = supabaseServer
       .from('jobs')
       .select(
-        `id, job_title, listing_url, date_posted, employment_type, location, municipality, province, work_type, skills, summary, wage, unit_text, min_value, max_value, hours_per_week, language, ${EMPLOYER_VALUES_EMBED}`,
+        `id, job_title, listing_url, date_posted, employment_type, location, municipality, province, work_type, skills, summary, wage, unit_text, min_value, max_value, hours_per_week, language, language_needed, language_required, ${EMPLOYER_VALUES_EMBED}`,
         {
           count: 'exact',
         },

@@ -1,3 +1,4 @@
+import type { LanguageRequirement } from '@/lib/bulletin/job-language';
 import type { Database } from '@/lib/supabase/database.types';
 
 export type OrgRecord = Database['public']['Tables']['organizations']['Row'];
@@ -56,6 +57,8 @@ export interface OrgJobPosting {
   max_value?: number | null;
   hours_per_week?: number | null;
   language?: string | null;
+  language_needed?: string | null;
+  language_required?: LanguageRequirement[] | null;
   skills?: string[] | null;
   values?: string[] | null;
   skill_labels?: Record<

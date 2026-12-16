@@ -6,6 +6,8 @@ export const GENERATED_COLUMN_PATTERNS = [
   /search_vector$/i,
   /^has_compensation$/i,
   /^ideal_work_environment$/i,
+  // Language(s) a job needs (GENERATED ALWAYS from language + language_required).
+  /^language_needed$/i,
   // Accent-fold search copies (GENERATED ALWAYS). Hosted PostgREST still
   // includes them on INSERT; Postgres then rejects non-DEFAULT values.
   /^search_municipality$/i,

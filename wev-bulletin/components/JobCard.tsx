@@ -1,5 +1,6 @@
 'use client';
 
+import { jobNeededLanguage } from '@/lib/bulletin/job-language';
 import { useState, useEffect, useMemo, ReactNode, useCallback } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { JobPosting, JobMatchData } from '@/lib/supabase';
@@ -126,7 +127,7 @@ export default function JobCard({
   const hasFooter =
     (job.values && job.values.length > 0) ||
     (job.skills && job.skills.length > 0) ||
-    !!job.language;
+    !!jobNeededLanguage(job);
 
   return (
     <article
@@ -170,7 +171,9 @@ export default function JobCard({
             fadeBackground="var(--muted)"
             workType={job.work_type}
             selectedWorkTypes={selectedWorkTypes || []}
-            language={job.language}
+            language={jobNeededLanguage(job)}
+            postingLanguage={job.language}
+            languageRequirements={job.language_required}
             selectedLanguages={selectedLanguages || []}
             isLoggedIn={!!userId}
           />

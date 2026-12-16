@@ -291,6 +291,8 @@ export type Database = {
           is_sse: boolean | null;
           job_title: string;
           language: string;
+          language_needed: string | null;
+          language_required: Json | null;
           lat: number | null;
           listing_url: string;
           lng: number | null;
@@ -339,6 +341,8 @@ export type Database = {
           is_sse?: boolean | null;
           job_title: string;
           language?: string;
+          language_needed?: string | null;
+          language_required?: Json | null;
           lat?: number | null;
           listing_url: string;
           lng?: number | null;
@@ -387,6 +391,8 @@ export type Database = {
           is_sse?: boolean | null;
           job_title?: string;
           language?: string;
+          language_needed?: string | null;
+          language_required?: Json | null;
           lat?: number | null;
           listing_url?: string;
           lng?: number | null;
@@ -848,6 +854,8 @@ export type Database = {
           is_sse: boolean | null;
           job_title: string | null;
           language: string | null;
+          language_needed: string | null;
+          language_required: Json | null;
           lat: number | null;
           listing_url: string | null;
           lng: number | null;

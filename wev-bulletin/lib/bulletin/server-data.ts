@@ -26,7 +26,7 @@ export {
 
 export const BULLETIN_CACHE_TAG = 'bulletin-jobs';
 // `values` is the employer's values (a job's values are its employer's).
-export const BULLETIN_JOB_SELECT = `id, job_title, organization, organization_id, location, municipality, province, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, has_compensation, source, ${MATCHED_JOB_VALUES_COLUMN}, skills, unit_text, min_value, max_value, hours_per_week, language`;
+export const BULLETIN_JOB_SELECT = `id, job_title, organization, organization_id, location, municipality, province, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, has_compensation, source, ${MATCHED_JOB_VALUES_COLUMN}, skills, unit_text, min_value, max_value, hours_per_week, language, language_needed, language_required`;
 
 /**
  * Jobs "X of Y" denominator (`totalAvailable`):
@@ -82,7 +82,7 @@ function applySearchFilter(query: any, vectorColumn: string, searchQuery: string
 
 /** Columns used to build facet option lists (search + age window only). */
 export const BULLETIN_FACET_SELECT =
-  'organization, province, municipality, employment_type, source, language';
+  'organization, province, municipality, employment_type, source, language, language_needed';
 
 /**
  * Facet rows for the current search/age window.
@@ -110,7 +110,8 @@ export async function fetchBulletinFacetRows(
 
 function applyNonFacetFilters(query: any, input: BulletinQueryInput) {
   if (input.works.length) query = query.in('work_type', input.works);
-  if (input.langs.length) query = query.in('language', input.langs);
+  // The language(s) the job needs (generated column), not the posting's own language.
+  if (input.langs.length) query = query.in('language_needed', input.langs);
   return applyBulletinAvailabilityFilters(query, {
     onlySse: input.onlySse,
     includeUnlistedPay: input.includeUnlistedPay,

@@ -1,3 +1,4 @@
+import { jobNeededLanguage } from '@/lib/bulletin/job-language';
 import type { JobMatchData, JobPosting } from '@/lib/supabase';
 import { toAnnual } from '@/lib/compensation/helpers';
 import { parseDateMs } from '@/lib/date-utils';
@@ -89,7 +90,7 @@ export function filterJobs(jobs: JobPosting[], filters: BulletinFilters): JobPos
 
     if (!matchesSelection(job.organization, filters.selectedOrganizations)) return false;
     if (!matchesSelection(job.work_type, filters.selectedWorkTypes)) return false;
-    if (!matchesSelection(job.language, filters.selectedLanguages)) return false;
+    if (!matchesSelection(jobNeededLanguage(job), filters.selectedLanguages)) return false;
     if (!matchesSelection(job.employment_type, filters.selectedEmploymentTypes)) return false;
     if (!matchesSourceSelection(job.source, filters.selectedSources)) return false;
 
