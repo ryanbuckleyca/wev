@@ -68,7 +68,7 @@ STOP_AFTER_FAILED_BATCHES = 3
 # none of them states no language.
 _LANGUAGE_WORDS = re.compile(
     r"\b(?:fran[cç]ais\w*|french|anglais\w*|english|bilingu\w*|langu\w*|"
-    r"espagnol|spanish|arabe|arabic|mandarin|cantonese|cantonais|cree|cri|"
+    r"espagnol|spanish|espa[ñn]ol|arabe|arabic|mandarin|cantonese|cantonais|cree|cri|"
     r"inuktitut|ojibw\w*|anishinaabemowin|portugais|portuguese|italien|italian|"
     r"allemand|german|punjabi|tagalog|hindi|urdu|cr[ée]ole|creole|chinese|chinois|"
     r"vietnam\w*|russian|russe|ukrain\w*|farsi|persian|persan|somali|tamil|"

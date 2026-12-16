@@ -113,18 +113,13 @@ def test_items_that_all_fail_the_checks_are_unknown_not_none_stated():
     assert language_requirements(items, FRENCH) is None
 
 
-def test_a_partial_read_only_fills_an_empty_column_with_what_it_found():
+def test_a_partial_read_leaves_language_required_for_the_backfill():
     long_text = FRENCH + "\n" + ("Autres tâches connexes. " * 3000)
     found = [{"language": "fr", "level": "required", "quote": "maîtrise du français à l'oral et à l'écrit"}]
-    empty = {"description": long_text, "language": "fr", "language_required": None}
-    data = _build_update_data("skills", {"language_required": found}, empty, "gemini")
-    assert data["language_required"] == found
-    # "None stated" from a partial read is not trusted, and a stored answer is kept.
-    data = _build_update_data("skills", {"language_required": []}, empty, "gemini")
-    assert "language_required" not in data
-    stored = dict(empty, language_required=[{"language": "en", "level": "asset", "quote": "x"}])
-    data = _build_update_data("skills", {"language_required": found}, stored, "gemini")
-    assert "language_required" not in data
+    job = {"description": long_text, "language": "fr", "language_required": None}
+    # It may have missed a language line in the part it did not read.
+    assert "language_required" not in _build_update_data("skills", {"language_required": found}, job, "gemini")
+    assert "language_required" not in _build_update_data("skills", {"language_required": []}, job, "gemini")
 
 
 def test_a_bilingual_posting_with_one_word_per_line_is_bilingual():

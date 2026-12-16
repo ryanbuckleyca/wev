@@ -40,3 +40,14 @@ def test_a_requirement_is_kept_even_after_many_passing_mentions():
 def test_every_language_the_checker_knows_is_noticed():
     assert backfill.language_lines("Chinese required.") == "Chinese required."
     assert backfill.language_lines("Maîtrise du vietnamien, un atout.") != ""
+
+
+def test_every_language_name_the_checker_maps_is_noticed_by_the_backfill():
+    from utils.posting_language import _LANGUAGE_NAMES
+
+    generic = {"other", "another language", "multiple"}  # only meaningful with a language word
+    for name in _LANGUAGE_NAMES:
+        if name in generic or len(name) <= 3:  # bare codes (fra, eng, asl) are not posting words
+            continue
+        assert backfill.language_lines(f"{name.capitalize()} requis."), name
+    assert backfill.language_lines("Español requerido.") == "Español requerido."
