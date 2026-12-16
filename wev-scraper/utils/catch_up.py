@@ -1128,8 +1128,23 @@ _PARKED_PLAIN = {
 }
 
 
+def _listed_parked_rows(rows: List[dict]) -> List[dict]:
+    """The parked organizations worth a person's decision.
+
+    Left out: an explicit Ignore, and organizations already assessed as not
+    social economy. Catch-up deliberately spends no assessments on those
+    (is_non_sse_org), so they are not worth a decision here; listing them
+    repeated the same rows after every scrape.
+    """
+    return [
+        row for row in rows
+        if row.get("assessment_skip_reason") not in (None, "", SKIP_REASON_IGNORED)
+        and not is_non_sse_org(row)
+    ]
+
+
 def _load_parked_org_rows() -> List[dict]:
-    """Organizations whose assessment_skip_reason is set, except an explicit Ignore."""
+    """Organizations whose assessment_skip_reason is set, as _listed_parked_rows keeps them."""
     resp = (
         supabase.table("organizations")
         .select(
@@ -1140,10 +1155,7 @@ def _load_parked_org_rows() -> List[dict]:
         .order("id")
         .execute()
     )
-    return [
-        row for row in (resp.data or [])
-        if row.get("assessment_skip_reason") not in (None, "", SKIP_REASON_IGNORED)
-    ]
+    return _listed_parked_rows(resp.data or [])
 
 
 def _parked_place(row: Dict[str, Any]) -> str | None:
