@@ -60,7 +60,9 @@ MERGES: dict[int, list[int]] = {
 }
 
 NOTE_KEY = "employer_check"
-_UNLISTED = re.compile(r"^- .*\(([0-9a-f-]{36})\): .*\(#(\d+)\), (named|NOT named)\s*$")
+_UNLISTED = re.compile(
+    r"^- .*\(([0-9a-f-]{36})\): .*\(#(\d+)\), (named|NOT named|card has no employer)\s*$"
+)
 
 
 def unlisted_jobs(report: str) -> list[dict]:
@@ -72,22 +74,34 @@ def unlisted_jobs(report: str) -> list[dict]:
     for line in section[1].splitlines():
         m = _UNLISTED.match(line)
         if m:
-            jobs.append({"id": m.group(1), "organization_id": int(m.group(2)), "named": m.group(3) == "named"})
+            jobs.append(
+                {
+                    "id": m.group(1),
+                    "organization_id": int(m.group(2)),
+                    "named": m.group(3) == "named",
+                    "card_has_no_employer": m.group(3) == "card has no employer",
+                }
+            )
     return jobs
 
 
-def employer_note(named: bool, today: str) -> dict:
-    """What jobs.extra records about a CSI job whose card is gone."""
+def employer_note(named: bool, today: str, card_has_no_employer: bool = False) -> dict:
+    """What jobs.extra records when a CSI card cannot confirm the employer."""
     reason = (
         "CSI job scraped with another job's card details (employer, location, contract type; "
         "bug fixed in #267). The card is no longer on the board, so the employer can't be checked."
     )
+    if card_has_no_employer:
+        reason = (
+            "CSI job scraped with another job's card details (employer, location, contract type; "
+            "bug fixed in #267). The card is on the board but has no employer, so the employer can't be checked."
+        )
     if named:
         reason += " The stored employer is named in the posting, so it may be right."
     return {
         "status": "likely" if named else "unconfirmed",
         "reason": reason,
-        "source": "csi card gone",
+        "source": "csi card has no employer" if card_has_no_employer else "csi card gone",
         "checked": today,
     }
 
@@ -188,7 +202,10 @@ def main(argv: list[str] | None = None) -> int:
         row = stored.get(j["id"])
         if row is None:
             continue
-        extra = with_note(row.get("extra"), employer_note(j["named"], today))
+        extra = with_note(
+            row.get("extra"),
+            employer_note(j["named"], today, j["card_has_no_employer"]),
+        )
         try:
             supabase.table("jobs").update({"extra": extra}).eq("id", j["id"]).execute()
             written += 1
