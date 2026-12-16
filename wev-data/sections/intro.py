@@ -33,8 +33,11 @@ WHAT YOU'LL LEARN:
   2. Which skills show up most often in job postings
   3. Which skills tend to appear together (skill combinations employers look for)
   4. Which whole groups of skills employers ask for at once
-  5. How different types of organizations (sectors and governance models) need different skills
-  6. Surprising patterns that only show up when we analyze lots of data at once
+  5. How different sectors need different skills
+  6. Whether how an organization is governed changes the skills it needs
+  7. Patterns that only show up when we analyze lots of data at once
+  8. How the work is offered: contracts, volunteering and pay
+  9. What the jobs are called
 
 WHY THIS MATTERS:
 If you're looking for work in the SSE, this tells you which skills to develop.
@@ -76,9 +79,9 @@ and what they mean - not just what the findings are.
         f"{count:,} {lang}" for lang, count in posting_language.items()
     )
     print(f"Language of SSE postings: {posting_bits}")
-    print("  (an organization's language and its postings' language are different")
-    print("   facts: French organizations post in English often enough that the")
-    print("   two splits do not match)")
+    print("  (the two splits differ mainly because a bilingual organization writes")
+    print("   each posting in English or in French. A posting counts as bilingual")
+    print("   when it asks for both languages, not when it is written in both.)")
     print(f"Distinct skill phrases written by employers: {raw_phrase_count:,}")
     print(
         f"After merging synonyms and translations: "

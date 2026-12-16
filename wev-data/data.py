@@ -77,7 +77,7 @@ def main() -> None:
     )
     work_terms.run(data)
     job_titles.run(data)
-    closing.run(data, cross_language_skills, min_pattern_count)
+    closing.run(data, cross_language_skills, min_pattern_count, gov_counts)
 
 
 if __name__ == "__main__":

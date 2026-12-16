@@ -126,7 +126,9 @@ the work values used for matching (values_list) are AI matches of those to a
 standard list. A posting's skill wordings (skills_raw) are the AI's reading of
 the posting; the standard skills (skills) are matches of those to a list.
 For employers, organization_assessment_evidence keeps what the AI read for each
-assessment (search, sources, model); for jobs, nothing similar is kept yet.
+assessment (search, sources, model). For jobs, each skill keeps the words of
+the posting it was read from (its quote) and whether those words were found
+there; nothing else about how a posting was read is kept yet.
 """)
 
     _print_text_sources()

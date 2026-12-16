@@ -48,11 +48,9 @@ HOW TO READ THIS:
   • "Pct" column = percentage of ALL jobs that want this skill
 
 WHAT THE PERCENTAGES MEAN:
-  • 40%+ = Nearly universal skill (most jobs want it)
-  • 20-40% = Very common skill (many jobs want it)
-  • 10-20% = Common skill (substantial demand)
-  • 5-10% = Specialized but significant
-  • Under 5% = Niche or emerging skill
+Read them against the top of this table, not against 100%. Demand is spread
+over thousands of skills, so even the most requested skill is in a minority
+of postings, and a few percent already marks a skill employers ask for often.
 
 Think of these as your "market signals" - if you're building skills,
 start with the most common ones in your area of interest.

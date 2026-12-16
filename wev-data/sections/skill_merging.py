@@ -51,9 +51,11 @@ credentials apart from skills. What a credential is about can still be a
 skill: "first aid" is a skill, "CPR certification" is a credential.
 
 WHERE THE SKILLS COME FROM:
-An AI model lists each posting's skills, and we drop any skill that shares no
-word with its posting. How accurate that is, and what it misses, is explained
-in "Before you read" above.
+An AI model lists each posting's skills, each with the words of the posting
+it comes from. The scraper checks that those words really are in the posting
+and flags the ones that are not for a person to review, and this report also
+drops any skill that shares no word with its posting. How accurate that is,
+and what it misses, is explained in "Before you read" above.
 
 THE PROBLEM:
 Nobody fills in a form when they post a job. They write skills in their own

@@ -101,6 +101,11 @@ class BilingualLabels:
             )
             if language in by_language:
                 by_language[language].append(phrase)
+        # A name whose language can't be told ("crisis intervention" reads as
+        # French word by word) is still the skill's own name, and the rest of
+        # the report uses it; when the skill has English wordings, show it there.
+        if by_language["en"] and self._canon.phrase_language(canonical) == "?":
+            by_language["en"].insert(0, canonical)
 
         resolved = {}
         for language in ("en", "fr"):
@@ -137,6 +142,16 @@ class BilingualLabels:
                 continue
 
             supplied = self._translations.get(canonical, {}).get(language)
+            # A supplied name that employers did write, as a skill of its own,
+            # is a split pair, not an invented name: show it with its count.
+            written = self._canon.canonical(supplied) if supplied else None
+            if written and written != canonical and self._freq.get(written, 0):
+                resolved[language] = {
+                    "text": written,
+                    "count": self._freq[written],
+                    "source": SEPARATE,
+                }
+                continue
             if supplied:
                 resolved[language] = {
                     "text": supplied,

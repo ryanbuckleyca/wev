@@ -109,15 +109,11 @@ keeps the list short and each family at its most complete.
             f"  Postings asking for all of them: {family['support']} ({pct:.1f}% of all jobs)"
         )
         print(f"  Lift: {family['lift']:.1f}x more common than chance")
-
-        if pct > 3:
-            print("  → This is a CORE skill family in the SSE")
-        elif pct > 2:
-            print("  → This is a COMMON skill family")
-        elif pct > 1:
-            print("  → This is a SPECIALIZED skill family")
-        else:
-            print("  → This is a NICHE skill family")
+        if family["lift"] < 2:
+            print(
+                "  → Less than twice as common as chance: mostly two common skills\n"
+                "    meeting, not a package employers ask for."
+            )
 
     print("\n\nThe Biggest Families (most skills asked for at once)")
     print("-" * 80)

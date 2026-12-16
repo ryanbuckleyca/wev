@@ -36,6 +36,25 @@ _SMALL_WORDS = frozenset(
 )
 
 
+# Words whose usual spelling is not plain title case: acronyms and product
+# names. Matched word by word, lower case.
+_SPELLING = {
+    "ai": "AI",
+    "autocad": "AutoCAD",
+    "cad": "CAD",
+    "cpr": "CPR",
+    "crm": "CRM",
+    "ia": "IA",
+    "linkedin": "LinkedIn",
+    "powerpoint": "PowerPoint",
+    "quickbooks": "QuickBooks",
+    "rcr": "RCR",
+    "seo": "SEO",
+    "sharepoint": "SharePoint",
+    "wordpress": "WordPress",
+}
+
+
 class SkillNamer:
     def __init__(self, canonicalizer: SkillCanonicalizer) -> None:
         self._canonicalizer = canonicalizer
@@ -48,7 +67,9 @@ class SkillNamer:
         words = []
         for i, word in enumerate(skill.split(" ")):
             particle = word.split("'", 1)[0] if "'" in word else word
-            if i and particle in _SMALL_WORDS:
+            if word in _SPELLING:
+                words.append(_SPELLING[word])
+            elif i and particle in _SMALL_WORDS:
                 words.append(word)
             elif word:
                 words.append(word[:1].upper() + word[1:])

@@ -178,8 +178,8 @@ what drives skill differences. This analysis finds correlations, not causes.
     print("-" * 80)
     print("""
 Some sectors need very specialized skills (think: healthcare with medical skills).
-Others hire more for general-purpose skills anyone might have (communication,
-organization, etc.).
+Others hire more for skills found across many sectors (office software,
+project management, budgeting).
 
 This matters for career planning:
   • Specialist sectors: Need specific training, but once you have it, strong fit

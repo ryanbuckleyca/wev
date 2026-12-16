@@ -2,12 +2,41 @@
 
 from __future__ import annotations
 
+import pandas as pd
+
 from dataset import Dataset, english_share_in_french
+from governance_names import category_name
 from settings import MAX_PATTERN_LEN, MIN_PATTERN_SUPPORT, MIN_SAMPLE_SIZE
 
 
+def _governance_takeaway(gov_counts: pd.Series) -> str:
+    """Takeaway 4, worded by how many governance types can be compared."""
+    total = int(gov_counts.sum())
+    comparable = [g for g, n in gov_counts.items() if n >= MIN_SAMPLE_SIZE]
+    if total and len(comparable) >= 2:
+        return (
+            "4. GOVERNANCE TYPES CAN BE COMPARED, WITH CARE\n"
+            f"   {len(comparable)} governance types have {MIN_SAMPLE_SIZE}+ postings, so Part 7\n"
+            "   compares their skills. Read any difference there as a pattern to look\n"
+            "   into, not proof that structure changes the work."
+        )
+    largest = category_name(str(gov_counts.idxmax())) if total else "one type"
+    share = 100 * gov_counts.max() / total if total else 0
+    return (
+        "4. GOVERNANCE CAN'T BE COMPARED YET\n"
+        f"   {share:.0f}% of postings come from one governance type:\n"
+        f"   {largest}.\n"
+        "   So this report cannot yet say whether how an organization is\n"
+        "   structured changes the skills it needs. That needs more cooperatives\n"
+        "   and social enterprises classified."
+    )
+
+
 def run(
-    data: Dataset, cross_language_skills: list[str], min_pattern_count: int
+    data: Dataset,
+    cross_language_skills: list[str],
+    min_pattern_count: int,
+    gov_counts: pd.Series,
 ) -> None:
     n_jobs = data.n_jobs
     n_jobs_with_org = data.n_jobs_with_org
@@ -17,13 +46,14 @@ def run(
     print("\n\n" + "=" * 80)
     print("KEY TAKEAWAYS")
     print("=" * 80)
-    print("""
+    print(f"""
 After analyzing thousands of SSE job postings, here's what the data reveals:
 
-1. THE SSE VALUES BOTH SOFT AND TECHNICAL SKILLS
-   The most in-demand skills mix interpersonal abilities (communication,
-   teamwork) with technical capacities (specific tools and methods).
-   Neither alone is enough.
+1. TOOLS, FIELD METHODS AND RUNNING AN ORGANIZATION
+   The most requested skills mix office and digital tools with methods
+   specific to the work (in social services, for example) and with running
+   an organization: planning, budgets, fundraising. General traits like
+   communication or teamwork are not counted as skills here (see Part 1).
 
 2. SKILLS COME IN PACKAGES
    Certain sets of skills keep turning up in the same postings. These
@@ -35,10 +65,7 @@ After analyzing thousands of SSE job postings, here's what the data reveals:
    highly specialized (unique skills), others draw from a common pool.
    Choose your sector based on the skills you have or want to build.
 
-4. GOVERNANCE STRUCTURE CORRELATES WITH SKILLS
-   How an organization is structured (cooperative, nonprofit, social enterprise)
-   relates to what skills it needs. This isn't just legal paperwork - it
-   reflects different ways of working.
+{_governance_takeaway(gov_counts)}
 
 5. LANGUAGE SHAPES WHAT THE DATA LOOKS LIKE
    This is a bilingual labour market, and employers describe the same skill
@@ -122,10 +149,10 @@ WHAT THIS CANNOT TELL US:
 Every analysis has limits. Here's what this report cannot tell you:
 
 1. CAUSATION VS. CORRELATION
-   We can see that cooperatives and nonprofits have different skill patterns,
-   but we don't know WHY. Is it because of governance structure itself? Or
-   because they work in different sectors? Or different sizes? Or different
-   regions? This analysis finds associations, not causes.
+   Where two groups ask for different skills (two sectors, say), this
+   report cannot say WHY. Is it the kind of work itself? Or the size of the
+   organizations, or their region? This analysis finds associations, not
+   causes.
 
 2. THE MULTIPLE COMPARISONS PROBLEM
    We ran many statistical tests (every skill, every sector, etc.). When you
@@ -169,11 +196,10 @@ Every analysis has limits. Here's what this report cannot tell you:
    when the two wordings are each other's closest match across languages.
    Translations that fail that test are never offered for review and stay
    split.
-   Because most postings here are in English, the French wording is usually
-   the smaller half, which means French-language skill demand is the more
-   likely to be understated. The skill tables mark these cases: where a
-   name is followed by "(n sep.)", those n postings are counted on a
-   different row and the two halves belong together.
+   A skill split this way is counted twice, with both halves too low. The
+   skill tables mark these cases: where a name is followed by "(n sep.)",
+   those n postings are counted on a different row and the two halves
+   belong together.
 
    A second reason French demand is understated: about {english_in_french} of the skills
    listed in French postings were written in English. Those skills count
