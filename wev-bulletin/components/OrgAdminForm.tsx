@@ -32,10 +32,7 @@ import {
   MAX_ORG_MISSION_LENGTH,
   MAX_ORG_VALUES,
 } from '@/lib/organizations/constants';
-import {
-  ORG_SKIP_REASON_IGNORED,
-  findMissingOrgFields,
-} from '@/lib/organizations/assessment-review';
+import { findMissingOrgFields, needsAdminReview } from '@/lib/organizations/assessment-review';
 import {
   getGovernanceCategoryLabel,
   getGovernanceSubtypeLabel,
@@ -97,8 +94,9 @@ export default function OrgAdminForm({ initialValues, locale }: OrgAdminFormProp
 
   const orgIdForReview = parseOrgId(initialValues?.id);
   const skipReason = initialValues?.assessment_skip_reason ?? null;
-  // Ignored orgs are parked on purpose, so they get no banner.
-  const showReviewBanner = Boolean(skipReason) && skipReason !== ORG_SKIP_REASON_IGNORED;
+  // Same rule as the Needs review list, from the saved values: no banner for
+  // orgs ignored on purpose or assessed as non-SSE (never reassessed).
+  const showReviewBanner = needsAdminReview(skipReason, initialValues?.governance_subtype);
   const skipReasonLabel = skipReason
     ? t(`skipReasons.${skipReason}`, { defaultValue: skipReason })
     : t('skipReasons.unknown');

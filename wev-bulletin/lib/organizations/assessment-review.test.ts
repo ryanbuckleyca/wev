@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  NEEDS_REVIEW_GOVERNANCE_FILTER,
+  needsAdminReview,
   ORG_ASSESSMENT_FIELDS,
   ORG_SKIP_REASON_IGNORED,
   findMissingOrgFields,
@@ -182,5 +184,24 @@ describe('resolveSkipReasonAfterSave', () => {
         identityChanged: false,
       }),
     ).toBeNull();
+  });
+});
+
+describe('NEEDS_REVIEW_GOVERNANCE_FILTER', () => {
+  it('keeps orgs with no governance yet and leaves out non-SSE ones', () => {
+    expect(NEEDS_REVIEW_GOVERNANCE_FILTER.split(',')).toEqual([
+      'governance_subtype.is.null',
+      'governance_subtype.neq.EXCLUDED_NON_SSE',
+    ]);
+  });
+});
+
+describe('needsAdminReview', () => {
+  it('matches the Needs review list: parked, not ignored, not non-SSE', () => {
+    expect(needsAdminReview('llm_error', null)).toBe(true);
+    expect(needsAdminReview('llm_error', 'GOV_4')).toBe(true);
+    expect(needsAdminReview('llm_error', 'EXCLUDED_NON_SSE')).toBe(false);
+    expect(needsAdminReview(ORG_SKIP_REASON_IGNORED, 'GOV_4')).toBe(false);
+    expect(needsAdminReview(null, 'GOV_4')).toBe(false);
   });
 });

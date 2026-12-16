@@ -11,9 +11,35 @@
  */
 
 import { ORG_LANGUAGES } from './constants';
+import { EXCLUDED_SUBTYPE } from './governance-taxonomy';
 
 /** Parked and hidden from the default Needs review filter. */
 export const ORG_SKIP_REASON_IGNORED = 'ignored';
+
+/**
+ * PostgREST `.or()` filter that keeps parked orgs out of Needs review once they
+ * were assessed as not social economy: the scraper spends no assessments on
+ * them (is_non_sse_org in wev-scraper/utils/catch_up.py), so they would stay
+ * in the queue for good. Orgs with no governance yet are kept: a plain
+ * `.neq()` would drop them, since NULL is never "not equal".
+ */
+export const NEEDS_REVIEW_GOVERNANCE_FILTER = `governance_subtype.is.null,governance_subtype.neq.${EXCLUDED_SUBTYPE}`;
+
+/**
+ * Whether a saved org belongs in Needs review: the same rule as the admin list
+ * query (parked, not ignored, not assessed as non-SSE). The edit page uses it
+ * so its review banner agrees with the queue.
+ */
+export function needsAdminReview(
+  skipReason: string | null | undefined,
+  governanceSubtype: string | null | undefined,
+): boolean {
+  return (
+    Boolean(skipReason) &&
+    skipReason !== ORG_SKIP_REASON_IGNORED &&
+    governanceSubtype !== EXCLUDED_SUBTYPE
+  );
+}
 
 const VALID_ORG_LANGUAGES = new Set<string>(ORG_LANGUAGES);
 
