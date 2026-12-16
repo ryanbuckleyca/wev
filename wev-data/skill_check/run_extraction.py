@@ -9,10 +9,10 @@ the model's raw answer and the skills that survive the scraper's checks
 Costs a few model calls per variant (50 postings / 10 per call). Run it with
 the scraper's Python, since it uses the scraper's model code:
 
-    wev-scraper/venv/bin/python wev-data/skill_check/run_extraction.py v5 v12
+    wev-scraper/venv/bin/python wev-data/skill_check/run_extraction.py v5 v6
 
 To try a branch's prompt before it is merged, point at that checkout and
-name the run: WEV_SCRAPER=/path/to/checkout/wev-scraper ... v5 --name v5-fixed
+name the run: WEV_SCRAPER=/path/to/checkout/wev-scraper ... v6 --name v6-complete
 """
 
 from __future__ import annotations
@@ -114,7 +114,7 @@ def run(variant: str, jobs: list[dict]) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("variants", nargs="+", help="prompt variants, e.g. v5 v12")
+    parser.add_argument("variants", nargs="+", help="prompt variants, e.g. v5 v6")
     parser.add_argument("--name", help="save as runs/<name>.json (one variant only)")
     parser.add_argument("--replace", action="store_true", help="overwrite a saved run even with fewer answers")
     args = parser.parse_args()

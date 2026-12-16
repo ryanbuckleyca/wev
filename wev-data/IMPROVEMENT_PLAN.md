@@ -47,9 +47,11 @@ Still to do, one at a time, each with your OK:
 1. ~~Re-mark the reviewed files for credentials; re-score.~~ Done: EN 93% / 52%, FR 82% / 70% (16 files).
 2. ~~Prompt change: credentials, one label per skill, quote per skill, whole
    postings read as plain text.~~ Merged (#287) with smaller batches (86% of
-   reviewed skills found, against 74% in large ones). Production backfill is
-   running; then ESCO retag, skill review file, re-measure. Follow-ups: #292
-   (JSON output, fewer unreadable replies), #293 (keep licences on partial reads).
+   reviewed skills found, against 74% in large ones on the same 20 postings;
+   compare.py prints 75% for large ones because it scores all 50). Production
+   backfill is running; then ESCO retag, skill review file, re-measure.
+   Follow-ups, both merged: #292 (JSON output, fewer unreadable replies), #293
+   (keep licences on partial reads).
 3. Group naming in English (naming.py); merge Microsoft 365 with Microsoft
    Office (skill_synonym_overrides.json).
 4. Report wording: copied-vs-AI sentence, the two column pairs, the CSLS
