@@ -36,7 +36,9 @@ def test_the_default_prompt_asks_for_a_quote_per_skill_and_leaves_credentials_ou
     assert '"quote"' in rules and "ONE LABEL PER SKILL NAMED" in rules
     assert "'staff coaching', 'staff mentoring', 'staff training'" in rules
     assert "go in qualifications as kind 'credential'" in rules
-    assert "français oral et écrit" in rules and "préparation des aliments" in rules
+    assert "préparation des aliments" in rules
+    # Languages are not skills: they go in language_required.
+    assert "they go in language_required" in rules
     system = get_unified_system_prompt()
     assert '"credential"' in system and "first aid certificate" in system
 

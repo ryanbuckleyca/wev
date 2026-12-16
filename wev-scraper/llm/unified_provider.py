@@ -258,8 +258,9 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
 
         prompt_parts = [
             get_unified_prompt_instructions(include_sse),
-            "IMPORTANT: Detect the primary language of each job posting. If the job explicitly requires or highlights proficiency in both English and French (e.g., in qualifications or responsibilities), set the language as 'bilingual'. "
-            "Otherwise, if predominantly French, set as 'fr'; if predominantly English, set as 'en'.",
+            "IMPORTANT: 'language' is the language each posting is written in ('fr' or "
+            "'en'). The languages the job asks the person to speak go in "
+            "language_required, never in skills_raw.",
         ]
 
         job_chunks = format_job_chunks(jobs, max_desc_chars=self.max_desc_chars)
@@ -267,9 +268,10 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
             prompt_parts.append(f"\n{chunk}")
 
         fields = (
-            "index, summary, language, skills_raw, benefits, qualifications, is_sse, sse_confidence"
+            "index, summary, language, language_required, skills_raw, benefits, "
+            "qualifications, is_sse, sse_confidence"
             if include_sse
-            else "index, summary, language, skills_raw, benefits, qualifications"
+            else "index, summary, language, language_required, skills_raw, benefits, qualifications"
         )
         prompt_parts.append(f"\n\nOutput JSON array with objects containing: {fields}")
 
