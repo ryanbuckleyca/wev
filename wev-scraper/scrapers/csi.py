@@ -20,7 +20,7 @@ class CSIScraper(BaseScraper):
         return super().start_browser(headless=headless, viewport={"width": 1280, "height": 1400})
 
     def setup_pagination(self, page):
-        pass  # CSI uses "Load More" button; no page count needed
+        pass  # CSI uses a "Load More" link; no page count needed
 
     def get_job_url(self, item):
         try:
@@ -69,15 +69,19 @@ class CSIScraper(BaseScraper):
         self.processed_urls = set()
         return super().open_listings_page(page)
 
+    # The board's "Load More" is a link (<a id="load-more">) that hides itself
+    # once every job is shown; an older layout used a button.
+    _LOAD_MORE = "#load-more:visible, button:has-text('Load More'):visible"
+
     def has_next_page(self, page):
         try:
-            btn = page.locator("button:has-text('Load More')")
+            btn = page.locator(self._LOAD_MORE)
             return btn.count() > 0 and btn.first.is_enabled(timeout=2000)
         except Exception:
             return False
 
     def go_next_page(self, page):
-        btn = page.locator("button:has-text('Load More')").first
+        btn = page.locator(self._LOAD_MORE).first
         btn.scroll_into_view_if_needed()
         btn.click(timeout=5000)
         page.wait_for_timeout(2000)

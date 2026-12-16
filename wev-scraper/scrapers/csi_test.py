@@ -68,6 +68,16 @@ def test_has_next_page(page):
     assert scraper.has_next_page(page) is False
 
 
+def test_has_next_page_finds_the_load_more_link_until_it_hides(page):
+    # The live board (December 2026) uses a link, and hides it once every job is shown.
+    scraper = CSIScraper(make_source())
+    page.set_content('<a id="load-more" href="#"><span>Load More</span></a>')
+    assert scraper.has_next_page(page) is True
+
+    page.set_content('<a id="load-more" href="#" style="display:none">Load More</a>')
+    assert scraper.has_next_page(page) is False
+
+
 def _card(slug, host, *, grid_item=True):
     inner = f"""
         <div class="elementor-widget-wrap">

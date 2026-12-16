@@ -245,9 +245,9 @@ describe('OrgAdminForm', () => {
             ...parkedOrg,
             assessment_skip_reason: 'incomplete_backlog',
             sector_id: 'production-construction-transportation',
-            governance_subtype: 'EXCLUDED_NON_SSE',
-            description_en: 'An aluminum producer.',
-            description_fr: 'Un producteur d’aluminium.',
+            governance_subtype: 'GOV_1_1_WORKER_COOP',
+            description_en: 'A worker-owned aluminum foundry.',
+            description_fr: 'Une fonderie d’aluminium appartenant à ses travailleurs.',
             language: 'bilingual',
             values_list: [],
           }}
@@ -273,6 +273,21 @@ describe('OrgAdminForm', () => {
         <OrgAdminForm
           locale="en"
           initialValues={{ ...parkedOrg, assessment_skip_reason: 'ignored' }}
+        />,
+      );
+
+      expect(screen.queryByText('review.banner')).not.toBeInTheDocument();
+    });
+
+    it('hides the banner for an org assessed as non-SSE, as the Needs review list does', () => {
+      render(
+        <OrgAdminForm
+          locale="en"
+          initialValues={{
+            ...parkedOrg,
+            assessment_skip_reason: 'llm_error',
+            governance_subtype: 'EXCLUDED_NON_SSE',
+          }}
         />,
       );
 

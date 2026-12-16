@@ -172,8 +172,7 @@ SKILLS_RAW_RULES_V6 = (
     "A skill is something a person can learn, show evidence of, and take to another "
     "job: knowledge of a field (trauma-informed care, fisheries governance), what "
     "they can do (bookkeeping, grant writing), named software and systems (Excel, "
-    "Salesforce, CADAC), and languages the job requires (français oral et écrit, "
-    "bilingual French/English). "
+    "Salesforce, CADAC). Languages are not skills here: they go in language_required. "
     "NAME each skill from the posting's own words, changed only as much as needed to "
     "make a skill name; never add anything the posting does not say "
     "('provide coaching, mentorship and training to front-line staff' → "
@@ -190,7 +189,8 @@ SKILLS_RAW_RULES_V6 = (
     "Duties count through the skill they need ('Manage program budgets' → "
     "'budget management'). In an 'or' list ('experience in program coordination, "
     "project management, or operations'), list each skill. "
-    "OMIT: licences and certifications (CPR, first aid certificate, driver's licence, "
+    "OMIT: languages (français, English, bilingualism; they go in language_required); "
+    "licences and certifications (CPR, first aid certificate, driver's licence, "
     "CPA, food handler certificate) — they go in qualifications as kind 'credential'; "
     "what one is about is a skill only when the posting asks for the ability itself "
     "('first aid' yes, 'CPR certification' no); degrees and years of experience; "
@@ -250,8 +250,8 @@ _SKILLS_BIT_BY_VARIANT = {
     ),
     "v6": (
         "2) Skills (one {label, quote} per skill the posting names, labels from its own "
-        "words; licences and certifications go to qualifications as 'credential'; no "
-        "traits or generic skills; thin → [])"
+        "words; licences and certifications go to qualifications as 'credential'; "
+        "languages go to language_required; no traits or generic skills; thin → [])"
     ),
     "v11": (
         "2) Skills (explicit asks only — each phrase must be supportable by a verbatim "
@@ -282,12 +282,35 @@ def get_skills_raw_extraction_rules() -> str:
     return _SKILLS_RAW_RULES_BY_VARIANT[get_skills_raw_prompt_variant()]
 
 
+# What a job asks of the person in languages, kept apart from the language the
+# posting is written in (jobs.language, decided from the text by code).
+LANGUAGE_REQUIRED_RULES = (
+    "array of the languages the job asks the person to speak, read or write, as the "
+    "posting states them. Each item is "
+    '{"language": ISO 639-1 code ("fr", "en", "es", ...), "level": "required" or '
+    '"asset", "quote": the exact words from the job DESCRIPTION, copied character for '
+    "character}. Use \"mul\" for other languages the posting does not name "
+    "('another language an asset'). "
+    "'Bilingual' / 'bilingue' / 'bilinguisme' in a Canadian posting means French and "
+    "English: give one item for fr and one for en, with the same quote. "
+    "Level is 'asset' when the posting says so ('an asset', 'un atout', 'preferred', "
+    "'souhaité', 'un plus', 'would be an advantage'); otherwise 'required'. When it "
+    "asks for one language and calls another an asset ('maîtrise du français; anglais, "
+    "un atout'), give each its own level. "
+    "Only what the posting says: do not infer a language from the language the posting "
+    "is written in or from the employer's location. Empty array when the posting names "
+    "no language."
+)
+
+
 def get_unified_system_prompt(include_sse: bool = False) -> str:
     """Get system prompt for unified job processing."""
     base_parts = [
         "You are an expert job analyst. For each job, provide:",
         "- summary: 1 sentence describing the work and its impact",
-        "- language: string - 'en', 'fr', or 'bilingual' (if the job explicitly requires or mentions proficiency in both English and French, especially in qualifications or responsibilities)",
+        "- language: string - 'en' or 'fr', the language the posting is WRITTEN in "
+        "(not the languages it asks for: those go in language_required)",
+        f"- language_required: {LANGUAGE_REQUIRED_RULES}",
         f"- skills_raw: {get_skills_raw_extraction_rules()}",
         "- benefits: array of benefits the posting explicitly offers. Each item is "
         '{"label": short name, "quote": verbatim words from the posting}. '

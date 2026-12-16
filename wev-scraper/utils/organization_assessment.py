@@ -166,7 +166,7 @@ _SSE_REASONING_MAX_CHARS = 400
 _PROMPT_DESC_MAX_CHARS = 1000
 
 _JSON_FIELDS = """{
-  "canonical_name": "Official organization name (string, required, non-empty)",
+  "canonical_name": "Name the organization uses for itself on its own website (string, required): no legal suffix it doesn't use (Inc., Ltd), place or type in brackets, parent/project note or page text",
   "slug": "url-safe-kebab-case (string, required)",
   "website": "Employer's own homepage URL (https://...), or null — see WEBSITE RULES",
   "description_en": "What the organization says about itself, in English: one or two consecutive sentences copied WORD FOR WORD from its own website or its own profile page (About / Who we are / home page), strictly under 400 chars. Never compose, summarize or reword. If it only says it in French, translate that French text. null if the organization publishes no description of itself in the evidence. Record provenance in flags as 'description via=extracted|absent'",

@@ -110,7 +110,9 @@ def _job_row(job, source_id, *, organization_id=None):
         "sse_details": job.get("sse_details"),
         "is_sse": job.get("is_sse"),
         "skills": job.get("skills") or [],
-        "language": job.get("language") or "en",
+        # The language the posting is written in, read from its text; the
+        # board's default only when the text is too short to tell.
+        "language": _posting_language(job),
         "organization_id": organization_id,
     }
     # Only set when present so web-scrape updates do not wipe a prior API dump.
@@ -329,11 +331,25 @@ def _build_update_row(job, source_id, existing_data, *, organization_id=None):
             and len(posting_text(row.get("description"))) >= MIN_POSTING_CHARS):
         row["skills_raw"] = None
 
+    # New posting text: the stored language requirements quoted the old text,
+    # so they are read again (NULL = not read yet).
+    if (row.get("description")
+            and posting_text(row.get("description")) != posting_text(existing_data.get("description"))):
+        row["language_required"] = None
+
     # When resolution returned nothing, drop organization_id so existing
     # DB value is preserved rather than overwritten with NULL.
     if organization_id is None:
         row.pop("organization_id", None)
     return row
+
+
+def _posting_language(job: dict) -> str:
+    from utils.job_quality import description_text
+    from utils.posting_language import detect_posting_language
+
+    written = detect_posting_language(description_text(job.get("description") or ""))
+    return written or job.get("language") or "en"
 
 
 def save_job(job, source_id, *, resolver=None):

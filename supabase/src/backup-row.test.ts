@@ -28,6 +28,22 @@ describe("sanitizeBackupRow", () => {
     });
   });
 
+  it("strips the generated jobs.language_needed column but keeps its sources", () => {
+    assert.equal(isGeneratedBackupColumn("language_needed"), true);
+    const required = [
+      { language: "fr", level: "required", quote: "Français requis" },
+    ];
+    assert.deepEqual(
+      sanitizeBackupRow({
+        id: "job-1",
+        language: "en",
+        language_required: required,
+        language_needed: "bilingual",
+      }),
+      { id: "job-1", language: "en", language_required: required },
+    );
+  });
+
   it("strips generated org name_normalized columns", () => {
     for (const col of ["name_normalized", "alternative_names_normalized"]) {
       assert.equal(isGeneratedBackupColumn(col), true);

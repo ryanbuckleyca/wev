@@ -14,9 +14,18 @@ export function getWorkTypeLabel(workType: string, t: TranslateFn): string {
   return workType.charAt(0).toUpperCase() + workType.slice(1);
 }
 
-export function getJobLanguageLabel(lang: string, t: TranslateFn): string {
+/** An employer's public language: plain names, not job requirements. */
+export function getOrganizationLanguageLabel(lang: string, t: TranslateFn): string {
   if (lang === 'en') return t('filters.language.en');
   if (lang === 'fr') return t('filters.language.fr');
+  if (lang === 'bilingual') return t('filters.language.bilingual');
+  return lang;
+}
+
+export function getJobLanguageLabel(lang: string, t: TranslateFn): string {
+  // A job's language is what it needs: English only, French only, or both.
+  if (lang === 'en') return t('filters.language.only.en');
+  if (lang === 'fr') return t('filters.language.only.fr');
   if (lang === 'bilingual') return t('filters.language.bilingual');
   return lang;
 }

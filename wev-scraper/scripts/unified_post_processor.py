@@ -78,6 +78,7 @@ from llm.unified_provider import TERMS_MAX_DESC_CHARS, UNIFIED_MAX_DESC_CHARS  #
 from utils.db import supabase  # noqa: E402
 from utils.job_quality import MIN_POSTING_CHARS, description_text, posting_text  # noqa: E402
 from utils.log import scraper_log  # noqa: E402
+from utils.posting_language import detect_posting_language, language_requirements  # noqa: E402
 from utils.skill_quotes import checked_skills, skill_labels  # noqa: E402
 from utils.skill_review import unverified, write_review_file  # noqa: E402
 
@@ -155,6 +156,9 @@ def _needs_processing(job: Dict[str, Any], opts: ProcessingOptions) -> bool:
     if opts.task == "summary":
         return not job.get("summary")
     if opts.task == "language":
+        # Not language_required IS NULL: that is every job after the migration,
+        # and this task sends each through the full prompt. Fill that column
+        # with scripts/backfill_language_required.py (one short call per ~20).
         return opts.force_language_reprocess or job.get("language") not in VALID_LANGUAGES
     if opts.task == "terms":
         # Benefits and qualifications are new columns. A job that already has
@@ -186,7 +190,7 @@ def _fetch_jobs(
     rows in a single page. Uses cursor-based pagination via before_scraped_at.
     """
     query = supabase.table("jobs").select(
-        "id, description, summary, is_sse, sse_details, language, skills_raw, "
+        "id, description, summary, is_sse, sse_details, language, language_required, skills_raw, "
         "benefits, qualifications, scraped_at, "
         "organization, organization_id, job_title, listing_url, location, employment_type, wage, "
         "organizations(is_sse)"
@@ -457,6 +461,27 @@ def _grounded_mentions(items, description: str, kinds: set[str] | None = None) -
     return kept
 
 
+def _add_new_credentials(stored, credentials: list) -> list | None:
+    """Add credentials to the stored qualifications without removing any.
+
+    Labels are compared ignoring case and spacing, so "Class 5  licence" and
+    "class 5 licence" count as one. Returns None when nothing new was found,
+    so the column is left alone.
+    """
+
+    def key(label) -> str:
+        return " ".join(str(label or "").lower().split())
+
+    current = list(stored) if isinstance(stored, list) else []
+    seen = {key(q.get("label")) for q in current if isinstance(q, dict)}
+    added = []
+    for credential in credentials:
+        if key(credential["label"]) not in seen:
+            seen.add(key(credential["label"]))
+            added.append(credential)
+    return current + added if added else None
+
+
 def _write_skills_review(rows: list[dict]) -> None:
     """Write the run's review file of skills whose quote was not found."""
     try:
@@ -527,6 +552,15 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
                 continue
             if items or (job or {}).get(column) is None:
                 update_data[column] = items
+    elif task in ("all", "skills"):
+        # A skills pass always replaces skills_raw, and the prompt moves
+        # licences out of it into qualifications. When the model saw only part
+        # of the posting, keep the licences it found by adding them to what is
+        # stored, so they are not lost from both columns.
+        credentials = _grounded_mentions(job_result.get("qualifications"), text, kinds={"credential"})
+        merged = _add_new_credentials((job or {}).get("qualifications"), credentials or [])
+        if merged is not None:
+            update_data["qualifications"] = merged
 
     # A posting with almost no text of its own (only the board's details
     # block) asks for no skills: whatever the model listed (or left out) was
@@ -572,20 +606,26 @@ def _build_update_data(task: TaskType, job_result: dict, job: dict | None = None
             }
             update_data["sse_details"] = json.dumps(sse_details)
 
-    new_language = job_result.get("language")
-    if new_language in VALID_LANGUAGES:
-        if task == "language":
-            # Explicit language run: always write.
-            update_data["language"] = new_language
-        elif task == "all":
-            # Only write when there is no stored value or it differs from the
-            # LLM result, so a previously validated tag is not clobbered.
-            stored_language = (job or {}).get("language")
-            if not stored_language or stored_language != new_language:
-                update_data["language"] = new_language
-        # For single-field tasks (summary, sse) the LLM still returns a
-        # language field, but we intentionally don't write it — those runs are
-        # scoped and should not mutate fields they weren't asked to update.
+    # jobs.language is the language the posting is WRITTEN in, read from the
+    # text by code; the model's answer is used only when the text is too short
+    # to tell. Single-field runs (summary, sse) leave it alone.
+    if task in ("all", "language", "skills", "terms"):
+        written = detect_posting_language(text)
+        if written is None and task in ("all", "language"):
+            model_language = job_result.get("language")
+            written = model_language if model_language in ("en", "fr") else None
+        if written is not None and written != (job or {}).get("language"):
+            update_data["language"] = written
+
+    # jobs.language_required: the languages the job asks for, each with the
+    # posting's words. Written only when the model read the whole posting: a
+    # partial read may miss a language line, and a stored answer is not read
+    # again. Those postings stay NULL for scripts/backfill_language_required.py,
+    # which searches the whole text.
+    if task in ("all", "language", "skills", "terms") and seen_whole:
+        required = language_requirements(job_result.get("language_required"), text)
+        if required is not None:
+            update_data["language_required"] = required
 
     return update_data
 

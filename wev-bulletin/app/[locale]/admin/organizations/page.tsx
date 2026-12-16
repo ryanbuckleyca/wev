@@ -4,7 +4,10 @@ import { requireAdminPage } from '@/lib/auth/require-admin-page';
 import { supabaseServer } from '@/lib/supabase-server';
 import { ADMIN_ORGS_PER_PAGE } from '@/lib/organizations/constants';
 import { getOrgGovernanceDisplayLabel } from '@/lib/organizations/governance-labels';
-import { ORG_SKIP_REASON_IGNORED } from '@/lib/organizations/assessment-review';
+import {
+  NEEDS_REVIEW_GOVERNANCE_FILTER,
+  ORG_SKIP_REASON_IGNORED,
+} from '@/lib/organizations/assessment-review';
 import { logger } from '@/lib/logger';
 import PageLayout from '@/components/PageLayout';
 import SseBadge from '@/components/SseBadge';
@@ -54,7 +57,8 @@ export default async function AdminOrganizationsPage({ params, searchParams }: P
       .from('organizations')
       .select('id', { count: 'exact', head: true })
       .not('assessment_skip_reason', 'is', null)
-      .neq('assessment_skip_reason', ORG_SKIP_REASON_IGNORED),
+      .neq('assessment_skip_reason', ORG_SKIP_REASON_IGNORED)
+      .or(NEEDS_REVIEW_GOVERNANCE_FILTER),
   ]);
 
   if (allCountError || reviewCountError) {
@@ -80,6 +84,7 @@ export default async function AdminOrganizationsPage({ params, searchParams }: P
         .select(ORG_ADMIN_REVIEW_SELECT)
         .not('assessment_skip_reason', 'is', null)
         .neq('assessment_skip_reason', ORG_SKIP_REASON_IGNORED)
+        .or(NEEDS_REVIEW_GOVERNANCE_FILTER)
         .order('name', { ascending: true })
         .range(from, to)
     : await supabaseServer

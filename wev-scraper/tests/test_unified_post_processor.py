@@ -706,6 +706,66 @@ def test_a_skills_pass_keeps_the_credentials_it_moved_to_qualifications():
     assert [q["kind"] for q in data["qualifications"]] == ["credential"]
 
 
+_STORED_QUALIFICATIONS = [
+    {"kind": "education", "label": "culinary diploma", "quote": "culinary diploma"},
+    {"kind": "credential", "label": "first aid", "quote": "first aid"},
+]
+
+
+def test_a_fallback_skills_pass_adds_its_licence_to_stored_qualifications():
+    job = {**_POSTING, "qualifications": _STORED_QUALIFICATIONS, "benefits": None}
+    answer = {
+        "skills_raw": [{"label": "staff coaching", "quote": "provide coaching"}],
+        "qualifications": [
+            {"kind": "credential", "label": "Food Handler Certificate", "quote": "Food Handler Certificate"},
+            # Already stored (case and spacing differ): not added twice.
+            {"kind": "credential", "label": "First  Aid", "quote": "coaching"},
+            # Education and experience still wait for a whole read.
+            {"kind": "experience", "label": "kitchen work", "quote": "community kitchens"},
+        ],
+        "benefits": [{"label": "meals", "quote": "meal service"}],
+    }
+    for provider in ("groq", "ollama"):
+        data = _build_update_data("skills", answer, job, provider)
+        assert data["qualifications"] == _STORED_QUALIFICATIONS + [
+            {"label": "Food Handler Certificate", "quote": "Food Handler Certificate", "kind": "credential"}
+        ]
+        assert "benefits" not in data
+
+
+def test_a_partial_read_without_credentials_leaves_qualifications_alone():
+    answer = {"skills_raw": [{"label": "staff coaching", "quote": "provide coaching"}], "qualifications": []}
+    for stored in (None, [], _STORED_QUALIFICATIONS):
+        job = {**_POSTING, "qualifications": stored}
+        assert "qualifications" not in _build_update_data("skills", answer, job, "groq")
+    # A licence the posting does not mention is not added either.
+    made_up = {"qualifications": [{"kind": "credential", "label": "CPR", "quote": "CPR level C"}]}
+    assert "qualifications" not in _build_update_data("all", made_up, {**_POSTING, "qualifications": None}, "ollama")
+
+
+def test_a_long_posting_keeps_its_licence_even_with_gemini():
+    from llm.unified_provider import UNIFIED_MAX_DESC_CHARS
+
+    job = {**_POSTING, "description": _POSTING["description"] + " x" * UNIFIED_MAX_DESC_CHARS,
+           "qualifications": None}
+    answer = {"qualifications": [
+        {"kind": "credential", "label": "Food Handler Certificate", "quote": "Food Handler Certificate"},
+    ]}
+    data = _build_update_data("skills", answer, job, "gemini")
+    assert [q["label"] for q in data["qualifications"]] == ["Food Handler Certificate"]
+
+
+def test_a_whole_gemini_read_still_replaces_qualifications():
+    job = {**_POSTING, "qualifications": _STORED_QUALIFICATIONS}
+    answer = {"qualifications": [
+        {"kind": "credential", "label": "Food Handler Certificate", "quote": "Food Handler Certificate"},
+    ]}
+    data = _build_update_data("skills", answer, job, "gemini")
+    assert data["qualifications"] == [
+        {"label": "Food Handler Certificate", "quote": "Food Handler Certificate", "kind": "credential"}
+    ]
+
+
 def test_the_model_reads_posting_text_not_markup():
     from utils.job_quality import description_text
     from utils.job_values_prompts import format_job_chunks

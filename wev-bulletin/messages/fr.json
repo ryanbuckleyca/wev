@@ -245,15 +245,28 @@
       "noData": "Aucune donnée de langue disponible",
       "tooltip": {
         "matchesFilter": "{lang} correspond à votre filtre de langue.",
-        "required": "Langue requise : {lang}.",
-        "doesNotMatch": "Ne correspond pas à votre filtre de langue ({lang} requis).",
+        "doesNotMatch": "Ne correspond pas à votre filtre de langue.",
         "organizationPublic": "Langue publique principale de cette organisation : {lang}.",
-        "organizationBilingual": "Cette organisation publie d'importants contenus publics en français et en anglais."
+        "organizationBilingual": "Cette organisation publie d'importants contenus publics en français et en anglais.",
+        "needed": "Langue requise : {lang}.",
+        "written": "L'offre est rédigée en {lang}.",
+        "asks": "Elle demande : {quotes}.",
+        "notStated": "Elle n'indique aucune exigence de langue.",
+        "asset": "Un atout : {quotes}."
       },
       "profileDefault": "Préférence du profil utilisée : {languages}.",
       "profileOverride": "Préférence du profil : {languages}. Vous pouvez remplacer ce filtre ici.",
       "profileLink": "Modifier le profil",
-      "profileReset": "Revenir au profil"
+      "profileReset": "Revenir au profil",
+      "only": {
+        "en": "Anglais seulement",
+        "fr": "Français seulement"
+      },
+      "written": {
+        "en": "anglais",
+        "fr": "français",
+        "bilingual": "français et en anglais"
+      }
     },
     "chips": {
       "posted": "Publié :",
