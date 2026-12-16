@@ -1847,6 +1847,15 @@
       "note": "the French bundles career guidance"
     },
     {
+      "en": "elderly care",
+      "fr": "service aux aînés",
+      "similarity": 0.859,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "same cluster as elder care and senior support"
+    },
+    {
       "en": "general management",
       "fr": "gestion",
       "similarity": 0.864,
@@ -2619,15 +2628,6 @@
       "fr_jobs": 1,
       "decision": "reject",
       "note": "sécurité routière is road safety as a subject, wider than driving safely"
-    },
-    {
-      "en": "elderly care",
-      "fr": "service aux aînés",
-      "similarity": 0.859,
-      "en_jobs": 1,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "same cluster as elder care and senior support"
     },
     {
       "en": "computer literacy",
