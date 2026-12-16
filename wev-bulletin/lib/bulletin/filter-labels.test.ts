@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import enMessages from '@/messages/en.json';
-import { buildJobLanguageOptions, getJobLanguageLabel, labelize } from './filter-labels';
+import {
+  buildJobLanguageOptions,
+  getJobLanguageLabel,
+  getOrganizationLanguageLabel,
+  labelize,
+} from './filter-labels';
 
 const t = (key: string) => {
   const parts = key.split('.');
@@ -20,6 +25,12 @@ describe('filter-labels', () => {
     expect(getJobLanguageLabel('en', t)).toBe('English only');
     expect(getJobLanguageLabel('fr', t)).toBe('French only');
     expect(getJobLanguageLabel('bilingual', t)).toBe('Bilingual');
+  });
+
+  it('getOrganizationLanguageLabel keeps plain names for employers', () => {
+    expect(getOrganizationLanguageLabel('en', t)).toBe('English');
+    expect(getOrganizationLanguageLabel('fr', t)).toBe('French');
+    expect(getOrganizationLanguageLabel('bilingual', t)).toBe('Bilingual');
     expect(getJobLanguageLabel('other', t)).toBe('other');
   });
 

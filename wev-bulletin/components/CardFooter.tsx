@@ -2,7 +2,11 @@
 
 import { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { getJobLanguageLabel, getWorkTypeLabel } from '@/lib/bulletin/filter-labels';
+import {
+  getJobLanguageLabel,
+  getOrganizationLanguageLabel,
+  getWorkTypeLabel,
+} from '@/lib/bulletin/filter-labels';
 import { describeJobLanguage, type LanguageRequirement } from '@/lib/bulletin/job-language';
 import InfoPopover from './InfoPopover';
 import ProgressDonut from './ProgressDonut';
@@ -153,7 +157,10 @@ export default function CardFooter({
   const buildLanguagePill = (): ScrollablePillsItem | undefined => {
     if (!language) return undefined;
 
-    const langLabel = getJobLanguageLabel(language, t);
+    const langLabel =
+      languageContext === 'organization'
+        ? getOrganizationLanguageLabel(language, t)
+        : getJobLanguageLabel(language, t);
     const organizationDescription =
       language === 'bilingual'
         ? t('filters.language.tooltip.organizationBilingual')
