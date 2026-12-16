@@ -163,10 +163,12 @@ def fetch_unprocessed_orgs(include_parked=False):
     parked = 0
 
     for o in all_orgs:
+        # Non-SSE first: they are never reassessed, parked or not, so they are
+        # not counted as parked rows that --include-parked would bring back.
+        if is_non_sse_org(o):
+            continue
         if not include_parked and o.get("assessment_skip_reason") is not None:
             parked += 1
-            continue
-        if is_non_sse_org(o):
             continue
 
         needs = _missing_org_fields(o)
