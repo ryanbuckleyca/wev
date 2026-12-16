@@ -3059,7 +3059,7 @@ def test_other_policy_pages_are_not_about_pages_but_policy_topics_are():
 
 
 def test_the_values_term_is_stored_with_the_row():
-    from scripts.compare_org_models import _answer
+    from scripts.check_employers import _answer
     from utils.organization_assessment import _result_to_db_fields
 
     result = _parse_response(_assessment_json(), "Shoresh")

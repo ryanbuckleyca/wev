@@ -310,7 +310,7 @@ export type Database = {
           skill_phrase_embedding: unknown;
           skills: string[] | null;
           skills_rated: Json | null;
-          skills_raw: string[] | null;
+          skills_raw: Json | null;
           source_id: string;
           sse_details: Json | null;
           sse_rating: string | null;
@@ -358,7 +358,7 @@ export type Database = {
           skill_phrase_embedding?: unknown;
           skills?: string[] | null;
           skills_rated?: Json | null;
-          skills_raw?: string[] | null;
+          skills_raw?: Json | null;
           source_id: string;
           sse_details?: Json | null;
           sse_rating?: string | null;
@@ -406,7 +406,7 @@ export type Database = {
           skill_phrase_embedding?: unknown;
           skills?: string[] | null;
           skills_rated?: Json | null;
-          skills_raw?: string[] | null;
+          skills_raw?: Json | null;
           source_id?: string;
           sse_details?: Json | null;
           sse_rating?: string | null;
@@ -874,7 +874,7 @@ export type Database = {
           skill_score: number | null;
           skills: string[] | null;
           skills_rated: Json | null;
-          skills_raw: string[] | null;
+          skills_raw: Json | null;
           source: string | null;
           source_id: string | null;
           sse_details: Json | null;

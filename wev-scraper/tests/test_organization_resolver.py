@@ -903,6 +903,26 @@ class TestLLMResolvePath:
         assert (org_id, saved) == (999, evidence)
         assert set(fields) == set(inserted)
 
+    def test_a_new_org_keeps_the_postings_spelling_as_an_alternative_name(self):
+        repo = _make_repo(insert={"id": 999})
+        assessor = MagicMock()
+        assessor.assess_and_build_row.return_value = {**self._ASSESS_RESULT, "name": "Test Org"}
+
+        resolver = OrganizationResolver(repo=repo, cache=OrganizationCache(), assessor=assessor)
+        assert resolver.resolve("Test Org Inc.", "City", "ON") == 999
+        inserted = repo.insert.call_args[0][0]
+        assert inserted["name"] == "Test Org"
+        assert inserted["alternative_names"] == ["Test Org Inc."]
+
+    def test_no_alternative_name_when_the_posting_uses_the_same_name(self):
+        repo = _make_repo(insert={"id": 999})
+        assessor = MagicMock()
+        assessor.assess_and_build_row.return_value = {**self._ASSESS_RESULT, "name": "Test Org AI"}
+
+        resolver = OrganizationResolver(repo=repo, cache=OrganizationCache(), assessor=assessor)
+        assert resolver.resolve("Test Org AI", "City", "ON") == 999
+        assert "alternative_names" not in repo.insert.call_args[0][0]
+
     def test_llm_resolve_does_not_save_evidence_when_an_existing_org_wins(self):
         conflict = Exception('duplicate key value violates unique constraint "organizations_identity_unique_idx"')
         repo = _make_repo(insert=conflict, find_by_name_and_location=555)

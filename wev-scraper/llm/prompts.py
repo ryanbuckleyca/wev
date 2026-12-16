@@ -88,13 +88,11 @@ def build_summary_system_prompt() -> str:
 
 # ---------------------------------------------------------------------------
 # skills_raw extraction prompt variants
-# Active variant: SKILLS_RAW_PROMPT_VARIANT=v3|v5|v11|v12 (default v5).
+# Active variant: SKILLS_RAW_PROMPT_VARIANT=v3|v5|v6|v11 (default v6).
 # V3: known-good fallback (simpler, more permissive).
-# V5: current default — two-pass tools/domains with eligibility/screening exclusions.
+# V5: previous default — two-pass tools/domains with eligibility/screening exclusions.
+# V6: current default — {label, quote} per skill; credentials go to qualifications.
 # V11: experimental — verbatim-quote grounding, strictest precision.
-# V12: experimental — like V11, but the model returns each skill with its quote
-#      and utils/skill_grounding.py drops any skill whose quote is not in the
-#      posting, so the grounding is checked in code rather than trusted.
 # ---------------------------------------------------------------------------
 
 SKILLS_RAW_RULES_V3 = (
@@ -164,6 +162,53 @@ SKILLS_RAW_RULES_V5 = (
     "labels ('préparation des aliments', not 'food preparation')."
 )
 
+# V6 (default): the skill definition agreed 2026-12-15. One label per skill the
+# posting names, each with the words it came from; licences and certifications
+# are qualifications (kind "credential"), not skills.
+SKILLS_RAW_RULES_V6 = (
+    "array of objects, one per skill: "
+    '{"label": short skill name, "quote": the exact words from the job DESCRIPTION '
+    "it comes from, copied character for character}. "
+    "A skill is something a person can learn, show evidence of, and take to another "
+    "job: knowledge of a field (trauma-informed care, fisheries governance), what "
+    "they can do (bookkeeping, grant writing), named software and systems (Excel, "
+    "Salesforce, CADAC), and languages the job requires (français oral et écrit, "
+    "bilingual French/English). "
+    "NAME each skill from the posting's own words, changed only as much as needed to "
+    "make a skill name; never add anything the posting does not say "
+    "('provide coaching, mentorship and training to front-line staff' → "
+    "'staff coaching', 'staff mentoring', 'staff training'; 'You listen carefully' → "
+    "'active listening'). "
+    "ONE LABEL PER SKILL NAMED: when the posting names several skills in one sentence "
+    "or list, give each its own label; do not merge different skills into one, and "
+    "do not repeat one skill under two names. "
+    "BE COMPLETE: go through every duty and every requirement, one by one, and list "
+    "the skills each one needs; most skills are in the duties, not only the "
+    "requirements. A long posting often has 20 or more. "
+    "('Lead, coach and support a multidisciplinary team' → 'team leadership', "
+    "'staff coaching', 'staff support'.) "
+    "Duties count through the skill they need ('Manage program budgets' → "
+    "'budget management'). In an 'or' list ('experience in program coordination, "
+    "project management, or operations'), list each skill. "
+    "OMIT: licences and certifications (CPR, first aid certificate, driver's licence, "
+    "CPA, food handler certificate) — they go in qualifications as kind 'credential'; "
+    "what one is about is a skill only when the posting asks for the ability itself "
+    "('first aid' yes, 'CPR certification' no); degrees and years of experience; "
+    "background checks, clearances, work permits and other eligibility conditions; "
+    "things to own (a car, a laptop, internet); personality traits and attitudes "
+    "(organized, patient, curious, community-minded, passionate); generic workplace "
+    "skills nearly every job asks for (communication, teamwork, working "
+    "independently, time management, problem solving, adaptability) unless the "
+    "posting ties them to the work itself ('active listening' for a crisis line); "
+    "skills the job says it will teach; titles of laws; the job title, the "
+    "employer's name and program names. "
+    "Every skill must come from the description itself, never from the job title. "
+    "Thin teasers with almost no skill content → []. Never pad. "
+    "Write every label in the posting's own language: a French posting gets French "
+    "labels ('préparation des aliments', not 'food preparation'), and its quote is "
+    "the French words."
+)
+
 # Inspired by the llm-extract tagger Phase 1: explicit asks only, each phrase
 # must be supportable by a verbatim quote (quote is mental check — do not emit it).
 SKILLS_RAW_RULES_V11 = (
@@ -184,38 +229,11 @@ SKILLS_RAW_RULES_V11 = (
     "dense tool lists may go higher when each tool is named. Match posting language."
 )
 
-SKILLS_RAW_RULES_V12 = (
-    "array of objects, one per skill: "
-    '{"skill": short skill label, "quote": the words from the job DESCRIPTION that '
-    "ask for it, copied exactly (a short phrase is enough)}. "
-    "Mentally extract in two passes, then merge: "
-    "(1) TOOLS PASS — named software, systems, and occupational licenses/certs that "
-    "are capabilities someone performs with (Office, Dynamics GP, Tessitura, "
-    "driver's license, CPR, trade tickets, etc.). "
-    "(2) DOMAIN PASS — distinct transferable domains/methods clearly required from "
-    "duties or requirements (fundraising, urban agriculture, workshop facilitation, "
-    "accounts payable, donor stewardship, etc.). "
-    "Duties count: 'Préparer et animer des ateliers' gives 'animation d'ateliers'. "
-    "Do not atomize every duty bullet into its own skill; merge related bullets "
-    "into one domain label. "
-    "Every skill must come from the description itself: never from the job title, "
-    "the organization's name, what similar jobs usually need, or another job in "
-    "this batch. A posting with no duties or requirements → []. "
-    "Write each label in the posting's own language, using its own words where "
-    "possible; never translate. "
-    "Omit: eligibility/screening (background checks, clearances, immunization, "
-    "work permits), statute titles, degrees and years of experience, personality "
-    "adjectives, generic workplace skills (communication, teamwork, organization, "
-    "autonomy), things to own (a car, a laptop), org names, job titles, salary/benefits. "
-    "Calibration: aim for roughly 8–12 on a typical full posting after merging; "
-    "short ads fewer."
-)
-
 _SKILLS_RAW_RULES_BY_VARIANT = {
     "v3": SKILLS_RAW_RULES_V3,
     "v5": SKILLS_RAW_RULES_V5,
     "v11": SKILLS_RAW_RULES_V11,
-    "v12": SKILLS_RAW_RULES_V12,
+    "v6": SKILLS_RAW_RULES_V6,
 }
 
 _SKILLS_BIT_BY_VARIANT = {
@@ -230,23 +248,23 @@ _SKILLS_BIT_BY_VARIANT = {
         "omit eligibility/screening, legal-instrument titles, and formal education "
         "credentials — matcher is ESCO skills not qualifications; thin → [])"
     ),
+    "v6": (
+        "2) Skills (one {label, quote} per skill the posting names, labels from its own "
+        "words; licences and certifications go to qualifications as 'credential'; no "
+        "traits or generic skills; thin → [])"
+    ),
     "v11": (
         "2) Skills (explicit asks only — each phrase must be supportable by a verbatim "
         "quote in the posting; tools/quals/languages included; no taxonomy hallucination; "
         "thin → []; ~8–12 after merging)"
     ),
-    "v12": (
-        "2) Skills (explicit asks only — each as {skill, quote} with the exact words "
-        "from the description; never from the title or other jobs; no translation; "
-        "no description → [])"
-    ),
 }
 
 
 def get_skills_raw_prompt_variant() -> str:
-    """Return active skills_raw prompt variant (default v5; v3 is a known-good fallback)."""
-    raw = (os.environ.get("SKILLS_RAW_PROMPT_VARIANT") or "v5").strip().lower()
-    return raw if raw in _SKILLS_RAW_RULES_BY_VARIANT else "v5"
+    """Return active skills_raw prompt variant (default v6; v5 is the previous one)."""
+    raw = (os.environ.get("SKILLS_RAW_PROMPT_VARIANT") or "v6").strip().lower()
+    return raw if raw in _SKILLS_RAW_RULES_BY_VARIANT else "v6"
 
 
 def get_skills_raw_extraction_rules() -> str:
@@ -256,10 +274,10 @@ def get_skills_raw_extraction_rules() -> str:
     real competencies, so prefer sparse, distinct skill labels over exhaustive
     dump of job-ad wording.
 
-    Select variant via SKILLS_RAW_PROMPT_VARIANT (v3|v5|v11|v12). Default: v5.
+    Select variant via SKILLS_RAW_PROMPT_VARIANT (v3|v5|v6|v11). Default: v6, which
+    returns {label, quote} objects; the others return plain labels.
     Set SKILLS_RAW_PROMPT_VARIANT=v3 to use the simpler fallback rules.
     Set SKILLS_RAW_PROMPT_VARIANT=v11 for experimental verbatim-quote grounding.
-    Set SKILLS_RAW_PROMPT_VARIANT=v12 for quotes checked in code (skill_grounding.py).
     """
     return _SKILLS_RAW_RULES_BY_VARIANT[get_skills_raw_prompt_variant()]
 
@@ -274,9 +292,11 @@ def get_unified_system_prompt(include_sse: bool = False) -> str:
         "- benefits: array of benefits the posting explicitly offers. Each item is "
         '{"label": short name, "quote": verbatim words from the posting}. '
         "Empty array when none are stated. Never infer a benefit that is not written.",
-        "- qualifications: array of education or experience requirements the posting "
-        'explicitly states. Each item is {"kind": "education" or "experience", '
-        '"label": short name, "quote": verbatim words from the posting}. '
+        "- qualifications: array of education, experience and credential requirements "
+        'the posting explicitly states. Each item is {"kind": "education", "experience" '
+        'or "credential", "label": short name, "quote": verbatim words from the posting}. '
+        "A credential is a licence or certification (CPR, first aid certificate, "
+        "driver's licence, CPA, food handler certificate). "
         "Empty array when none are stated. A skill is not a qualification.",
     ]
 

@@ -130,7 +130,7 @@ class Jobs(BaseModel):
     )
     search_municipality: Optional[str] = None
     search_province: Optional[str] = None
-    skills_raw: Optional[List[str]] = None
+    skills_raw: Optional[Any] = None
     skill_embedding: Optional[str] = None
     skill_details: Optional[Any] = None
     qualifications: Optional[Any] = None
@@ -242,7 +242,7 @@ class MatchedJobs(BaseModel):
     )
     search_municipality: Optional[str] = None
     search_province: Optional[str] = None
-    skills_raw: Optional[List[str]] = None
+    skills_raw: Optional[Any] = None
     skill_embedding: Optional[str] = None
     skill_details: Optional[Any] = None
     qualifications: Optional[Any] = None

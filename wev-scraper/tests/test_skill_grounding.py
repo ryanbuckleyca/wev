@@ -4,8 +4,6 @@ The examples come from postings in the skill-accuracy check
 (wev-data/skill_check), where the model invented skills.
 """
 
-from llm.prompts import get_skills_raw_extraction_rules, get_skills_raw_prompt_variant
-from scripts.unified_post_processor import _build_update_data
 from utils.skill_grounding import grounded_skills, quote_in_posting, skill_matches_quote
 
 # A real posting with no duties or requirements: every skill the model
@@ -113,50 +111,6 @@ def test_plain_skills_without_a_posting_are_kept():
 
 def test_unusable_output_returns_none():
     assert grounded_skills("CRM, grant writing", COOK) is None
-
-
-def test_build_update_data_checks_quotes_against_the_posting():
-    result = {
-        "skills_raw": [
-            {"skill": "élaboration de menus", "quote": "Établir les menus"},
-            {"skill": "catering", "quote": "service de traiteur"},
-        ]
-    }
-    data = _build_update_data("all", result, job={"description": COOK})
-    assert data["skills_raw"] == ["élaboration de menus"]
-
-
-def test_build_update_data_drops_plain_skills_not_in_the_posting():
-    result = {"skills_raw": ["élaboration de menus", "catering"]}
-    data = _build_update_data("all", result, job={"description": COOK})
-    assert data["skills_raw"] == ["élaboration de menus"]
-
-
-def test_v12_variant_is_selectable(monkeypatch):
-    monkeypatch.setenv("SKILLS_RAW_PROMPT_VARIANT", "v12")
-    assert get_skills_raw_prompt_variant() == "v12"
-    assert '"quote"' in get_skills_raw_extraction_rules()
-
-
-def test_parser_keeps_quoted_skills_for_the_later_check():
-    import json
-
-    from llm.unified_provider import UnifiedJobProcessor
-
-    processor = UnifiedJobProcessor.__new__(UnifiedJobProcessor)  # no providers needed
-    response = json.dumps(
-        [
-            {
-                "index": 1,
-                "skills_raw": [{"skill": "CRM", "quote": "CRM"}, " grant writing ", ""],
-            }
-        ]
-    )
-    parsed = processor._parse_unified_response(response, 1)
-    assert parsed["results"][0]["skills_raw"] == [
-        {"skill": "CRM", "quote": "CRM"},
-        "grant writing",
-    ]
 
 
 def test_translation_keeps_a_skill_written_in_the_other_language():
