@@ -217,6 +217,10 @@ def relink(rows: list[dict], ids_path: Path) -> list[str]:
         if org_id is None:
             print(f"  ✗ no employer found or made for {r['host']!r}: {job['id']} left as it is")
             continue
+        if org_id == job.get("organization_id"):
+            # The card's name is another spelling of the stored employer.
+            print(f"  = {job['job_title']}: already linked to {r['host']!r} (#{org_id})")
+            continue
         query = supabase.table("jobs").update(relink_update(org_id, r["host"], card)).eq("id", job["id"])
         # Only if the job still has the employer this run compared: a newer
         # change (another run, a merge of duplicate employers) is not overwritten.
@@ -238,7 +242,10 @@ def relink(rows: list[dict], ids_path: Path) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
+    parser = argparse.ArgumentParser(
+        description=(__doc__ or "").split("\n", 1)[0],
+        allow_abbrev=False,  # --app must not count as --apply: the YES prompt looks for "--apply"
+    )
     parser.add_argument("--prod", action="store_true", help="Use the production database")
     parser.add_argument("--apply", action="store_true", help="Re-link the jobs (default: report only)")
     args = parser.parse_args(argv)

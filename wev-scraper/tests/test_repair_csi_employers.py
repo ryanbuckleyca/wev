@@ -98,7 +98,7 @@ def test_relink_writes_each_id_as_it_goes_and_skips_failures_and_changed_jobs(mo
 
     class _Resolver:
         def resolve(self, raw_name, **_):
-            return {"NABORS": 1, "Equality Fund": 3}.get(raw_name)
+            return {"NABORS": 1, "Equality Fund": 3, "SHORESH": 2}.get(raw_name)
 
     monkeypatch.setattr(resolver_module, "create_resolver", lambda: _Resolver())
     outcomes = iter([[{"id": "a"}], RuntimeError("check_violation"), [], [{"id": "e"}]])
@@ -115,6 +115,7 @@ def test_relink_writes_each_id_as_it_goes_and_skips_failures_and_changed_jobs(mo
         {"job": _job("b", "u/b", 2), "org": SHORESH, "card": {}, "host": "NABORS"},  # refused
         {"job": _job("c", "u/c", 2), "org": SHORESH, "card": {}, "host": "Equality Fund"},  # changed since
         {"job": _job("x", "u/x", 2), "org": SHORESH, "card": {}, "host": "Nobody"},  # no employer
+        {"job": _job("s", "u/s", 2), "org": SHORESH, "card": {}, "host": "SHORESH"},  # same employer
         {"job": _job("e", "u/e", None), "org": None, "card": {}, "host": "NABORS"},
     ]
     ids_path = tmp_path / "relinked.txt"
@@ -123,3 +124,4 @@ def test_relink_writes_each_id_as_it_goes_and_skips_failures_and_changed_jobs(mo
     # Each update only applies while the job still has the employer that was compared.
     assert calls[0].filters == [("id", "a"), ("organization_id", 2)]
     assert calls[-1].filters == [("id", "e"), ("organization_id", "is null")]
+    assert len(calls) == 4  # the same-employer job is not written
