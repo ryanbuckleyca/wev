@@ -18,7 +18,7 @@
 - v12 - (none)
 - v5-fixed - workshop facilitation, public speaking, environmental education, teaching
 - v5 - workshop facilitation, public speaking, environmental education
-- v6-complete - activity facilitation, event station management, group facilitation, renewable energy education
+- v6-complete - activity facilitation
 - v6 - activity facilitation, public speaking
 
 ## Manager, Programming and Special Projects (en) - en-2748ba68-ebf4-43ec-b8ad-2dd6d1e34500.md
@@ -28,7 +28,7 @@
 - v12 - budgeting, contract management, grant writing
 - v5-fixed - CADAC, Event Management System, concert programming, artist relations, contract negotiation, budget management, grant writing, event management
 - v5 - concert programming, budget management, contract negotiation, grant writing, project management, artist relations
-- v6-complete - (not run)
+- v6-complete - artist research, artist relations, concert budgeting, contract negotiation, grant writing, database maintenance, staff coaching, postlude programming
 - v6 - artist research, concert budgeting, fee negotiation, EMS, grant writing, CADAC, staff coaching and mentorship
 
 ## Marketing & Communications Associate (en) - en-36e60fcb-c068-40cd-9a5e-592520a91dcf.md
@@ -38,7 +38,7 @@
 - v12 - Newsletters, Social media management, Email marketing
 - v5-fixed - email marketing platforms, customer relationship management systems, digital content creation, social media management, proofreading, communications coordination
 - v5 - content creation, social media management, email marketing, copywriting and editing, customer relationship management, website administration
-- v6-complete - newsletter distribution, social media content creation, graphic design, website updates, campaign metrics reporting, prospect research, outreach list preparation, CRM administration, email campaign execution, proofreading, photo editing, video editing, search engine optimization, French
+- v6-complete - newsletter creation, social media management, graphic design preparation, website content updates, paid campaign support, storytelling, content writing, campaign metrics reporting, lead identification, outreach list preparation, CRM maintenance, email campaign building
 - v6 - email campaigns, social media management, article writing, website maintenance, graphic production, CRM management
 
 ## Education Outreach Program Coordinator (en) - en-38c11e94-9244-4c49-9bac-3c707d535112.md
@@ -48,7 +48,7 @@
 - v12 - graphic design, content creation, volunteer management
 - v5-fixed - Bluesky, Facebook, Instagram, graphic design, public outreach, event coordination, social media content creation, volunteer management, wild bird identification
 - v5 - Bluesky, Facebook, Instagram, graphic design, content creation, public speaking, volunteer management, environmental education, event planning
-- v6-complete - (not run)
+- v6-complete - outreach campaign execution, event planning, graphic design, public education, volunteer management, social media content creation, bird identification, environmental campaign implementation
 - v6 - graphic design, social media content creation, public speaking, wild bird identification, volunteer management
 
 ## Program Coordinator (en) - en-55d71a74-ac21-4f69-bf2e-54e83aa8a5db.md
@@ -58,7 +58,7 @@
 - v12 - Google Workspace, program coordination, participant record maintenance
 - v5-fixed - Google Workspace, spreadsheets, program coordination, project management, participant onboarding, stakeholder communication, process documentation
 - v5 - program coordination, project management, event scheduling, stakeholder communications, record keeping
-- v6-complete - learner onboarding, application review, record keeping, stakeholder communication, scheduling, process documentation, Google Workspace, spreadsheets, collaboration tools
+- v6-complete - learner onboarding coordination, application reviews, cohort assignments, participant records maintenance, program tracking, communication coordination, program scheduling, participation monitoring, process documentation, program status updates
 - v6 - program coordination, project management, Google Workspace, spreadsheets, collaboration tools, learner onboarding
 
 ## Clinician (Registered Psychologist / Registered Clinical Social Worker) (en) - en-6a46465b-42d7-4676-9b32-f67d3cb7f7c6.md
@@ -69,7 +69,7 @@
 - v12 - report writing, clinical supervision, coaching and mentorship
 - v5-fixed - Registered Psychologist, Registered Clinical Social Worker, trauma-informed care, care plan development, clinical supervision, mental health intervention, coaching and mentorship, report writing
 - v5 - Registered Psychologist license, Registered Clinical Social Worker license, clinical assessment, trauma-informed therapy, care plan development, clinical supervision, staff coaching and mentorship, mental health intervention
-- v6-complete - care planning, trauma-informed care, staff coaching, staff mentorship, staff training, clinical supervision, report writing
+- v6-complete - care plan development, staff coaching, staff mentorship, staff training, clinical supervision, report writing
 - v6 - care plan development, trauma-informed care, therapeutic modalities, coaching, mentorship, staff training, clinical supervision, report writing
 
 ## Canada Summer Job – Contract Community Support Worker (8 Weeks) (en) - en-6fc781af-17da-40d3-b26e-4368d1b759f5.md
@@ -80,7 +80,7 @@
 - v12 - agency documentation, event planning
 - v5-fixed - Emergency first aid certificate, CPR certificate, Zoom, FaceTime, community support, relationship building, event planning, disability support, community integration
 - v5 - Zoom, FaceTime, Emergency First Aid certificate, CPR certificate, disability support, community integration, event planning, person-centered planning, relationship building, documentation
-- v6-complete - community opportunity planning, agency documentation, community event planning
+- v6-complete - community event planning, agency documentation, relationship building
 - v6 - event planning, documentation, Zoom, FaceTime
 
 ## Kitchen Lead (en) - en-7d0397a3-c8f5-47dd-863d-3bd0fb95f540.md
@@ -90,7 +90,7 @@
 - v12 - Food Handler Certification, food preparation, driver's license
 - v5-fixed - Food Handler Certification, driver's license, food preparation, batch cooking, kitchen management, meal planning, inventory tracking, volunteer supervision, budget management
 - v5 - kitchen management, batch cooking, menu planning, budgeting, inventory management, volunteer supervision, food safety
-- v6-complete - food preparation, batch cooking, kitchen management, meal planning, grocery purchasing, inventory tracking, volunteer supervision, sanitation protocols
+- v6-complete - food preparation, cooking, dietary accommodation tracking, kitchen clean-up, meal planning, inventory tracking, grocery shopping, volunteer supervision, kitchen stewardship
 - v6 - food preparation, batch cooking, kitchen management, meal planning, inventory tracking, grocery shopping, volunteer supervision, sanitation protocols
 
 ## Fisheries Program Manager (en) - en-7d179d2e-eae6-4691-a416-ebb1c91ca35b.md
@@ -100,7 +100,7 @@
 - v12 - fisheries planning, policy and governance, applied science
 - v5-fixed - fisheries planning, marine management, Indigenous governance, team leadership, program management, policy development
 - v5 - fisheries management, marine planning, team leadership, applied science, governance, stakeholder engagement
-- v6-complete - (not run)
+- v6-complete - staff coaching, contractor oversight, fisheries planning, budget management, contribution agreement negotiations, intergovernmental coordination, recruitment and onboarding, performance management, work planning, risk management, financial forecasting, fundraising
 - v6 - team leadership and coaching, fisheries planning, policy and governance, applied science
 
 ## May 19th – July 10th, 2026 (en) - en-9b7b8a00-aa52-4502-aa48-4c9ad8ad82a5.md
@@ -111,7 +111,7 @@
 - v12 - project planning, community assessment, online communication
 - v5-fixed - climate justice advocacy, community engagement, project planning, public speaking & education, worship and spiritual practice facilitation, community assessment, teamwork
 - v5 - climate advocacy, community engagement, project planning, climate education, biodiversity conservation, event planning
-- v6-complete - climate education, climate advocacy, action planning, community assessment, community engagement, team building, project launching, project planning
+- v6-complete - climate education, climate advocacy, local project planning, community assessment, community engagement, team building, community meetings, launching neighbourhood-based projects
 - v6 - climate education, climate advocacy, community assessment, community engagement, team building, project planning
 
 ## Formatrice(eur) en alphabétisation (fr) - fr-19c26fc3-efc6-4942-8e7e-0d2864b1d874.md
@@ -121,7 +121,7 @@
 - v12 - Animation d'ateliers, Évaluation et suivi, Vulgarisation
 - v5-fixed - français oral et écrit, animation d'ateliers, éducation populaire, alphabétisation, alpha-francisation, vulgarisation de l'information
 - v5 - adult education, workshop facilitation, popular education, community mobilization
-- v6-complete - animation d'ateliers d'alphabétisation populaire, animation d'ateliers d'alpha-francisation, accompagnement des participants, évaluation des ateliers, vulgarisation de l'information, utilisation des réseaux sociaux, français oral et écrit
+- v6-complete - accueil des participant.e.s, animation d'ateliers d'alphabétisation, animation d'ateliers d'alpha-francisation, accompagnement de participant.e.s, évaluation et suivi des ateliers, mobilisation des membres, vulgarisation de l'information, utilisation des réseaux sociaux, français oral et écrit
 - v6 - animation d'ateliers d'alphabétisation, animation d'ateliers d'alpha-francisation, français oral et écrit, vulgarisation d'information, gestion des réseaux sociaux
 
 ## Intervenante doublon (fr) - fr-47c7829f-a3f3-4db7-9dd0-95617eef8a89.md
@@ -132,7 +132,7 @@
 - v12 - intervention sociale
 - v5-fixed - permis de conduire, intervention sociale, approche féministe
 - v5 - permis de conduire, intervention sociale, approche féministe
-- v6-complete - intervention sociale, approche féministe
+- v6-complete - intervention sociale
 - v6 - intervention sociale, approche féministe
 
 ## Intervenant(e) psychosociale (fr) - fr-880d92e1-8ccd-4960-ad62-5044489a5d20.md
@@ -153,7 +153,7 @@
 - v12 - Établir les menus, Gestion des inventaires, Entreposage des aliments, Rotation des stocks, Nettoyage et désinfection
 - v5-fixed - attestation hygiène et salubrité alimentaire, préparation des aliments, gestion des inventaires, planification des menus, service à la clientèle, hygiène et salubrité
 - v5 - food preparation, inventory management, menu planning
-- v6-complete - préparation des aliments, service à la clientèle, élaboration de menus, réception et vérification des marchandises, gestion des inventaires alimentaires, gestion budgétaire, collaboration avec les fournisseurs, entreposage des aliments, rotation des stocks, nettoyage et désinfection de la cuisine, entretien des appareils ménagers, entretien de la salle à manger, organisation d'événements spéciaux, manipulation des aliments
+- v6-complete - préparation des aliments, service à la clientèle, élaboration de menus, gestion des marchandises, gestion des inventaires, gestion budgétaire, gestion des relations fournisseurs, entreposage des aliments, rotation des stocks, nettoyage et désinfection de la cuisine, entretien d'appareils ménagers, entretien de la salle à manger, organisation d'événements spéciaux, manipulation des aliments
 - v6 - préparation des aliments, service à la clientèle, élaboration des menus, réception de marchandises, tenue d'inventaires alimentaires, entreposage des aliments, nettoyage et désinfection de la cuisine, entretien de la salle à manger, manipulation des aliments
 
 ## Animatrice, animateur pivot (fr) - fr-df16d859-691e-4840-ab95-bd52f5b9e813.md
@@ -164,5 +164,5 @@
 - v12 - animation, travail d’équipe
 - v5-fixed - animation de groupe, animation communautaire, soutien à la parentalité, intervention auprès des enfants et familles
 - v5 - animation d'activités, intervention communautaire, travail d'équipe, soutien aux familles, programmation d'activités
-- v6-complete - (not run)
+- v6-complete - animation d'activités, animation auprès des adultes, animation de milieu de vie, animation d'activités créatives, sportives et culturelles, mobilisation
 - v6 - animation d'activités pour enfants, animation d'activités pour adultes, animation du milieu de vie, animation d'activités créatives, sportives et culturelles

@@ -8,17 +8,17 @@ file is only useful if its wrong answers lead to a fix and a re-measure.
 
 Confirmed by you (field check: 10 postings; skill check: 16 postings, 11 English and 5 French).
 
-| What job seekers see    | Right now  | Status                                                                     |
-| ----------------------- | ---------- | -------------------------------------------------------------------------- |
-| Skills (FR postings)    | 82% / 70%  | 5 files updated to production's skills after #284 (no English labels left) |
+| What job seekers see    | Right now  | Status                                                                       |
+| ----------------------- | ---------- | ---------------------------------------------------------------------------- |
+| Skills (FR postings)    | 82% / 70%  | 5 files updated to production's skills after #284 (no English labels left)   |
 | Skills (EN postings)    | 93% / 52%  | 11 confirmed. Missed skills: postings cut at 8,000 characters, merged skills |
-| Mission                 | 50%        | Production still holds November's answers: re-checking in employer_check   |
-| Work type               | 60% → 100% | Fixed by #270: all 10 right with current rules; production already updated |
-| Employer description    | 78%        | Next fix: copy "Who we are" word for word                                  |
-| Org name                | 67%        | 1 of 3 is the CSI bug (NABORS); 2 are long official names (self-name rule) |
-| Summary, sector, values | 88–89%     | Good enough for now                                                        |
-| Language, SSE status    | 100%       | Done                                                                       |
-| Governance              | 3 of 10    | Can't measure: 7 of 10 were "unsure", for you too                          |
+| Mission                 | 50%        | Production still holds November's answers: re-checking in employer_check     |
+| Work type               | 60% → 100% | Fixed by #270: all 10 right with current rules; production already updated   |
+| Employer description    | 78%        | Next fix: copy "Who we are" word for word                                    |
+| Org name                | 67%        | 1 of 3 is the CSI bug (NABORS); 2 are long official names (self-name rule)   |
+| Summary, sector, values | 88–89%     | Good enough for now                                                          |
+| Language, SSE status    | 100%       | Done                                                                         |
+| Governance              | 3 of 10    | Can't measure: 7 of 10 were "unsure", for you too                            |
 
 For skills, the first number is precision (skills listed that are right) and the second
 is recall (real skills found).

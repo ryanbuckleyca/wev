@@ -5,8 +5,8 @@
       "en": "psychosocial rehabilitation",
       "fr": "intervention psychosociale",
       "similarity": 0.839,
-      "en_jobs": 17,
-      "fr_jobs": 269,
+      "en_jobs": 18,
+      "fr_jobs": 285,
       "decision": "reject",
       "note": "psychosocial rehabilitation is a specific clinical modality, not psychosocial work in general"
     },
@@ -14,8 +14,8 @@
       "en": "fundraising",
       "fr": "collecte de fonds",
       "similarity": 0.831,
-      "en_jobs": 229,
-      "fr_jobs": 34,
+      "en_jobs": 235,
+      "fr_jobs": 35,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -24,7 +24,7 @@
       "fr": "réduction des méfaits",
       "similarity": 0.847,
       "en_jobs": 106,
-      "fr_jobs": 110,
+      "fr_jobs": 120,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -32,7 +32,7 @@
       "en": "workshop facilitation",
       "fr": "facilitation d'ateliers",
       "similarity": 0.861,
-      "en_jobs": 174,
+      "en_jobs": 182,
       "fr_jobs": 2,
       "decision": "merge",
       "note": "translation of each other"
@@ -41,7 +41,7 @@
       "en": "community engagement",
       "fr": "engagement communautaire",
       "similarity": 0.867,
-      "en_jobs": 118,
+      "en_jobs": 122,
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
@@ -50,8 +50,8 @@
       "en": "report writing",
       "fr": "rédaction de rapports",
       "similarity": 0.87,
-      "en_jobs": 32,
-      "fr_jobs": 58,
+      "en_jobs": 34,
+      "fr_jobs": 63,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -60,7 +60,7 @@
       "fr": "développement des affaires",
       "similarity": 0.858,
       "en_jobs": 46,
-      "fr_jobs": 19,
+      "fr_jobs": 20,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -68,8 +68,17 @@
       "en": "community support",
       "fr": "soutien communautaire",
       "similarity": 0.858,
-      "en_jobs": 5,
-      "fr_jobs": 47,
+      "en_jobs": 1,
+      "fr_jobs": 49,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "stock management",
+      "fr": "gestion des stocks",
+      "similarity": 0.795,
+      "en_jobs": 1,
+      "fr_jobs": 44,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -77,7 +86,7 @@
       "en": "proposal writing",
       "fr": "rédaction de propositions",
       "similarity": 0.853,
-      "en_jobs": 42,
+      "en_jobs": 43,
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
@@ -92,31 +101,40 @@
       "note": "translation of each other"
     },
     {
-      "en": "cpr",
-      "fr": "réanimation cardiorespiratoire (rcr",
-      "similarity": 0.819,
-      "en_jobs": 35,
-      "fr_jobs": 2,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "stock management",
-      "fr": "gestion des stocks",
-      "similarity": 0.795,
-      "en_jobs": 1,
-      "fr_jobs": 34,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "accounts payable",
       "fr": "comptes payables",
       "similarity": 0.822,
-      "en_jobs": 33,
+      "en_jobs": 38,
       "fr_jobs": 2,
       "decision": "merge",
       "note": "translation of each other"
+    },
+    {
+      "en": "cpr",
+      "fr": "réanimation cardiorespiratoire (rcr",
+      "similarity": 0.819,
+      "en_jobs": 36,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "individual facilitation",
+      "fr": "accompagnement individuel",
+      "similarity": 0.809,
+      "en_jobs": 1,
+      "fr_jobs": 36,
+      "decision": "merge",
+      "note": "borderline: accompagnement ↔ facilitation follows your community facilitation merge"
+    },
+    {
+      "en": "vendor management",
+      "fr": "gestion des ventes",
+      "similarity": 0.783,
+      "en_jobs": 33,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "gestion des ventes is sales management, not managing vendors"
     },
     {
       "en": "treatment plan development",
@@ -126,15 +144,6 @@
       "fr_jobs": 32,
       "decision": "merge",
       "note": "translation of each other"
-    },
-    {
-      "en": "vendor management",
-      "fr": "gestion des ventes",
-      "similarity": 0.783,
-      "en_jobs": 32,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "gestion des ventes is sales management, not managing vendors"
     },
     {
       "en": "client assessment",
@@ -150,7 +159,7 @@
       "fr": "aide aux devoirs",
       "similarity": 0.803,
       "en_jobs": 2,
-      "fr_jobs": 25,
+      "fr_jobs": 26,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -159,9 +168,27 @@
       "fr": "évaluation des besoins",
       "similarity": 0.872,
       "en_jobs": 1,
-      "fr_jobs": 25,
+      "fr_jobs": 27,
       "decision": "reject",
       "note": "évaluation des besoins is needs assessment in general; basic needs is a narrower social-services sense"
+    },
+    {
+      "en": "editorial writing",
+      "fr": "rédaction",
+      "similarity": 0.844,
+      "en_jobs": 1,
+      "fr_jobs": 25,
+      "decision": "reject",
+      "note": "rédaction is writing in general, editorial writing is one kind of it"
+    },
+    {
+      "en": "scheduling",
+      "fr": "planification des horaires",
+      "similarity": 0.799,
+      "en_jobs": 21,
+      "fr_jobs": 5,
+      "decision": "merge",
+      "note": "translation of each other"
     },
     {
       "en": "sewing",
@@ -176,35 +203,35 @@
       "en": "photography",
       "fr": "photographie et vidéo",
       "similarity": 0.822,
-      "en_jobs": 24,
+      "en_jobs": 23,
       "fr_jobs": 1,
       "decision": "reject",
       "note": "photographie et vidéo covers both media; photography alone is narrower"
     },
     {
-      "en": "editorial writing",
-      "fr": "rédaction",
-      "similarity": 0.844,
-      "en_jobs": 2,
-      "fr_jobs": 22,
-      "decision": "reject",
-      "note": "rédaction is writing in general, editorial writing is one kind of it"
-    },
-    {
-      "en": "scheduling",
-      "fr": "planification des horaires",
-      "similarity": 0.799,
-      "en_jobs": 21,
-      "fr_jobs": 3,
+      "en": "facilities management",
+      "fr": "gestion des installations",
+      "similarity": 0.792,
+      "en_jobs": 20,
+      "fr_jobs": 4,
       "decision": "merge",
       "note": "translation of each other"
     },
     {
-      "en": "facilities management",
-      "fr": "gestion des installations",
-      "similarity": 0.792,
-      "en_jobs": 19,
-      "fr_jobs": 4,
+      "en": "child and youth care",
+      "fr": "soins aux enfants",
+      "similarity": 0.814,
+      "en_jobs": 21,
+      "fr_jobs": 3,
+      "decision": "reject",
+      "note": "soins aux enfants is childcare; child and youth care reaches older clients"
+    },
+    {
+      "en": "internal controls",
+      "fr": "contrôle interne",
+      "similarity": 0.864,
+      "en_jobs": 12,
+      "fr_jobs": 11,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -212,17 +239,17 @@
       "en": "technical writing",
       "fr": "rédaction technique",
       "similarity": 0.867,
-      "en_jobs": 20,
+      "en_jobs": 21,
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
     },
     {
-      "en": "internal controls",
-      "fr": "contrôle interne",
-      "similarity": 0.864,
-      "en_jobs": 11,
-      "fr_jobs": 10,
+      "en": "schedule management",
+      "fr": "gestion d'agenda",
+      "similarity": 0.834,
+      "en_jobs": 10,
+      "fr_jobs": 12,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -231,7 +258,7 @@
       "fr": "soutien scolaire",
       "similarity": 0.81,
       "en_jobs": 1,
-      "fr_jobs": 19,
+      "fr_jobs": 20,
       "decision": "reject",
       "note": "soutien scolaire is school support at any level, not primary specifically"
     },
@@ -245,13 +272,40 @@
       "note": "translation of each other"
     },
     {
-      "en": "schedule management",
-      "fr": "gestion d'agenda",
-      "similarity": 0.834,
-      "en_jobs": 9,
-      "fr_jobs": 11,
+      "en": "mental health assessment",
+      "fr": "santé mentale",
+      "similarity": 0.816,
+      "en_jobs": 17,
+      "fr_jobs": 3,
+      "decision": "reject",
+      "note": "santé mentale is the field, not the act of assessing"
+    },
+    {
+      "en": "payroll management",
+      "fr": "gestion de la paie",
+      "similarity": 0.856,
+      "en_jobs": 1,
+      "fr_jobs": 19,
       "decision": "merge",
       "note": "translation of each other"
+    },
+    {
+      "en": "guest welcoming",
+      "fr": "accueil",
+      "similarity": 0.808,
+      "en_jobs": 1,
+      "fr_jobs": 19,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "facility sanitation",
+      "fr": "hygiène et salubrité",
+      "similarity": 0.843,
+      "en_jobs": 3,
+      "fr_jobs": 16,
+      "decision": "merge",
+      "note": "translation"
     },
     {
       "en": "calendar management",
@@ -263,33 +317,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "mental health assessment",
-      "fr": "santé mentale",
-      "similarity": 0.816,
-      "en_jobs": 16,
-      "fr_jobs": 3,
-      "decision": "reject",
-      "note": "santé mentale is the field, not the act of assessing"
-    },
-    {
-      "en": "payroll management",
-      "fr": "gestion de la paie",
-      "similarity": 0.856,
-      "en_jobs": 1,
-      "fr_jobs": 18,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "child and youth care",
-      "fr": "soins aux enfants",
-      "similarity": 0.814,
-      "en_jobs": 17,
-      "fr_jobs": 2,
-      "decision": "reject",
-      "note": "soins aux enfants is childcare; child and youth care reaches older clients"
-    },
-    {
       "en": "philanthropy",
       "fr": "veille philanthropique",
       "similarity": 0.854,
@@ -297,6 +324,24 @@
       "fr_jobs": 1,
       "decision": "reject",
       "note": "veille philanthropique is monitoring the philanthropic sector, not philanthropy"
+    },
+    {
+      "en": "plumbing",
+      "fr": "plomberie",
+      "similarity": 0.88,
+      "en_jobs": 14,
+      "fr_jobs": 5,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "de-escalation",
+      "fr": "désescalade",
+      "similarity": 0.817,
+      "en_jobs": 17,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
     },
     {
       "en": "plumbing",
@@ -317,31 +362,22 @@
       "note": "same acronym, different punctuation"
     },
     {
-      "en": "de-escalation",
-      "fr": "désescalade",
-      "similarity": 0.817,
-      "en_jobs": 16,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "plumbing",
-      "fr": "plomberie",
-      "similarity": 0.88,
-      "en_jobs": 13,
-      "fr_jobs": 4,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "office",
       "fr": "bureautique",
       "similarity": 0.804,
       "en_jobs": 12,
-      "fr_jobs": 4,
+      "fr_jobs": 5,
       "decision": "reject",
       "note": "office is ambiguous between the Microsoft product and office work; bureautique is office computer skills"
+    },
+    {
+      "en": "non-profit governance",
+      "fr": "gouvernance d'organisme sans but lucratif",
+      "similarity": 0.874,
+      "en_jobs": 16,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
     },
     {
       "en": "public engagement",
@@ -349,15 +385,6 @@
       "similarity": 0.782,
       "en_jobs": 15,
       "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "guest welcoming",
-      "fr": "accueil",
-      "similarity": 0.808,
-      "en_jobs": 1,
-      "fr_jobs": 15,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -371,15 +398,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "non-profit governance",
-      "fr": "gouvernance d'organisme sans but lucratif",
-      "similarity": 0.874,
-      "en_jobs": 15,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "legal research",
       "fr": "recherche juridique",
       "similarity": 0.88,
@@ -387,6 +405,15 @@
       "fr_jobs": 9,
       "decision": "merge",
       "note": "translation of each other"
+    },
+    {
+      "en": "children's activity facilitation",
+      "fr": "intervention auprès des enfants",
+      "similarity": 0.787,
+      "en_jobs": 1,
+      "fr_jobs": 14,
+      "decision": "reject",
+      "note": "the French is wider, like intervention éducative"
     },
     {
       "en": "group leadership",
@@ -443,10 +470,37 @@
       "note": "translation of each other"
     },
     {
+      "en": "donation processing",
+      "fr": "traitement des dons",
+      "similarity": 0.82,
+      "en_jobs": 4,
+      "fr_jobs": 9,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "warehouse logistics",
+      "fr": "logistique",
+      "similarity": 0.829,
+      "en_jobs": 1,
+      "fr_jobs": 12,
+      "decision": "reject",
+      "note": "the French phrase is a generic word, too broad to stand for this skill"
+    },
+    {
+      "en": "child care",
+      "fr": "garde d'enfants",
+      "similarity": 0.866,
+      "en_jobs": 10,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
       "en": "interviewing",
       "fr": "conduite d'entrevues",
       "similarity": 0.812,
-      "en_jobs": 12,
+      "en_jobs": 11,
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
@@ -455,7 +509,7 @@
       "en": "partnership management",
       "fr": "gestion des partenaires",
       "similarity": 0.877,
-      "en_jobs": 12,
+      "en_jobs": 11,
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
@@ -470,13 +524,22 @@
       "note": "translation of each other"
     },
     {
-      "en": "child care",
-      "fr": "garde d'enfants",
-      "similarity": 0.866,
-      "en_jobs": 9,
-      "fr_jobs": 2,
+      "en": "corporate secretarial",
+      "fr": "secrétariat",
+      "similarity": 0.823,
+      "en_jobs": 1,
+      "fr_jobs": 11,
+      "decision": "reject",
+      "note": "secrétariat is general secretarial work; corporate secretarial is board and company filings"
+    },
+    {
+      "en": "interviewing",
+      "fr": "réalisation d'entrevues",
+      "similarity": 0.818,
+      "en_jobs": 11,
+      "fr_jobs": 1,
       "decision": "merge",
-      "note": "translation of each other"
+      "note": "translation; matches your conduite d'entrevues merge"
     },
     {
       "en": "landscape design",
@@ -488,22 +551,13 @@
       "note": "translation of each other"
     },
     {
-      "en": "corporate secretarial",
-      "fr": "secrétariat",
-      "similarity": 0.823,
-      "en_jobs": 1,
-      "fr_jobs": 10,
-      "decision": "reject",
-      "note": "secrétariat is general secretarial work; corporate secretarial is board and company filings"
-    },
-    {
-      "en": "donation processing",
-      "fr": "traitement des dons",
-      "similarity": 0.82,
+      "en": "goal planning",
+      "fr": "planification",
+      "similarity": 0.81,
       "en_jobs": 3,
       "fr_jobs": 8,
-      "decision": "merge",
-      "note": "translation of each other"
+      "decision": "reject",
+      "note": "planification on its own is too general to equate with goal planning"
     },
     {
       "en": "portfolio management",
@@ -524,31 +578,40 @@
       "note": "facilitation participative is participatory facilitation, a specific method"
     },
     {
-      "en": "warehouse logistics",
-      "fr": "logistique",
-      "similarity": 0.829,
-      "en_jobs": 1,
-      "fr_jobs": 10,
-      "decision": "reject",
-      "note": "the French phrase is a generic word, too broad to stand for this skill"
-    },
-    {
-      "en": "goal planning",
-      "fr": "planification",
-      "similarity": 0.81,
-      "en_jobs": 3,
-      "fr_jobs": 7,
-      "decision": "reject",
-      "note": "planification on its own is too general to equate with goal planning"
-    },
-    {
       "en": "benefits administration",
       "fr": "administration des avantages sociaux",
       "similarity": 0.826,
-      "en_jobs": 8,
+      "en_jobs": 9,
       "fr_jobs": 2,
       "decision": "merge",
       "note": "translation of each other"
+    },
+    {
+      "en": "social work support",
+      "fr": "accompagnement socioprofessionnel",
+      "similarity": 0.843,
+      "en_jobs": 1,
+      "fr_jobs": 10,
+      "decision": "reject",
+      "note": "accompagnement socioprofessionnel is employment support, a different service"
+    },
+    {
+      "en": "financial accounting",
+      "fr": "gestion comptable et financière",
+      "similarity": 0.814,
+      "en_jobs": 10,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "French covers accounting and finance management, wider like financial budgeting"
+    },
+    {
+      "en": "client support",
+      "fr": "soutien à la clientèle",
+      "similarity": 0.868,
+      "en_jobs": 9,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
     },
     {
       "en": "planned giving",
@@ -560,20 +623,29 @@
       "note": "translation of each other"
     },
     {
-      "en": "social work support",
-      "fr": "accompagnement socioprofessionnel",
-      "similarity": 0.843,
-      "en_jobs": 1,
-      "fr_jobs": 9,
-      "decision": "reject",
-      "note": "accompagnement socioprofessionnel is employment support, a different service"
-    },
-    {
       "en": "treatment planning",
       "fr": "planification d'intervention",
       "similarity": 0.805,
       "en_jobs": 5,
       "fr_jobs": 5,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "appointment scheduling",
+      "fr": "gestion d'agenda et de rendez-vous",
+      "similarity": 0.803,
+      "en_jobs": 9,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "staff training",
+      "fr": "formation de personnel",
+      "similarity": 0.853,
+      "en_jobs": 6,
+      "fr_jobs": 4,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -594,6 +666,15 @@
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
+    },
+    {
+      "en": "master planning",
+      "fr": "planification",
+      "similarity": 0.79,
+      "en_jobs": 1,
+      "fr_jobs": 8,
+      "decision": "reject",
+      "note": "the French phrase is a generic word, too broad to stand for this skill"
     },
     {
       "en": "clinical documentation",
@@ -641,29 +722,11 @@
       "note": "translation of each other"
     },
     {
-      "en": "office management",
-      "fr": "gestion de bureau",
-      "similarity": 0.872,
-      "en_jobs": 7,
-      "fr_jobs": 2,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "financial statements",
       "fr": "états financiers",
       "similarity": 0.798,
       "en_jobs": 1,
       "fr_jobs": 8,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "appointment scheduling",
-      "fr": "gestion d'agenda et de rendez-vous",
-      "similarity": 0.803,
-      "en_jobs": 8,
-      "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -677,13 +740,40 @@
       "note": "translation of each other"
     },
     {
-      "en": "master planning",
-      "fr": "planification",
-      "similarity": 0.79,
+      "en": "cash management",
+      "fr": "gestion de caisse",
+      "similarity": 0.793,
+      "en_jobs": 1,
+      "fr_jobs": 8,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "document filing",
+      "fr": "tenue de dossiers",
+      "similarity": 0.816,
       "en_jobs": 1,
       "fr_jobs": 7,
       "decision": "reject",
-      "note": "the French phrase is a generic word, too broad to stand for this skill"
+      "note": "tenue de dossiers is record keeping; filing is one part of it"
+    },
+    {
+      "en": "childcare",
+      "fr": "garde d'enfants",
+      "similarity": 0.858,
+      "en_jobs": 6,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "same French as your child care merge"
+    },
+    {
+      "en": "office management",
+      "fr": "gestion de bureau",
+      "similarity": 0.872,
+      "en_jobs": 7,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
     },
     {
       "en": "environmental stewardship",
@@ -693,24 +783,6 @@
       "fr_jobs": 2,
       "decision": "merge",
       "note": "translation of each other"
-    },
-    {
-      "en": "staff training",
-      "fr": "formation de personnel",
-      "similarity": 0.853,
-      "en_jobs": 5,
-      "fr_jobs": 3,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "talent recruitment",
-      "fr": "talent acquisition",
-      "similarity": 0.85,
-      "en_jobs": 2,
-      "fr_jobs": 6,
-      "decision": "reject",
-      "note": "both phrases are English; the language classifier mislabelled talent acquisition"
     },
     {
       "en": "urban forestry",
@@ -727,6 +799,51 @@
       "similarity": 0.878,
       "en_jobs": 6,
       "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "general ledger accounting",
+      "fr": "comptabilité générale",
+      "similarity": 0.821,
+      "en_jobs": 1,
+      "fr_jobs": 7,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "grants management",
+      "fr": "gestion de subventions",
+      "similarity": 0.795,
+      "en_jobs": 4,
+      "fr_jobs": 4,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "record management",
+      "fr": "gestion des inscriptions",
+      "similarity": 0.783,
+      "en_jobs": 1,
+      "fr_jobs": 7,
+      "decision": "reject",
+      "note": "gestion des inscriptions is managing registrations, not records"
+    },
+    {
+      "en": "tax compliance",
+      "fr": "conformité fiscale",
+      "similarity": 0.874,
+      "en_jobs": 7,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "first aid/cpr",
+      "fr": "premiers soins et rcr",
+      "similarity": 0.875,
+      "en_jobs": 7,
+      "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -749,6 +866,15 @@
       "note": "cad is the discipline, autocad one product; both English"
     },
     {
+      "en": "talent recruitment",
+      "fr": "talent acquisition",
+      "similarity": 0.85,
+      "en_jobs": 2,
+      "fr_jobs": 5,
+      "decision": "reject",
+      "note": "both phrases are English; the language classifier mislabelled talent acquisition"
+    },
+    {
       "en": "basic accounting",
       "fr": "comptabilité de base",
       "similarity": 0.817,
@@ -767,33 +893,6 @@
       "note": "changements climatiques is the subject; adaptation is one response to it"
     },
     {
-      "en": "culinary instruction",
-      "fr": "techniques culinaires",
-      "similarity": 0.837,
-      "en_jobs": 3,
-      "fr_jobs": 4,
-      "decision": "reject",
-      "note": "techniques culinaires is cooking skill; culinary instruction is teaching it"
-    },
-    {
-      "en": "general ledger accounting",
-      "fr": "comptabilité générale",
-      "similarity": 0.821,
-      "en_jobs": 1,
-      "fr_jobs": 6,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "grants management",
-      "fr": "gestion de subventions",
-      "similarity": 0.795,
-      "en_jobs": 3,
-      "fr_jobs": 4,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "literature review",
       "fr": "revue de littérature",
       "similarity": 0.816,
@@ -808,24 +907,6 @@
       "similarity": 0.806,
       "en_jobs": 3,
       "fr_jobs": 4,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "record management",
-      "fr": "gestion des inscriptions",
-      "similarity": 0.783,
-      "en_jobs": 1,
-      "fr_jobs": 6,
-      "decision": "reject",
-      "note": "gestion des inscriptions is managing registrations, not records"
-    },
-    {
-      "en": "tax compliance",
-      "fr": "conformité fiscale",
-      "similarity": 0.874,
-      "en_jobs": 6,
-      "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -875,6 +956,60 @@
       "note": "translation of each other"
     },
     {
+      "en": "billing and invoicing",
+      "fr": "facturation",
+      "similarity": 0.782,
+      "en_jobs": 2,
+      "fr_jobs": 5,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "food handling",
+      "fr": "manipulation des aliments",
+      "similarity": 0.823,
+      "en_jobs": 5,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "workforce planning",
+      "fr": "planification de la main-d'œuvre",
+      "similarity": 0.835,
+      "en_jobs": 5,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "financial budgeting",
+      "fr": "gestion financière et budgétaire",
+      "similarity": 0.846,
+      "en_jobs": 6,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "gestion financière et budgétaire covers both, wider than budgeting"
+    },
+    {
+      "en": "performance improvement",
+      "fr": "amélioration continue",
+      "similarity": 0.815,
+      "en_jobs": 1,
+      "fr_jobs": 6,
+      "decision": "reject",
+      "note": "continuous improvement is a specific methodology"
+    },
+    {
+      "en": "culinary instruction",
+      "fr": "techniques culinaires",
+      "similarity": 0.837,
+      "en_jobs": 2,
+      "fr_jobs": 4,
+      "decision": "reject",
+      "note": "techniques culinaires is cooking skill; culinary instruction is teaching it"
+    },
+    {
       "en": "driving",
       "fr": "conduite automobile",
       "similarity": 0.866,
@@ -893,36 +1028,9 @@
       "note": "translation of each other"
     },
     {
-      "en": "billing and invoicing",
-      "fr": "facturation",
-      "similarity": 0.782,
-      "en_jobs": 2,
-      "fr_jobs": 4,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "cash management",
-      "fr": "gestion de caisse",
-      "similarity": 0.793,
-      "en_jobs": 1,
-      "fr_jobs": 5,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "cpr-c",
       "fr": "rcr-c",
       "similarity": 0.788,
-      "en_jobs": 5,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "food handling",
-      "fr": "manipulation des aliments",
-      "similarity": 0.823,
       "en_jobs": 5,
       "fr_jobs": 1,
       "decision": "merge",
@@ -938,29 +1046,11 @@
       "note": "translation of each other"
     },
     {
-      "en": "natural resource management",
-      "fr": "gestion des ressources naturelles",
-      "similarity": 0.856,
-      "en_jobs": 3,
-      "fr_jobs": 3,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "teaching",
       "fr": "enseignement",
       "similarity": 0.868,
       "en_jobs": 1,
       "fr_jobs": 5,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "workforce planning",
-      "fr": "planification de la main-d'œuvre",
-      "similarity": 0.835,
-      "en_jobs": 5,
-      "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -974,24 +1064,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "financial budgeting",
-      "fr": "gestion financière et budgétaire",
-      "similarity": 0.846,
-      "en_jobs": 5,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "gestion financière et budgétaire covers both, wider than budgeting"
-    },
-    {
-      "en": "social integration support",
-      "fr": "soutien à l'intégration",
-      "similarity": 0.83,
-      "en_jobs": 3,
-      "fr_jobs": 3,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "legal drafting",
       "fr": "rédaction juridique",
       "similarity": 0.857,
@@ -999,15 +1071,6 @@
       "fr_jobs": 4,
       "decision": "merge",
       "note": "translation of each other; matches the contract drafting merge"
-    },
-    {
-      "en": "first aid/cpr",
-      "fr": "premiers soins et rcr",
-      "similarity": 0.875,
-      "en_jobs": 5,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
     },
     {
       "en": "street outreach",
@@ -1028,11 +1091,29 @@
       "note": "the French phrase is a generic word, too broad to stand for this skill"
     },
     {
-      "en": "waste management",
-      "fr": "gestion des déchets",
-      "similarity": 0.858,
+      "en": "youth mentoring",
+      "fr": "encadrement de la jeunesse",
+      "similarity": 0.819,
       "en_jobs": 4,
       "fr_jobs": 1,
+      "decision": "merge",
+      "note": "encadrement = mentoring, as in your team mentoring merge"
+    },
+    {
+      "en": "natural resource management",
+      "fr": "gestion des ressources naturelles",
+      "similarity": 0.856,
+      "en_jobs": 2,
+      "fr_jobs": 3,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "social integration support",
+      "fr": "soutien à l'intégration",
+      "similarity": 0.83,
+      "en_jobs": 2,
+      "fr_jobs": 3,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -1044,15 +1125,6 @@
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
-    },
-    {
-      "en": "document filing",
-      "fr": "tenue de dossiers",
-      "similarity": 0.816,
-      "en_jobs": 1,
-      "fr_jobs": 4,
-      "decision": "reject",
-      "note": "tenue de dossiers is record keeping; filing is one part of it"
     },
     {
       "en": "arboriculture",
@@ -1208,19 +1280,55 @@
       "note": "translation of each other"
     },
     {
-      "en": "general management",
-      "fr": "gestion",
-      "similarity": 0.864,
-      "en_jobs": 1,
-      "fr_jobs": 4,
-      "decision": "reject",
-      "note": "gestion alone is a generic word"
-    },
-    {
       "en": "corporate governance",
       "fr": "gouvernance d'entreprise",
       "similarity": 0.856,
       "en_jobs": 4,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "capital campaign management",
+      "fr": "gestion de campagnes de financement",
+      "similarity": 0.808,
+      "en_jobs": 2,
+      "fr_jobs": 3,
+      "decision": "reject",
+      "note": "gestion de campagnes de financement is any fundraising campaign; a capital campaign is one specific kind"
+    },
+    {
+      "en": "contractor coordination",
+      "fr": "coordination de chantier",
+      "similarity": 0.866,
+      "en_jobs": 4,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "coordination de chantier is worksite coordination, not coordinating contractors"
+    },
+    {
+      "en": "food processing",
+      "fr": "production alimentaire",
+      "similarity": 0.826,
+      "en_jobs": 1,
+      "fr_jobs": 4,
+      "decision": "reject",
+      "note": "production alimentaire is making food; processing is a different stage"
+    },
+    {
+      "en": "lease administration",
+      "fr": "gestion des loyers",
+      "similarity": 0.815,
+      "en_jobs": 2,
+      "fr_jobs": 3,
+      "decision": "reject",
+      "note": "gestion des loyers is rent collection, not administering leases"
+    },
+    {
+      "en": "waste management",
+      "fr": "gestion des déchets",
+      "similarity": 0.858,
+      "en_jobs": 3,
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
@@ -1238,8 +1346,8 @@
       "en": "budget forecasting",
       "fr": "prévisions budgétaires",
       "similarity": 0.867,
-      "en_jobs": 3,
-      "fr_jobs": 1,
+      "en_jobs": 2,
+      "fr_jobs": 2,
       "decision": "merge",
       "note": "translation of each other"
     },
@@ -1251,15 +1359,6 @@
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
-    },
-    {
-      "en": "capital campaign management",
-      "fr": "gestion de campagnes de financement",
-      "similarity": 0.808,
-      "en_jobs": 2,
-      "fr_jobs": 2,
-      "decision": "reject",
-      "note": "gestion de campagnes de financement is any fundraising campaign; a capital campaign is one specific kind"
     },
     {
       "en": "collective rights advocacy",
@@ -1289,15 +1388,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "contractor coordination",
-      "fr": "coordination de chantier",
-      "similarity": 0.866,
-      "en_jobs": 3,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "coordination de chantier is worksite coordination, not coordinating contractors"
-    },
-    {
       "en": "curriculum adaptation",
       "fr": "adaptation scolaire",
       "similarity": 0.807,
@@ -1314,15 +1404,6 @@
       "fr_jobs": 3,
       "decision": "reject",
       "note": "gestion de documents is document management; filing is one part of it"
-    },
-    {
-      "en": "food processing",
-      "fr": "production alimentaire",
-      "similarity": 0.826,
-      "en_jobs": 1,
-      "fr_jobs": 3,
-      "decision": "reject",
-      "note": "production alimentaire is making food; processing is a different stage"
     },
     {
       "en": "food rescue",
@@ -1361,15 +1442,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "lease administration",
-      "fr": "gestion des loyers",
-      "similarity": 0.815,
-      "en_jobs": 2,
-      "fr_jobs": 2,
-      "decision": "reject",
-      "note": "gestion des loyers is rent collection, not administering leases"
-    },
-    {
       "en": "litigation",
       "fr": "litige civil",
       "similarity": 0.824,
@@ -1377,15 +1449,6 @@
       "fr_jobs": 1,
       "decision": "reject",
       "note": "litige civil is civil litigation specifically"
-    },
-    {
-      "en": "night shift intervention",
-      "fr": "intervention de nuit",
-      "similarity": 0.803,
-      "en_jobs": 2,
-      "fr_jobs": 2,
-      "decision": "merge",
-      "note": "translation of each other"
     },
     {
       "en": "partnership coordination",
@@ -1449,15 +1512,6 @@
       "fr_jobs": 2,
       "decision": "merge",
       "note": "translation of each other"
-    },
-    {
-      "en": "social integration support",
-      "fr": "soutien à l'intégration socioprofessionnelle",
-      "similarity": 0.834,
-      "en_jobs": 3,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "intégration socioprofessionnelle is work integration, a narrower service"
     },
     {
       "en": "training design",
@@ -1622,6 +1676,204 @@
       "note": "in these postings tutorat is always school help (aide aux devoirs, French tutoring for teenagers)"
     },
     {
+      "en": "artsvision",
+      "fr": "arts visuels",
+      "similarity": 0.818,
+      "en_jobs": 2,
+      "fr_jobs": 2,
+      "decision": "reject",
+      "note": "ArtsVision is scheduling software; arts visuels is visual arts"
+    },
+    {
+      "en": "business planning",
+      "fr": "plan d'affaires",
+      "similarity": 0.863,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "cashier operations",
+      "fr": "opération de caisse",
+      "similarity": 0.814,
+      "en_jobs": 1,
+      "fr_jobs": 3,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "clinical case coordination",
+      "fr": "coordination clinique",
+      "similarity": 0.864,
+      "en_jobs": 1,
+      "fr_jobs": 3,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "cognitive behavioral therapy",
+      "fr": "thérapie cognitivo-comportementale",
+      "similarity": 0.842,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "creative direction",
+      "fr": "créativité",
+      "similarity": 0.831,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "créativité is creativity; creative direction is a role"
+    },
+    {
+      "en": "educational outreach",
+      "fr": "intervention éducative",
+      "similarity": 0.805,
+      "en_jobs": 1,
+      "fr_jobs": 3,
+      "decision": "reject",
+      "note": "intervention éducative is educational intervention, not outreach"
+    },
+    {
+      "en": "financial statement preparation",
+      "fr": "préparation de rapports financiers",
+      "similarity": 0.845,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "fitness instruction",
+      "fr": "animation de cours de fitness",
+      "similarity": 0.849,
+      "en_jobs": 1,
+      "fr_jobs": 3,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "mail processing",
+      "fr": "traitement du courrier",
+      "similarity": 0.872,
+      "en_jobs": 1,
+      "fr_jobs": 3,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "supportive counselling",
+      "fr": "soutien-conseil",
+      "similarity": 0.861,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "system security",
+      "fr": "gestion de la sécurité",
+      "similarity": 0.782,
+      "en_jobs": 1,
+      "fr_jobs": 3,
+      "decision": "reject",
+      "note": "gestion de la sécurité is security management generally, not IT systems"
+    },
+    {
+      "en": "coordination administrative",
+      "fr": "coordination de bureau",
+      "similarity": 0.842,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "both phrases are French; the language classifier mislabelled one"
+    },
+    {
+      "en": "art creation",
+      "fr": "arts plastiques",
+      "similarity": 0.826,
+      "en_jobs": 1,
+      "fr_jobs": 3,
+      "decision": "reject",
+      "note": "arts plastiques is the visual arts as a field"
+    },
+    {
+      "en": "multimedia content creation",
+      "fr": "création de contenu visuel",
+      "similarity": 0.806,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "création de contenu visuel is visual content, narrower than multimedia"
+    },
+    {
+      "en": "digital literacy",
+      "fr": "littératie numérique",
+      "similarity": 0.802,
+      "en_jobs": 2,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "tour management",
+      "fr": "gestion du tourisme",
+      "similarity": 0.822,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "gestion du tourisme is tourism management, not running tours"
+    },
+    {
+      "en": "content editing",
+      "fr": "édition de contenus",
+      "similarity": 0.828,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
+    },
+    {
+      "en": "employment services",
+      "fr": "orientation et services en emploi",
+      "similarity": 0.825,
+      "en_jobs": 3,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "the French bundles career guidance"
+    },
+    {
+      "en": "general management",
+      "fr": "gestion",
+      "similarity": 0.864,
+      "en_jobs": 1,
+      "fr_jobs": 2,
+      "decision": "reject",
+      "note": "gestion alone is a generic word"
+    },
+    {
+      "en": "night shift intervention",
+      "fr": "intervention de nuit",
+      "similarity": 0.803,
+      "en_jobs": 1,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "social integration support",
+      "fr": "soutien à l'intégration socioprofessionnelle",
+      "similarity": 0.834,
+      "en_jobs": 2,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "intégration socioprofessionnelle is work integration, a narrower service"
+    },
+    {
       "en": "access",
       "fr": "accès d",
       "similarity": 0.85,
@@ -1658,15 +1910,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "artsvision",
-      "fr": "arts visuels",
-      "similarity": 0.818,
-      "en_jobs": 2,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "ArtsVision is scheduling software; arts visuels is visual arts"
-    },
-    {
       "en": "basic life support",
       "fr": "resuscitation support",
       "similarity": 0.816,
@@ -1685,27 +1928,9 @@
       "note": "translation of each other"
     },
     {
-      "en": "business planning",
-      "fr": "plan d'affaires",
-      "similarity": 0.863,
-      "en_jobs": 2,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "camp management",
       "fr": "gestion de camp de jour",
       "similarity": 0.826,
-      "en_jobs": 1,
-      "fr_jobs": 2,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "cashier operations",
-      "fr": "opération de caisse",
-      "similarity": 0.814,
       "en_jobs": 1,
       "fr_jobs": 2,
       "decision": "merge",
@@ -1728,24 +1953,6 @@
       "fr_jobs": 1,
       "decision": "reject",
       "note": "risques climatiques is the risks themselves, not analysing them"
-    },
-    {
-      "en": "clinical case coordination",
-      "fr": "coordination clinique",
-      "similarity": 0.864,
-      "en_jobs": 1,
-      "fr_jobs": 2,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "cognitive behavioral therapy",
-      "fr": "thérapie cognitivo-comportementale",
-      "similarity": 0.842,
-      "en_jobs": 2,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
     },
     {
       "en": "collaborative governance",
@@ -1811,15 +2018,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "creative direction",
-      "fr": "créativité",
-      "similarity": 0.831,
-      "en_jobs": 2,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "créativité is creativity; creative direction is a role"
-    },
-    {
       "en": "data processing",
       "fr": "traitement des données",
       "similarity": 0.872,
@@ -1863,15 +2061,6 @@
       "fr_jobs": 2,
       "decision": "reject",
       "note": "intervention en toxicomanie is addiction work; drug poisoning response is overdose care"
-    },
-    {
-      "en": "educational outreach",
-      "fr": "intervention éducative",
-      "similarity": 0.805,
-      "en_jobs": 1,
-      "fr_jobs": 2,
-      "decision": "reject",
-      "note": "intervention éducative is educational intervention, not outreach"
     },
     {
       "en": "employer relationship management",
@@ -1928,24 +2117,6 @@
       "note": "financement is funding; finance is the broader discipline"
     },
     {
-      "en": "financial statement preparation",
-      "fr": "préparation de rapports financiers",
-      "similarity": 0.845,
-      "en_jobs": 2,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "fitness instruction",
-      "fr": "animation de cours de fitness",
-      "similarity": 0.849,
-      "en_jobs": 1,
-      "fr_jobs": 2,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "food rescue coordination",
       "fr": "coordination des services alimentaires",
       "similarity": 0.805,
@@ -1989,15 +2160,6 @@
       "fr_jobs": 1,
       "decision": "reject",
       "note": "entrevues de sélection is hiring interviews; intake interviewing is client intake"
-    },
-    {
-      "en": "mail processing",
-      "fr": "traitement du courrier",
-      "similarity": 0.872,
-      "en_jobs": 1,
-      "fr_jobs": 2,
-      "decision": "merge",
-      "note": "translation of each other"
     },
     {
       "en": "night shift support",
@@ -2090,33 +2252,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "supportive counselling",
-      "fr": "soutien-conseil",
-      "similarity": 0.861,
-      "en_jobs": 2,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "system security",
-      "fr": "gestion de la sécurité",
-      "similarity": 0.782,
-      "en_jobs": 1,
-      "fr_jobs": 2,
-      "decision": "reject",
-      "note": "gestion de la sécurité is security management generally, not IT systems"
-    },
-    {
-      "en": "systems administration",
-      "fr": "administration de systèmes d'information",
-      "similarity": 0.865,
-      "en_jobs": 2,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "travel logistics",
       "fr": "transport et logistique",
       "similarity": 0.877,
@@ -2162,15 +2297,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "coordination administrative",
-      "fr": "coordination de bureau",
-      "similarity": 0.842,
-      "en_jobs": 2,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "both phrases are French; the language classifier mislabelled one"
-    },
-    {
       "en": "production textile",
       "fr": "couture industrielle",
       "similarity": 0.804,
@@ -2205,15 +2331,6 @@
       "fr_jobs": 2,
       "decision": "merge",
       "note": "translation of each other"
-    },
-    {
-      "en": "art creation",
-      "fr": "arts plastiques",
-      "similarity": 0.826,
-      "en_jobs": 1,
-      "fr_jobs": 2,
-      "decision": "reject",
-      "note": "arts plastiques is the visual arts as a field"
     },
     {
       "en": "business management",
@@ -2288,15 +2405,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "multimedia content creation",
-      "fr": "création de contenu visuel",
-      "similarity": 0.806,
-      "en_jobs": 2,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "création de contenu visuel is visual content, narrower than multimedia"
-    },
-    {
       "en": "statistical reporting",
       "fr": "statistiques",
       "similarity": 0.818,
@@ -2318,15 +2426,6 @@
       "en": "food service management",
       "fr": "gestion d'établissement alimentaire",
       "similarity": 0.788,
-      "en_jobs": 2,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "janitorial maintenance",
-      "fr": "nettoyage et entretien",
-      "similarity": 0.88,
       "en_jobs": 2,
       "fr_jobs": 1,
       "decision": "merge",
@@ -2387,13 +2486,121 @@
       "note": "same as the vocational training merge"
     },
     {
-      "en": "digital literacy",
-      "fr": "littératie numérique",
-      "similarity": 0.802,
+      "en": "culinary training",
+      "fr": "formation en restauration",
+      "similarity": 0.806,
+      "en_jobs": 1,
+      "fr_jobs": 2,
+      "decision": "reject",
+      "note": "formation en restauration is restaurant training, wider than cooking"
+    },
+    {
+      "en": "fitness training",
+      "fr": "entraînement sportif",
+      "similarity": 0.809,
+      "en_jobs": 1,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "health and safety management",
+      "fr": "gestion de la santé et sécurité au travail",
+      "similarity": 0.847,
       "en_jobs": 2,
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
+    },
+    {
+      "en": "office and communication tools",
+      "fr": "outils bureautiques",
+      "similarity": 0.844,
+      "en_jobs": 1,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "student supervision",
+      "fr": "supervision de stagiaires",
+      "similarity": 0.783,
+      "en_jobs": 2,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "supervision de stagiaires is supervising interns, not students"
+    },
+    {
+      "en": "truck driving",
+      "fr": "conduite de camion",
+      "similarity": 0.849,
+      "en_jobs": 1,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "waitlist management",
+      "fr": "gestion de listes d'attente",
+      "similarity": 0.874,
+      "en_jobs": 2,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "advocacy campaigns",
+      "fr": "campagnes de mobilisation",
+      "similarity": 0.824,
+      "en_jobs": 1,
+      "fr_jobs": 2,
+      "decision": "reject",
+      "note": "that French already belongs to grassroots campaigning, and advocacy is plaidoyer"
+    },
+    {
+      "en": "community involvement facilitation",
+      "fr": "facilitation participative",
+      "similarity": 0.813,
+      "en_jobs": 1,
+      "fr_jobs": 2,
+      "decision": "reject",
+      "note": "participatory facilitation is a method; same reasoning as an earlier reject"
+    },
+    {
+      "en": "cooking instruction",
+      "fr": "techniques de cuisine",
+      "similarity": 0.78,
+      "en_jobs": 2,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "same as culinary instruction"
+    },
+    {
+      "en": "cooperative governance",
+      "fr": "gouvernance collective",
+      "similarity": 0.838,
+      "en_jobs": 2,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "a legal form vs. a mode of decision-making"
+    },
+    {
+      "en": "cultural sensitivity",
+      "fr": "sensibilité interculturelle",
+      "similarity": 0.871,
+      "en_jobs": 1,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "closest translation"
+    },
+    {
+      "en": "route planning",
+      "fr": "planification d'itinéraires",
+      "similarity": 0.868,
+      "en_jobs": 1,
+      "fr_jobs": 2,
+      "decision": "merge",
+      "note": "translation"
     },
     {
       "en": "advisory",
@@ -2414,6 +2621,15 @@
       "note": "sécurité routière is road safety as a subject, wider than driving safely"
     },
     {
+      "en": "elderly care",
+      "fr": "service aux aînés",
+      "similarity": 0.859,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "same cluster as elder care and senior support"
+    },
+    {
       "en": "computer literacy",
       "fr": "alphabétisation informatique",
       "similarity": 0.811,
@@ -2430,6 +2646,24 @@
       "fr_jobs": 1,
       "decision": "reject",
       "note": "surveillance des installations is watching the premises, not safety monitoring"
+    },
+    {
+      "en": "systems administration",
+      "fr": "administration de systèmes d'information",
+      "similarity": 0.865,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
+    },
+    {
+      "en": "janitorial maintenance",
+      "fr": "nettoyage et entretien",
+      "similarity": 0.88,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation of each other"
     },
     {
       "en": "administrative record keeping",
@@ -2574,15 +2808,6 @@
       "fr_jobs": 1,
       "decision": "merge",
       "note": "translation of each other"
-    },
-    {
-      "en": "culinary training",
-      "fr": "formation en restauration",
-      "similarity": 0.806,
-      "en_jobs": 1,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "formation en restauration is restaurant training, wider than cooking"
     },
     {
       "en": "customer support administration",
@@ -2819,15 +3044,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "fitness training",
-      "fr": "entraînement sportif",
-      "similarity": 0.809,
-      "en_jobs": 1,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
       "en": "food waste reduction",
       "fr": "réduction du gaspillage alimentaire",
       "similarity": 0.815,
@@ -2876,15 +3092,6 @@
       "en": "harm reduction practice",
       "fr": "intervention en réduction des méfaits",
       "similarity": 0.839,
-      "en_jobs": 1,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "health and safety management",
-      "fr": "gestion de la santé et sécurité au travail",
-      "similarity": 0.847,
       "en_jobs": 1,
       "fr_jobs": 1,
       "decision": "merge",
@@ -3042,15 +3249,6 @@
       "fr_jobs": 1,
       "decision": "reject",
       "note": "the French names a field or subject, the English names work done in it"
-    },
-    {
-      "en": "office and communication tools",
-      "fr": "outils bureautiques",
-      "similarity": 0.844,
-      "en_jobs": 1,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
     },
     {
       "en": "parking management",
@@ -3314,15 +3512,6 @@
       "note": "translation of each other"
     },
     {
-      "en": "student supervision",
-      "fr": "supervision de stagiaires",
-      "similarity": 0.783,
-      "en_jobs": 1,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "supervision de stagiaires is supervising interns, not students"
-    },
-    {
       "en": "supply chain logistics",
       "fr": "logistique d'approvisionnement",
       "similarity": 0.82,
@@ -3386,27 +3575,9 @@
       "note": "translation of each other"
     },
     {
-      "en": "tour management",
-      "fr": "gestion du tourisme",
-      "similarity": 0.822,
-      "en_jobs": 1,
-      "fr_jobs": 1,
-      "decision": "reject",
-      "note": "gestion du tourisme is tourism management, not running tours"
-    },
-    {
       "en": "trip planning",
       "fr": "planification de séjours",
       "similarity": 0.831,
-      "en_jobs": 1,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "truck driving",
-      "fr": "conduite de camion",
-      "similarity": 0.849,
       "en_jobs": 1,
       "fr_jobs": 1,
       "decision": "merge",
@@ -3434,15 +3605,6 @@
       "en": "volunteer mentoring",
       "fr": "encadrement de bénévoles",
       "similarity": 0.803,
-      "en_jobs": 1,
-      "fr_jobs": 1,
-      "decision": "merge",
-      "note": "translation of each other"
-    },
-    {
-      "en": "waitlist management",
-      "fr": "gestion de listes d'attente",
-      "similarity": 0.874,
       "en_jobs": 1,
       "fr_jobs": 1,
       "decision": "merge",
@@ -3789,6 +3951,321 @@
       "fr_jobs": 1,
       "decision": "merge",
       "note": "same French as the elder care merge"
+    },
+    {
+      "en": "advertising sales",
+      "fr": "achat publicitaire",
+      "similarity": 0.841,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "buying ads vs. selling them"
+    },
+    {
+      "en": "agenda preparation",
+      "fr": "planification d'agendas",
+      "similarity": 0.845,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "in French, agenda means calendar; a meeting agenda is ordre du jour"
+    },
+    {
+      "en": "cash register/pos system",
+      "fr": "système de caisse",
+      "similarity": 0.834,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
+    },
+    {
+      "en": "child development observation",
+      "fr": "observation du développement de l'enfant",
+      "similarity": 0.862,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
+    },
+    {
+      "en": "civic engagement facilitation",
+      "fr": "participation citoyenne",
+      "similarity": 0.815,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "the French names the subject, the English the work"
+    },
+    {
+      "en": "client evaluation",
+      "fr": "évaluation de la clientèle",
+      "similarity": 0.867,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "same French as your client assessment merge"
+    },
+    {
+      "en": "commercial kitchen operation",
+      "fr": "cuisine commerciale",
+      "similarity": 0.877,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "borderline: same domain, French is a little broader"
+    },
+    {
+      "en": "culinary arts",
+      "fr": "compétences culinaires",
+      "similarity": 0.807,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "borderline: near-synonyms in job postings"
+    },
+    {
+      "en": "data quality management",
+      "fr": "assurance qualité des données",
+      "similarity": 0.841,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "same French as your data quality control merge"
+    },
+    {
+      "en": "emotional regulation",
+      "fr": "gestion des émotions",
+      "similarity": 0.801,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
+    },
+    {
+      "en": "facility rental management",
+      "fr": "gestion locative",
+      "similarity": 0.809,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "rental-property management vs. renting out spaces"
+    },
+    {
+      "en": "facility upkeep",
+      "fr": "entretien des équipements",
+      "similarity": 0.862,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "equipment vs. premises"
+    },
+    {
+      "en": "financial tracking and budgeting",
+      "fr": "élaboration et suivi budgétaire",
+      "similarity": 0.813,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
+    },
+    {
+      "en": "food safety standards",
+      "fr": "normes d'hygiène et de salubrité alimentaire (mapaq",
+      "similarity": 0.801,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation; MAPAQ is the Quebec regulator named in parentheses"
+    },
+    {
+      "en": "food service management",
+      "fr": "gestion des services alimentaires",
+      "similarity": 0.879,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "direct translation; closer than your existing gestion d'établissement alimentaire merge"
+    },
+    {
+      "en": "french language skills",
+      "fr": "maîtrise du français",
+      "similarity": 0.834,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "both are French proficiency"
+    },
+    {
+      "en": "french writing",
+      "fr": "français écrit et parlé",
+      "similarity": 0.861,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "the French covers written and spoken"
+    },
+    {
+      "en": "health and safety coordination",
+      "fr": "coordination de la sécurité",
+      "similarity": 0.802,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "sécurité drops \"health\" and can mean security"
+    },
+    {
+      "en": "intercultural competency",
+      "fr": "intégration interculturelle",
+      "similarity": 0.815,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "competency vs. integration"
+    },
+    {
+      "en": "kitchen maintenance",
+      "fr": "nettoyage et entretien de cuisine",
+      "similarity": 0.859,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
+    },
+    {
+      "en": "meal (monitoring, evaluation, accountability, learning",
+      "fr": "suivi et évaluation (meal",
+      "similarity": 0.817,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "same as your existing MEAL merge, with commas"
+    },
+    {
+      "en": "meal assistance",
+      "fr": "aide alimentaire",
+      "similarity": 0.854,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "helping someone eat vs. food aid"
+    },
+    {
+      "en": "monitoring, evaluation and learning",
+      "fr": "suivi, évaluation, apprentissage (meal",
+      "similarity": 0.837,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
+    },
+    {
+      "en": "photo editing",
+      "fr": "édition de photos",
+      "similarity": 0.83,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
+    },
+    {
+      "en": "publishing operations",
+      "fr": "gestion de publication",
+      "similarity": 0.799,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "the French label is unclear; 1 job on each side"
+    },
+    {
+      "en": "recruitment and training",
+      "fr": "recrutement et intégration",
+      "similarity": 0.805,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "training ≠ onboarding"
+    },
+    {
+      "en": "residential property management",
+      "fr": "gestion de logements",
+      "similarity": 0.851,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
+    },
+    {
+      "en": "retail management",
+      "fr": "gestion de commerce de détail",
+      "similarity": 0.826,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "translation"
+    },
+    {
+      "en": "staff mentoring",
+      "fr": "encadrement de personnel",
+      "similarity": 0.805,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "encadrement = mentoring, as in your team mentoring merge"
+    },
+    {
+      "en": "supported education",
+      "fr": "soutien aux apprentissages",
+      "similarity": 0.802,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "a mental-health rehabilitation modality vs. school learning support"
+    },
+    {
+      "en": "volunteer mentoring",
+      "fr": "encadrement de bénévoles et stagiaires",
+      "similarity": 0.807,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "the French also covers interns"
+    },
+    {
+      "en": "web content creation",
+      "fr": "rédaction de contenus web",
+      "similarity": 0.872,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "writing vs. creation, which can include visuals"
+    },
+    {
+      "en": "website content updates",
+      "fr": "mise à jour de sites web",
+      "similarity": 0.853,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "borderline: French is slightly broader"
+    },
+    {
+      "en": "word processing",
+      "fr": "traitement de texte word",
+      "similarity": 0.863,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "merge",
+      "note": "borderline: the French names Word, the English is the category"
+    },
+    {
+      "en": "youth advocacy",
+      "fr": "mobilisation jeunesse",
+      "similarity": 0.802,
+      "en_jobs": 1,
+      "fr_jobs": 1,
+      "decision": "reject",
+      "note": "same reason as advocacy campaigns: mobilisation is grassroots campaigning, advocacy is plaidoyer"
     }
   ]
 }
