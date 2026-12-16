@@ -166,11 +166,26 @@ class GeminiProvider(BaseLLMProvider):
             ),
         ]
 
+        # Job processing ("unified") must come back as a JSON array we can read,
+        # so ask Gemini for JSON output. Other tasks keep plain text unless the
+        # caller passes json_mode=True.
+        json_mode = kwargs.get("json_mode")
+        if json_mode is None:
+            json_mode = task_type == "unified"
+
         if use_grounding:
+            # The Google Search tool cannot be combined with JSON output, so a
+            # grounded call stays plain text and the caller parses it as before.
             config = types.GenerateContentConfig(
                 system_instruction=system,
                 tools=[types.Tool(google_search=types.GoogleSearch())],
                 safety_settings=safety_settings,
+            )
+        elif json_mode:
+            config = types.GenerateContentConfig(
+                system_instruction=system,
+                safety_settings=safety_settings,
+                response_mime_type="application/json",
             )
         else:
             config = types.GenerateContentConfig(
@@ -181,6 +196,7 @@ class GeminiProvider(BaseLLMProvider):
         print(
             f"  … gemini: invoking generate_content "
             f"model={resolved_model} grounding={use_grounding} "
+            f"json={bool(json_mode and not use_grounding)} "
             f"task={task_type or '—'} timeout_ms={timeout_ms} "
             f"prompt_chars={len(prompt)} (setup {time.perf_counter() - t0:.2f}s)",
             flush=True,
