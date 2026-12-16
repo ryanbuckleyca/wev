@@ -3,7 +3,12 @@
 The model sometimes adds skills the posting never mentions: guessed from the
 job title, or what similar jobs usually need, or carried over from another
 posting in the same batch. A posting with no text at all still got five
-skills. So every skill is checked against the posting before it is stored.
+skills. This module checks each skill against the posting.
+
+Not used by the scraper: production keeps every skill with its quote and flags
+the ones whose quote is not found (utils/skill_quotes.py). The report
+(wev-data/scraper_checks.py) and the skill check's experiments
+(wev-data/skill_check/run_extraction.py) use the stricter rule below.
 
 Plain skill labels (the default prompt): a skill is kept only if at least one
 of its words appears in the posting. Words are compared on their first four
@@ -12,7 +17,7 @@ removed 10 of 11 invented skills in the hand-checked sample while keeping
 almost every real one (wev-data/skill_check). It cannot catch an invented
 skill that happens to share a word with the posting.
 
-Quoted skills (SKILLS_RAW_PROMPT_VARIANT=v12) are checked more strictly. The
+Quoted skills (from an earlier, since-removed prompt variant) are checked more strictly. The
 model returns each skill with the words it came from:
 
     {"skill": "food handling", "quote": "Bonne connaissance des procédures de manipulation des aliments"}

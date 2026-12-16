@@ -79,9 +79,9 @@ mis-scaled.
     if "sector_id" in jobs_with_orgs.columns:
         for sector in jobs_with_orgs["sector_id"].value_counts().head(8).index:
             sector_jobs = jobs_with_orgs[jobs_with_orgs["sector_id"] == sector]
-            share = sector_jobs["employment_type"].eq("volunteer").mean()
+            n_volunteer = int(sector_jobs["employment_type"].eq("volunteer").sum())
             print(
-                f"  {sector:<48} {100 * share:4.1f}%  ({int(share * len(sector_jobs))} of {len(sector_jobs)})"
+                f"  {sector:<48} {100 * n_volunteer / len(sector_jobs):4.1f}%  ({n_volunteer} of {len(sector_jobs)})"
             )
 
     disclosed = jobs_with_orgs["has_compensation"].eq(True)

@@ -44,6 +44,10 @@ lint:
     - linters: [eslint]
       paths:
         - scripts/**
+    # Tests check with assert (bandit B101).
+    - linters: [bandit]
+      paths:
+        - wev-data/tests/**
   disabled:
     - black
     - isort

@@ -1,8 +1,9 @@
-"""The scraper's skill check, shared with the report.
+"""The word check the report applies to stored skills.
 
-The scraper drops any extracted skill that shares no word with its posting
-(wev-scraper/utils/skill_grounding.py). The report applies the same check to
-the skills already stored, so both always use one rule.
+A skill that shares no word with its posting is dropped
+(wev-scraper/utils/skill_grounding.py). This is stricter than production,
+which keeps every skill and flags the ones whose quote is not found
+(wev-scraper/utils/skill_quotes.py).
 
 The file is loaded by path: putting wev-scraper on sys.path would let its
 settings.py shadow this folder's settings.py.

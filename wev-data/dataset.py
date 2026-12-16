@@ -80,10 +80,14 @@ def _translations(canonicalizer: SkillCanonicalizer):
         language = canonicalizer.phrase_language(key)
         if language not in ("en", "fr"):
             return []
-        aliases = canonicalizer.aliases(canonicalizer.canonical(key))
+        canonical = canonicalizer.canonical(key)
+        # The group's own name is one of its wordings too (aliases() leaves it
+        # out), and usually the most common one, so the likeliest to be quoted.
+        wordings = [canonical, *canonicalizer.aliases(canonical)]
         return [
             a
-            for a in aliases
+            for a in wordings
+            if a != key
             if canonicalizer.phrase_language(a) not in (language, "?")
         ]
 
@@ -104,8 +108,8 @@ def load() -> Dataset:
     # Skill names only: skills_raw may hold {label, quote, verified} objects.
     jobs_df["skills_raw"] = jobs_df["skills_raw"].apply(skill_names)
 
-    # Drop stored skills that share no word with their posting, the same check
-    # the scraper now applies to new extractions (see scraper_checks.py). A
+    # Drop stored skills that share no word with their posting (the report's
+    # word check, stricter than production's quote flag; see scraper_checks.py). A
     # skill written in the other language ("food storage" on a French posting)
     # is kept when one of its wordings in the posting's language, taken from
     # the merged skill groups, is in the text.
