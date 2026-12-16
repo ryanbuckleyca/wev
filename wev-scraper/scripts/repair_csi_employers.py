@@ -34,11 +34,14 @@ from settings import ensure_env_loaded
 
 ensure_env_loaded()
 
+from utils.env import is_truthy_env  # noqa: E402
 from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run  # noqa: E402
 
+# Ask before writing to production however it was chosen: --prod, or
+# USE_PROD_DB=1 already set in the environment.
+if "--apply" in sys.argv[1:] and ("--prod" in sys.argv[1:] or is_truthy_env("USE_PROD_DB")):
+    confirm_prod_run(full_prod=True)
 if "--prod" in sys.argv[1:]:
-    if "--apply" in sys.argv[1:]:
-        confirm_prod_run(full_prod=True)
     bootstrap_prod_from_argv(sys.argv, Path(__file__))
 
 from utils.db import supabase  # noqa: E402
@@ -178,8 +181,26 @@ def write_report(result: dict[str, list], board_size: int, existing: dict[str, l
     return path
 
 
-def relink(rows: list[dict]) -> list[str]:
-    """Point each job at its card's employer; returns the ids changed."""
+def relink_update(org_id: int, host: str, card: dict) -> dict:
+    """The columns to write when a job moves to its card's employer.
+
+    The job's SSE answer was made for the old employer: it is cleared, so the
+    move is not refused (an SSE job must have an SSE employer) and the job waits
+    for a new answer, from the follow-up AI pass or the next catch-up.
+    """
+    update: dict = {"organization_id": org_id, "organization": host, "is_sse": None}
+    contract = normalize_employment_type(card.get("employment_type"))
+    if contract:
+        update["employment_type"] = contract
+    return update
+
+
+def relink(rows: list[dict], ids_path: Path) -> list[str]:
+    """Point each job at its card's employer; returns the ids changed.
+
+    Each id is added to ids_path as soon as its job is written, so a run that
+    stops part way still leaves the list of jobs that need the follow-up pass.
+    """
     from utils.organization_resolver import create_resolver
 
     resolver = create_resolver()
@@ -196,12 +217,22 @@ def relink(rows: list[dict]) -> list[str]:
         if org_id is None:
             print(f"  ✗ no employer found or made for {r['host']!r}: {job['id']} left as it is")
             continue
-        update = {"organization_id": org_id, "organization": r["host"]}
-        contract = normalize_employment_type(card.get("employment_type"))
-        if contract:
-            update["employment_type"] = contract
-        supabase.table("jobs").update(update).eq("id", job["id"]).execute()
+        query = supabase.table("jobs").update(relink_update(org_id, r["host"], card)).eq("id", job["id"])
+        # Only if the job still has the employer this run compared: a newer
+        # change (another run, a merge of duplicate employers) is not overwritten.
+        old_id = job.get("organization_id")
+        query = query.eq("organization_id", old_id) if old_id is not None else query.is_("organization_id", "null")
+        try:
+            written = query.execute().data
+        except Exception as exc:  # noqa: BLE001 - report it and go on with the rest
+            print(f"  ✗ {job['id']} not changed: {exc}")
+            continue
+        if not written:
+            print(f"  ✗ {job['id']} not changed: its employer changed since it was compared")
+            continue
         changed.append(job["id"])
+        with ids_path.open("a", encoding="utf-8") as f:
+            f.write(f"{job['id']}\n")
         print(f"  ✓ {job['job_title']}: {_org_label(r['org'])} -> {r['host']} (#{org_id})")
     return changed
 
@@ -248,9 +279,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.apply or not result["relink"]:
         return 0
 
-    changed = relink(result["relink"])
     ids_path = path.with_suffix(".relinked.txt")
-    ids_path.write_text("".join(f"{i}\n" for i in changed), encoding="utf-8")
+    changed = relink(result["relink"], ids_path)
     print(f"\nRe-linked {len(changed)} jobs ({ids_path}). Their SSE status and summary depend on the employer:")
     flag = " --prod" if args.prod else ""
     print(

@@ -53,3 +53,73 @@ def test_a_job_with_no_stored_employer_is_relinked():
     result = compare([_job("e", "https://socialinnovation.org/jobs/e", None)],
                      {url_key("https://socialinnovation.org/jobs/e"): {"organization": "NABORS"}}, ORGS)
     assert [r["job"]["id"] for r in result["relink"]] == ["e"]
+
+
+def test_relink_update_clears_the_old_sse_answer_and_keeps_the_contract_type():
+    from scripts.repair_csi_employers import relink_update
+
+    update = relink_update(7, "NABORS", {"employment_type": "Full Time"})
+    assert update == {"organization_id": 7, "organization": "NABORS", "is_sse": None, "employment_type": "full-time"}
+    assert "employment_type" not in relink_update(7, "NABORS", {})
+
+
+class _Query:
+    """Records the filters of one jobs update; its result is set by the test."""
+
+    def __init__(self, outcome, calls):
+        self.outcome, self.calls, self.filters = outcome, calls, []
+
+    def update(self, row):
+        self.row = row
+        return self
+
+    def eq(self, column, value):
+        self.filters.append((column, value))
+        return self
+
+    def is_(self, column, value):
+        self.filters.append((column, "is " + value))
+        return self
+
+    def execute(self):
+        self.calls.append(self)
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+
+        class _Result:
+            data = self.outcome
+
+        return _Result()
+
+
+def test_relink_writes_each_id_as_it_goes_and_skips_failures_and_changed_jobs(monkeypatch, tmp_path):
+    import scripts.repair_csi_employers as repair
+    import utils.organization_resolver as resolver_module
+
+    class _Resolver:
+        def resolve(self, raw_name, **_):
+            return {"NABORS": 1, "Equality Fund": 3}.get(raw_name)
+
+    monkeypatch.setattr(resolver_module, "create_resolver", lambda: _Resolver())
+    outcomes = iter([[{"id": "a"}], RuntimeError("check_violation"), [], [{"id": "e"}]])
+    calls: list = []
+
+    class _Supabase:
+        def table(self, name):
+            assert name == "jobs"
+            return _Query(next(outcomes), calls)
+
+    monkeypatch.setattr(repair, "supabase", _Supabase())
+    rows = [
+        {"job": _job("a", "u/a", 2), "org": SHORESH, "card": {}, "host": "NABORS"},
+        {"job": _job("b", "u/b", 2), "org": SHORESH, "card": {}, "host": "NABORS"},  # refused
+        {"job": _job("c", "u/c", 2), "org": SHORESH, "card": {}, "host": "Equality Fund"},  # changed since
+        {"job": _job("x", "u/x", 2), "org": SHORESH, "card": {}, "host": "Nobody"},  # no employer
+        {"job": _job("e", "u/e", None), "org": None, "card": {}, "host": "NABORS"},
+    ]
+    ids_path = tmp_path / "relinked.txt"
+    assert repair.relink(rows, ids_path) == ["a", "e"]
+    assert ids_path.read_text() == "a\ne\n"
+    # Each update only applies while the job still has the employer that was compared.
+    assert calls[0].filters == [("id", "a"), ("organization_id", 2)]
+    assert calls[-1].filters == [("id", "e"), ("organization_id", "is null")]
