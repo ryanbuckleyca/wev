@@ -1,5 +1,6 @@
 {
   "venvPath": "..",
   "venv": ".venv",
+  "extraPaths": ["../wev-scraper"],
   "typeCheckingMode": "basic"
 }
