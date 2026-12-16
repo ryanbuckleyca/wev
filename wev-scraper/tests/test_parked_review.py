@@ -130,3 +130,15 @@ def test_review_only_does_not_claim_nothing_is_waiting_after_an_error():
 
     assert not any("nothing waiting" in line for line in logged)
     assert any("run the review again" in line for line in logged)
+
+
+def test_non_sse_and_ignored_organizations_are_not_listed():
+    sse_parked = {**UNIFIRST, "id": 3, "name": "Co-op", "governance_subtype": "GOV_4"}
+    unassessed = {**UNIFIRST, "id": 4, "name": "New employer", "governance_subtype": None}
+    rows = [
+        UNIFIRST,  # assessed as not social economy: catch-up spends no assessments on it
+        {**sse_parked, "id": 5, "assessment_skip_reason": "ignored"},
+        sse_parked,
+        unassessed,
+    ]
+    assert [r["id"] for r in cu._listed_parked_rows(rows)] == [3, 4]
