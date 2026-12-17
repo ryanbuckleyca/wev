@@ -80,6 +80,15 @@ class BilingualLabels:
             p: canonicalizer.phrase_language(p) for p in self._phrases
         }
 
+        # Skill pairs a reviewer ruled apart in skill_crosslang_pairs.json, by
+        # skill, so a rejected wording is never offered as the other's
+        # equivalent through any of its group's wordings.
+        self._rejected = {
+            frozenset({canonicalizer.canonical(e["en"]), canonicalizer.canonical(e["fr"])})
+            for e in canonicalizer.rejected_crosslang
+            if e.get("en") and e.get("fr")
+        }
+
         self._cache: dict[str, dict] = {}
         self._nearest_cache: dict[tuple[str, str], tuple[str, float] | None] = {}
 
@@ -92,8 +101,14 @@ class BilingualLabels:
     def _resolve(self, canonical: str) -> dict:
         # The canonical phrase comes first so that, when several wordings in a
         # language qualify, the skill is shown under the name the rest of the
-        # report already uses.
-        members = [canonical] + self._canon.aliases(canonical)
+        # report already uses. Only wordings employers wrote count as merged
+        # text: a hand-picked skill name ("spreadsheets") stays the row's name
+        # but is not quoted as something a posting said.
+        members = [
+            p
+            for p in [canonical, *self._canon.aliases(canonical)]
+            if self._canon.written(p)
+        ]
         by_language = {"en": [], "fr": []}
         for phrase in members:
             language = self._phrase_language.get(phrase) or self._canon.phrase_language(
@@ -104,7 +119,11 @@ class BilingualLabels:
         # A name whose language can't be told ("crisis intervention" reads as
         # French word by word) is still the skill's own name, and the rest of
         # the report uses it; when the skill has English wordings, show it there.
-        if by_language["en"] and self._canon.phrase_language(canonical) == "?":
+        if (
+            by_language["en"]
+            and canonical in members
+            and self._canon.phrase_language(canonical) == "?"
+        ):
             by_language["en"].insert(0, canonical)
 
         resolved = {}
@@ -203,6 +222,8 @@ class BilingualLabels:
                     continue
                 if self._canon.canonical(candidate) == own_skill:
                     continue
+                if frozenset({own_skill, self._canon.canonical(candidate)}) in self._rejected:
+                    continue  # a reviewer ruled these two apart
                 result = (candidate, similarity)
                 break
 
