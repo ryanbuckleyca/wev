@@ -223,6 +223,106 @@ _NEAR_DUPE_CANDIDATE_MAX_PAGES = 5
 _NEAR_DUPE_DATE_WINDOW_DAYS = 21
 
 
+_REPOST_COLUMNS = (
+    "id, job_title, listing_url, date_posted, description, employment_type, "
+    "municipality, province, location, unit_text, min_value, max_value, source_id"
+)
+_REPOST_MAX_PAGES = 3
+
+
+def _find_repost_of(job, *, organization_id=None, source_id=None):
+    """Return the existing row this posting reposts, or None.
+
+    Boards repost the same ad under a new listing id weeks later, past the
+    near-duplicate date window. A repost is the same employer and title with,
+    at any date: the same city (or neither has one), the same pay, the same
+    hours and job type, and the same description word for word. Anything less
+    certain is inserted as usual and left to scripts/remove_reposts.py, where a
+    person confirms it. Same board only: the same ad on another board keeps its
+    own row (the site names the board beside the link). Raises on DB errors.
+    """
+    from utils.job_near_dupes import (
+        cities_same,
+        description_is_thin,
+        description_normalized,
+        job_city_key,
+        material_role_conflict,
+    )
+
+    title = (job.get("job_title") or "").strip()
+    if not title or description_is_thin(job):
+        return None
+    if organization_id is not None:
+        employer = ("organization_id", organization_id)
+    elif (job.get("organization") or "").strip():
+        employer = ("organization", job["organization"].strip())
+    else:
+        return None
+
+    extraction = extract_and_guard(job["wage"]) if job.get("wage") else None
+    pay = (
+        (extraction.unit_text, extraction.min_value, extraction.max_value)
+        if extraction
+        else (None, None, None)
+    )
+    text = description_normalized(job.get("description"))
+    url = (job.get("listing_url") or "").strip().rstrip("/")
+
+    def same_ad(row):
+        if (row.get("listing_url") or "").strip().rstrip("/") == url:
+            return False
+        if row.get("source_id") != source_id:
+            return False
+        if job_city_key(job) or job_city_key(row):
+            if not cities_same(job, row):
+                return False
+        return (
+            (row.get("unit_text"), row.get("min_value"), row.get("max_value")) == pay
+            and not material_role_conflict(job, row)
+            and description_normalized(row.get("description")) == text
+        )
+
+    cursor_id = None
+    matches = []
+    for _ in range(_REPOST_MAX_PAGES):
+        query = (
+            supabase.table("jobs")
+            .select(_REPOST_COLUMNS)
+            .eq("job_title", title)
+            .eq(*employer)
+            .order("id", desc=True)
+            .limit(_NEAR_DUPE_CANDIDATE_PAGE)
+        )
+        if cursor_id is not None:
+            query = query.lt("id", cursor_id)
+        resp = query.execute()
+        rows = resp.data if isinstance(getattr(resp, "data", None), list) else []
+        matches.extend(row for row in rows if same_ad(row))
+        if len(rows) < _NEAR_DUPE_CANDIDATE_PAGE or not rows[-1].get("id"):
+            break
+        cursor_id = rows[-1]["id"]
+    # Several older copies (from before reposts were caught): refresh the newest.
+    return max(matches, key=lambda row: row.get("date_posted") or "", default=None)
+
+
+def _refresh_repost(existing, job):
+    """Point the existing row at the repost's link and date. Returns the update made, or None.
+
+    Only moves forward: an older copy turning up (a board's archive page)
+    changes nothing. updated_at is set by the database.
+    """
+    new_date = (job.get("date_posted") or "").strip() or None
+    old_date = existing.get("date_posted")
+    if old_date and (not new_date or new_date <= old_date):
+        return None
+    update = {"listing_url": job["listing_url"], "date_posted": new_date}
+    close_date = (job.get("close_date") or "").strip() or None
+    if close_date:
+        update["close_date"] = close_date
+    supabase.table("jobs").update(update).eq("id", existing["id"]).execute()
+    return update
+
+
 def _find_confident_near_duplicate(job, *, organization_id=None, source_id=None):
     """Return an existing job that is a high-confidence content clone (different URL).
 
@@ -373,8 +473,9 @@ def save_job(job, source_id, *, resolver=None):
     "held" for a person to check (utils.job_quality.review_hold_reason).
 
     Returns a tuple (status, job_id) where status is "added", "updated",
-    "skipped", "held", or "error", and job_id is the DB uuid (or None if
-    skipped/held/error).
+    "reposted", "skipped", "held", or "error", and job_id is the DB uuid (or
+    None if reposted/skipped/held/error). "reposted": the same ad under a new
+    listing id; the existing row now points at the new link and date.
     """
     if not job.get("organization") or not job.get("job_title") or not job.get("listing_url"):
         listing = job.get("listing_url")
@@ -451,6 +552,24 @@ def save_job(job, source_id, *, resolver=None):
         except Exception as e:
             scraper_log(f"❌ Error overwriting job: {e}")
             return "skipped", None
+
+    # The same ad reposted under a new listing id, at any date: refresh the row
+    # we have (link and date, so it lists as new) instead of adding a copy.
+    # Fail open like the near-duplicate probe below.
+    try:
+        repost_of = _find_repost_of(job, organization_id=organization_id, source_id=source_id)
+    except Exception as e:
+        scraper_log(f"Error checking for a repost (proceeding): {e}")
+        repost_of = None
+    if repost_of:
+        try:
+            refreshed = _refresh_repost(repost_of, job)
+        except Exception as e:
+            scraper_log(f"❌ Error refreshing reposted job {repost_of['id']}: {e}")
+            return "error", None
+        what = "refreshed link and date" if refreshed else "older copy, nothing to change"
+        scraper_log(f"Repost of existing job {repost_of['id']} ({what}): {short_url}")
+        return "reposted", None
 
     # Different listing_url but same role + near-identical body (board ID churn).
     # Fail open on probe errors: skipping would drop a genuinely new job until the

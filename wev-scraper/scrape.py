@@ -415,6 +415,7 @@ class ScraperOrchestrator:
 
         added = sum(1 for r in results if r == "added")
         updated = sum(1 for r in results if r == "updated")
+        reposted = sum(1 for r in results if r == "reposted")
         log_scrape_run(source["id"], len(jobs), added)
 
         return {
@@ -422,6 +423,7 @@ class ScraperOrchestrator:
             "jobs_found": len(jobs),
             "jobs_added": added,
             "jobs_updated": updated,
+            "jobs_reposted": reposted,
             "job_ids": job_ids,
             "held": held,
         }

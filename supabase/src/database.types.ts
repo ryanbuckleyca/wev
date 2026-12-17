@@ -84,6 +84,7 @@ export interface Database {
           organization: string;
           province: string | null;
           scraped_at: string;
+          updated_at: string;
           source_id: string;
           sse_details: Json | null;
           sse_rating: string | null;
@@ -119,6 +120,7 @@ export interface Database {
           organization: string;
           province?: string | null;
           scraped_at?: string;
+          updated_at?: string;
           source_id: string;
           sse_details?: Json | null;
           sse_rating?: string | null;

@@ -305,6 +305,7 @@ export type Database = {
           province: string | null;
           qualifications: Json | null;
           scraped_at: string;
+          updated_at: string;
           search_municipality: string | null;
           search_province: string | null;
           skill_details: Json | null;
@@ -355,6 +356,7 @@ export type Database = {
           province?: string | null;
           qualifications?: Json | null;
           scraped_at?: string;
+          updated_at?: string;
           search_municipality?: string | null;
           search_province?: string | null;
           skill_details?: Json | null;
@@ -405,6 +407,7 @@ export type Database = {
           province?: string | null;
           qualifications?: Json | null;
           scraped_at?: string;
+          updated_at?: string;
           search_municipality?: string | null;
           search_province?: string | null;
           skill_details?: Json | null;
