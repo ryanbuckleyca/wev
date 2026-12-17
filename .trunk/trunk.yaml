@@ -17,6 +17,13 @@ runtimes:
     - python@3.10.8
 # This is the section where you manage your linters. (https://docs.trunk.io/check/configuration)
 lint:
+  definitions:
+    # Run pyright from the nearest folder with a pyrightconfig.json, so a folder
+    # can point it at its own virtualenv (wev-data uses the repo .venv).
+    - name: pyright
+      commands:
+        - name: lint
+          run_from: ${root_or_parent_with(pyrightconfig.json)}
   ignore:
     - linters: [eslint]
       paths:
@@ -37,6 +44,10 @@ lint:
     - linters: [eslint]
       paths:
         - scripts/**
+    # Tests check with assert (bandit B101).
+    - linters: [bandit]
+      paths:
+        - wev-data/tests/**
   disabled:
     - black
     - isort

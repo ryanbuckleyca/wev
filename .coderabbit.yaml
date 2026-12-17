@@ -1,5 +1,13 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 reviews:
+  # Hand-checked samples (one Markdown file per posting or organization) are
+  # data for people to read, not code; leaving them out keeps PRs that add
+  # them under the 100-file review limit.
+  path_filters:
+    - "!wev-data/skill_check/postings/**"
+    - "!wev-data/skill_check/runs/**"
+    - "!wev-data/employer_check/orgs/**"
+    - "!wev-data/field_check/postings/**"
   # Don't review PRs automatically; trigger manually with "@coderabbitai review".
   auto_review:
     enabled: false
