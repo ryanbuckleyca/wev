@@ -61,7 +61,7 @@ def test_run_minimal_mode_reassesses_and_updates():
     }
 
     assessor = MagicMock()
-    assessor.assess_and_build_update.return_value = updates
+    assessor.assess_for_update.return_value = (updates, {"search_text": "read"})
     repo = MagicMock()
 
     with patch("scripts.backfill_org_websites.OrganizationAssessor", return_value=assessor), \
@@ -79,8 +79,13 @@ def test_run_minimal_mode_reassesses_and_updates():
         )
 
     mock_fetch.assert_called()
-    assessor.assess_and_build_update.assert_called_once_with(org, force_lang=False)
+    assessor.assess_for_update.assert_called_once_with(org, force_lang=False)
     repo.update_org.assert_called_once_with(42, **updates)
+    # Evidence is saved for the columns the update changes.
+    repo.save_assessment_evidence.assert_called_once()
+    org_id, evidence, fields = repo.save_assessment_evidence.call_args.args
+    assert (org_id, evidence) == (42, {"search_text": "read"})
+    assert set(fields) == {k for k, v in updates.items() if v != org.get(k)}
     assert summary["mode"] == "minimal"
     assert summary["updated"] == 1
     assert summary["errors"] == 0
@@ -126,7 +131,7 @@ def test_run_governance_mode_reassesses_previously_completed_org():
     }
 
     assessor = MagicMock()
-    assessor.assess_and_build_update.return_value = updates
+    assessor.assess_for_update.return_value = (updates, {"search_text": "read"})
     repo = MagicMock()
 
     with patch("scripts.backfill_org_websites.OrganizationAssessor", return_value=assessor), \
@@ -143,7 +148,7 @@ def test_run_governance_mode_reassesses_previously_completed_org():
             after_id=0,
         )
 
-    assessor.assess_and_build_update.assert_called_once_with(org, force_lang=False)
+    assessor.assess_for_update.assert_called_once_with(org, force_lang=False)
     repo.update_org.assert_called_once_with(55, **updates)
     assert summary["mode"] == "governance"
     assert summary["updated"] == 1
@@ -184,7 +189,7 @@ def test_run_governance_mode_writes_only_governance_and_gate_fields():
     }
 
     assessor = MagicMock()
-    assessor.assess_and_build_update.return_value = updates
+    assessor.assess_for_update.return_value = (updates, {"search_text": "read"})
     repo = MagicMock()
 
     with patch("scripts.backfill_org_websites.OrganizationAssessor", return_value=assessor), \
@@ -240,7 +245,7 @@ def test_run_governance_mode_preserves_admin_reviewed_sse():
             after_id=0,
         )
 
-    assessor.assess_and_build_update.assert_not_called()
+    assessor.assess_for_update.assert_not_called()
     repo.update_org.assert_not_called()
     assert summary["skipped_reviewed"] == 1
 

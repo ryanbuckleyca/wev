@@ -32,6 +32,30 @@ def _without_generated_columns(payload: dict) -> dict:
     return {k: v for k, v in payload.items() if k not in _GENERATED_ORG_COLUMNS}
 
 
+# Columns the values step's page text can back besides the values themselves:
+# membership found there sets governance and can demote the SSE rating.
+_GOVERNANCE_COLUMNS = frozenset({"governance_subtype", "governance_category", "is_sse", "sse_rating"})
+
+
+def _values_back(evidence: dict, fields: list[str]) -> bool:
+    if "values_raw" in fields:
+        return True
+    values = evidence.get("values")
+    return bool(isinstance(values, dict) and values.get("page_excerpt") and _GOVERNANCE_COLUMNS & set(fields))
+
+
+def fields_changed(org: dict, update: dict) -> list[str]:
+    """The columns an update actually changes on *org*.
+
+    assess_and_build_update also returns columns it only carries over (name,
+    a kept description, the stored website); crediting the assessment with
+    those would point a reviewer at evidence that did not produce them. A
+    column *org* was not loaded with counts as changed: the stored value is
+    unknown, and missing a write (a cleared value) is worse than crediting one.
+    """
+    return [key for key, value in update.items() if key not in org or value != org[key]]
+
+
 def save_assessment_evidence(
     client, org_id: int, evidence: dict | None, fields_written,
 ) -> bool:
@@ -56,8 +80,9 @@ def save_assessment_evidence(
         "search_text": evidence.get("search_text"),
         "sources": evidence.get("sources") or [],
         # The values step runs every time, but its evidence only backs the
-        # stored values when this run wrote them.
-        "values_evidence": evidence.get("values") if "values_raw" in fields else None,
+        # stored values when this run wrote them, or governance when its page
+        # text can have confirmed or ruled out member voting.
+        "values_evidence": evidence.get("values") if _values_back(evidence, fields) else None,
     }
     if not (row["search_text"] or row["values_evidence"]):
         return False

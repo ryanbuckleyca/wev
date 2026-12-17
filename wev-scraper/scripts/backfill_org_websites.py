@@ -72,7 +72,7 @@ else:
 from utils.db import supabase  # noqa: E402
 from utils.organization_assessment import OrganizationAssessor  # noqa: E402
 from utils.organization_cache import evidence_domain  # noqa: E402
-from utils.organization_repository import OrganizationRepository  # noqa: E402
+from utils.organization_repository import OrganizationRepository, fields_changed  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -497,7 +497,7 @@ def run(
                 else:
                     # full + minimal + governance: grounded reassess
                     # (SSE / type / values / governance / …)
-                    updates = assessor.assess_and_build_update(org, force_lang=force_lang)
+                    updates, evidence = assessor.assess_for_update(org, force_lang=force_lang)
                     if updates is None:
                         logger.info(
                             "skip org_id=%s (%s) — assessor returned None",
@@ -522,6 +522,8 @@ def run(
                         _log_full_preview(org, updates, dry_run=dry_run)
                         if not dry_run:
                             repo.update_org(org_id, **updates)
+                            # What the model read, for the fields written.
+                            repo.save_assessment_evidence(org_id, evidence, fields_changed(org, updates))
                         updated += 1
             except Exception as exc:
                 logger.error("Error org_id=%s: %s", org_id, exc, exc_info=True)
