@@ -11,7 +11,9 @@ import common
 
 def main() -> None:
     sources = common.by_group(
-        (common.job_source(j), common.job_sector(j) or "No sector") for j in common.sse_jobs()
+        (board, common.job_sector(j) or "No sector")
+        for j in common.sse_jobs()
+        for board in common.job_boards(j)
     )
     common.share_heatmap(
         sources,

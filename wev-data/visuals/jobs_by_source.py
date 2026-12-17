@@ -16,7 +16,7 @@ STATUS = {True: "SSE", False: "Not SSE", None: "Not yet classified"}
 
 def main() -> None:
     sources = common.by_group(
-        (common.job_source(j), STATUS[j.get("is_sse")]) for j in common.all_jobs()
+        (board, STATUS[j.get("is_sse")]) for j in common.all_jobs() for board in common.job_boards(j)
     )
     common.group_share_chart(
         {s: Counter(v) for s, v in sources.items()},

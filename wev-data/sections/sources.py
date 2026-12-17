@@ -8,7 +8,7 @@ from dataset import Dataset
 from governance_names import subtype_name
 from sector_names import is_small, sector_name
 from settings import MIN_SAMPLE_SIZE
-from source_names import source_name
+from source_names import job_boards
 
 TOP = 3  # sectors / governance types listed per source
 
@@ -34,11 +34,14 @@ Every posting was scraped from a job board (a "source"). Boards differ in who
 posts on them, so the mix of sources shapes every other number in this report.
 The first table counts every posting in the database (reposts once); the
 rest count the SSE postings with at least one skill, the base of Parts 2-9,
-so a board's count there can be a little lower.
+so a board's count there can be a little lower. A job that ran on two boards
+counts once for each board, so the board rows add up to more than the
+number of jobs.
 """)
 
     all_jobs = pd.DataFrame(data.all_jobs)
-    all_jobs["_source"] = all_jobs["source_id"].map(source_name)
+    all_jobs["_source"] = [job_boards(job) for job in data.all_jobs]
+    all_jobs = all_jobs.explode("_source")
     status = all_jobs["is_sse"].map({True: "sse", False: "not"}).fillna("unknown")
     table = pd.crosstab(all_jobs["_source"], status)
     for column in ("sse", "not", "unknown"):
@@ -61,7 +64,9 @@ so a board's count there can be a little lower.
     if unknown:
         print(f"  ({unknown} postings not yet classified SSE or not)")
 
-    sse = data.jobs_with_orgs.assign(_source=lambda d: d["source_id"].map(source_name))
+    sse = data.jobs_with_orgs.copy()
+    sse["_source"] = [job_boards(job) for job in sse.to_dict("records")]
+    sse = sse.explode("_source")
     print(f"\nSectors and governance of each source's SSE postings (top {TOP}; * = fewer than {MIN_SAMPLE_SIZE})")
     print("-" * 80)
     for source, rows in sorted(sse.groupby("_source"), key=lambda item: -len(item[1])):

@@ -214,13 +214,189 @@ def _find_existing_job(job):
 
 _NEAR_DUPE_CANDIDATE_COLUMNS = (
     "id, job_title, listing_url, date_posted, description, employment_type, "
-    "municipality, province, location, organization, organization_id, source_id"
+    "municipality, province, location, organization, organization_id, source_id, "
+    "close_date, posting_rounds"
 )
 _NEAR_DUPE_CANDIDATE_PAGE = 100
 # Bound employer scans so one insert cannot walk every historical row.
 _NEAR_DUPE_CANDIDATE_MAX_PAGES = 5
 # Align with utils.job_near_dupes.dates_within default.
 _NEAR_DUPE_DATE_WINDOW_DAYS = 21
+
+
+_REPOST_COLUMNS = (
+    "id, job_title, listing_url, date_posted, description, employment_type, "
+    "municipality, province, location, unit_text, min_value, max_value, source_id, "
+    "close_date, posting_rounds"
+)
+_REPOST_MAX_PAGES = 3
+# Text at least this alike is the same posting edited, not a different job.
+SAME_JOB_ALIKE = 0.8
+# Back more than this many days after its last posting: the employer is hiring
+# again (a new round), not refreshing the same ad. Lightcast counts the same
+# employer, title and place within 60 days as one posting.
+NEW_ROUND_DAYS = 60
+# Columns the post-processor fills from the posting text. NULL = not done yet,
+# so a job whose text changed is read again (summary, skills, languages...).
+# Not jobs.language (NOT NULL): the "all" pass picked by the empty summary
+# reads it again from the new text. skills (the ESCO tags) NULL = not tagged
+# yet, so catch-up and the tagger redo them; job_skills is replaced then.
+_TEXT_DERIVED_COLUMNS = ("summary", "skills_raw", "skills", "language_required", "qualifications", "benefits")
+
+
+def _find_same_job(job, *, organization_id=None):
+    """Return (existing row, text_changed) for the job this posting is, or (None, False).
+
+    The same job is the same employer and title, on any board, under another
+    link, with: the same city (or neither has one), the same pay, no clash in
+    hours or job type, and text that is identical or at least SAME_JOB_ALIKE
+    alike. Anything less certain (another city, changed pay, very different
+    text) is inserted as usual, and scripts/remove_reposts.py puts it in front
+    of a person. Raises on DB errors.
+    """
+    from utils.job_near_dupes import (
+        cities_same,
+        description_is_thin,
+        description_normalized,
+        description_ratio,
+        job_city_key,
+        material_role_conflict,
+    )
+
+    title = (job.get("job_title") or "").strip()
+    if not title or description_is_thin(job):
+        return None, False
+    if organization_id is not None:
+        employer = ("organization_id", organization_id)
+    elif (job.get("organization") or "").strip():
+        employer = ("organization", job["organization"].strip())
+    else:
+        return None, False
+
+    extraction = extract_and_guard(job["wage"]) if job.get("wage") else None
+    pay = (
+        (extraction.unit_text, extraction.min_value, extraction.max_value)
+        if extraction
+        else (None, None, None)
+    )
+    text = description_normalized(job.get("description"))
+    url = (job.get("listing_url") or "").strip().rstrip("/")
+
+    def compare(row):
+        """None if not the same job, else whether its text changed."""
+        if (row.get("listing_url") or "").strip().rstrip("/") == url:
+            return None
+        if job_city_key(job) or job_city_key(row):
+            if not cities_same(job, row):
+                return None
+        else:
+            # No city on either: two known provinces are two openings.
+            here, there = (str(x.get("province") or "").strip().upper() for x in (job, row))
+            if here and there and here != there:
+                return None
+        if (row.get("unit_text"), row.get("min_value"), row.get("max_value")) != pay:
+            return None
+        if material_role_conflict(job, row):
+            return None
+        if description_normalized(row.get("description")) == text:
+            return False
+        if description_ratio(row.get("description"), job.get("description")) >= SAME_JOB_ALIKE:
+            return True
+        return None
+
+    cursor_id = None
+    matches = []
+    for _ in range(_REPOST_MAX_PAGES):
+        query = (
+            supabase.table("jobs")
+            .select(_REPOST_COLUMNS)
+            .eq("job_title", title)
+            .eq(*employer)
+            .order("id", desc=True)
+            .limit(_NEAR_DUPE_CANDIDATE_PAGE)
+        )
+        if cursor_id is not None:
+            query = query.lt("id", cursor_id)
+        resp = query.execute()
+        rows = resp.data if isinstance(getattr(resp, "data", None), list) else []
+        for row in rows:
+            changed = compare(row)
+            if changed is not None:
+                matches.append((row, changed))
+        if len(rows) < _NEAR_DUPE_CANDIDATE_PAGE or not rows[-1].get("id"):
+            break
+        cursor_id = rows[-1]["id"]
+    # Several older copies (from before reposts were caught): update the newest.
+    return max(matches, key=lambda m: m[0].get("date_posted") or "", default=(None, False))
+
+
+def _link_seen(job):
+    """The job_sightings row for this exact link, or None. Raises on DB errors."""
+    url = (job.get("listing_url") or "").strip()
+    resp = supabase.table("job_sightings").select("job_id").eq("listing_url", url).limit(1).execute()
+    rows = resp.data if isinstance(getattr(resp, "data", None), list) else []
+    return rows[0] if rows else None
+
+
+def _add_sighting(existing, job, source_id):
+    """Record a link that changed nothing on the row (the trigger records the rest)."""
+    supabase.table("job_sightings").upsert(
+        {
+            "job_id": existing["id"],
+            "source_id": source_id,
+            "listing_url": job["listing_url"],
+            "date_posted": (job.get("date_posted") or "").strip() or None,
+        },
+        on_conflict="listing_url",
+        ignore_duplicates=True,
+    ).execute()
+
+
+def _new_round(old_date, new_date):
+    from utils.job_near_dupes import parse_job_date
+
+    old, new = parse_job_date(old_date), parse_job_date(new_date)
+    return bool(old and new and (new - old).days > NEW_ROUND_DAYS)
+
+
+class _RowMoved(Exception):
+    """The row changed or went away between finding it and updating it."""
+
+
+def _update_same_job(existing, job, source_id, *, text_changed):
+    """Move the one row for this job to the newest posting. Returns the update made, or None.
+
+    Only moves forward: an older copy turning up (a board's archive page, or
+    the other board's older ad) changes nothing on the row; its link is still
+    recorded as a sighting. The new link, board and date replace the old ones
+    (the job_sightings trigger keeps the old link). A deadline only moves
+    later. Changed text replaces the description and clears what was read
+    from it, so the post-processor reads it again. updated_at is set by the
+    database.
+    """
+    new_date = (job.get("date_posted") or "").strip() or None
+    old_date = existing.get("date_posted")
+    if old_date and (not new_date or new_date <= old_date):
+        _add_sighting(existing, job, source_id)
+        return None
+    update = {"listing_url": job["listing_url"], "source_id": source_id, "date_posted": new_date}
+    close_date = (job.get("close_date") or "").strip() or None
+    old_close = existing.get("close_date")
+    if close_date and (not old_close or close_date > str(old_close)):
+        update["close_date"] = close_date
+    if _new_round(old_date, new_date):
+        update["posting_rounds"] = (existing.get("posting_rounds") or 1) + 1
+    if text_changed:
+        update["description"] = job.get("description")
+        update.update(dict.fromkeys(_TEXT_DERIVED_COLUMNS))
+    # Only if the row still has the date checked above: another scrape that
+    # saved a newer posting meanwhile (or removed the row) is not undone.
+    query = supabase.table("jobs").update(update).eq("id", existing["id"])
+    query = query.eq("date_posted", old_date) if old_date else query.is_("date_posted", "null")
+    resp = query.execute()
+    if not (resp.data if isinstance(getattr(resp, "data", None), list) else []):
+        raise _RowMoved(existing["id"])
+    return update
 
 
 def _find_confident_near_duplicate(job, *, organization_id=None, source_id=None):
@@ -353,10 +529,15 @@ def _posting_language(job: dict) -> str:
 
 
 def save_job(job, source_id, *, resolver=None):
-    """Insert job if not exists (deduplicate by listing_url, then confident content clones).
+    """Insert a job, or update the one row we already have for it.
 
-    If SHOULD_OVERRIDE_EXISTING is set, update the exact-URL row instead of skipping.
-    Near-duplicates with a different URL are always skipped (never overwrite the other row).
+    A link we have saved (jobs.listing_url or an older link in job_sightings)
+    is skipped; with SHOULD_OVERRIDE_EXISTING the exact-URL row is updated.
+    The same job under another link, on any board (see _find_same_job),
+    updates that row: newer link, board and date, and new text when it
+    changed. A confident near-duplicate that falls short of that rule leaves
+    the row as it is and only records the link. Each job is saved once;
+    job_sightings keeps every link it was seen at.
 
     New inserts also require a usable title and non-empty description so a
     partial layout break cannot land thin rows. Overrides may still run with
@@ -373,8 +554,11 @@ def save_job(job, source_id, *, resolver=None):
     "held" for a person to check (utils.job_quality.review_hold_reason).
 
     Returns a tuple (status, job_id) where status is "added", "updated",
-    "skipped", "held", or "error", and job_id is the DB uuid (or None if
-    skipped/held/error).
+    "reposted", "skipped", "held", or "error", and job_id is the DB uuid (or
+    None if reposted/skipped/held/error). "reposted": the same job under
+    another link, text unchanged; the existing row now points at the newest
+    link and date. The same job with changed text returns "updated" with its
+    id, so the scrape run reads it again.
     """
     if not job.get("organization") or not job.get("job_title") or not job.get("listing_url"):
         listing = job.get("listing_url")
@@ -402,6 +586,17 @@ def save_job(job, source_id, *, resolver=None):
     except Exception as e:
         scraper_log(f"Error checking for existing job: {e}")
         return "skipped", None
+
+    if not existing_data:
+        # An older link of a job we have (the row now points at a newer one).
+        try:
+            seen = _link_seen(job)
+        except Exception as e:
+            scraper_log(f"Error checking job_sightings (proceeding): {e}")
+            seen = None
+        if seen:
+            scraper_log(f"Link already seen for job {seen.get('job_id')}, skipping: {short_url}")
+            return "skipped", None
 
     if existing_data:
         override_mode = is_truthy_env("SHOULD_OVERRIDE_EXISTING")
@@ -452,23 +647,48 @@ def save_job(job, source_id, *, resolver=None):
             scraper_log(f"❌ Error overwriting job: {e}")
             return "skipped", None
 
-    # Different listing_url but same role + near-identical body (board ID churn).
-    # Fail open on probe errors: skipping would drop a genuinely new job until the
-    # next scrape; a duplicate insert is recoverable via unique constraints / later
-    # near-dupe review.
+    # The same job again (reposted under a new link, edited, or on another
+    # board): update the one row we have instead of adding a copy. Board ID
+    # churn caught by the near-duplicate check is the same job too. Fail open:
+    # a probe error inserts, and the copy is caught by scripts/remove_reposts.py.
     try:
-        near = _find_confident_near_duplicate(
+        same, text_changed = _find_same_job(job, organization_id=organization_id)
+        near = None if same else _find_confident_near_duplicate(
             job, organization_id=organization_id, source_id=source_id
         )
     except Exception as e:
-        scraper_log(f"Error checking for near-duplicate job (proceeding with insert): {e}")
-        near = None
+        scraper_log(f"Error checking for the same job (proceeding with insert): {e}")
+        same, text_changed, near = None, False, None
+    if same:
+        try:
+            update = _update_same_job(same, job, source_id, text_changed=text_changed)
+        except _RowMoved:
+            scraper_log(f"Job {same['id']} changed while saving its repost; left for the next run: {short_url}")
+            return "error", None
+        except Exception as e:
+            scraper_log(f"❌ Error updating job {same['id']} from its repost: {e}")
+            return "error", None
+        if update is None:
+            what = "older copy, link recorded"
+        elif text_changed:
+            what = "text changed, will be read again"
+        else:
+            what = "link and date moved forward"
+        scraper_log(f"Same job as {same['id']} ({what}): {short_url}")
+        if update is not None and text_changed:
+            return "updated", same["id"]
+        return "reposted", None
+
+    # A near-duplicate that doesn't meet the same-job rule (pay changed, or
+    # less alike than SAME_JOB_ALIKE): the row is left as it is, as before,
+    # and only the link is recorded against it.
     if near:
         near_url = short_listing_url_for_log(near.get("listing_url"))
-        scraper_log(
-            f"Near-duplicate of existing job {near.get('id')} "
-            f"({near_url}), skipping insert: {short_url}"
-        )
+        try:
+            _add_sighting(near, job, source_id)
+        except Exception as e:
+            scraper_log(f"Could not record the link for job {near.get('id')}: {e}")
+        scraper_log(f"Near-duplicate of existing job {near.get('id')} ({near_url}), link recorded: {short_url}")
         return "skipped", None
 
     scraper_log(f"Inserting new job: {short_url}")

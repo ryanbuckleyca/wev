@@ -40,7 +40,7 @@ if str(HERE.parent) not in sys.path:
 
 from governance_names import subtype_name  # noqa: E402
 from sector_names import is_small, sector_name, with_count  # noqa: E402,F401
-from source_names import source_name  # noqa: E402,F401
+from source_names import job_boards as _job_boards, source_name  # noqa: E402,F401
 import settings  # noqa: E402
 from reposts import drop_reposts  # noqa: E402
 
@@ -143,6 +143,11 @@ def all_jobs() -> list[dict]:
 def job_source(job: dict) -> str:
     """The job board the posting was scraped from, by name."""
     return source_name(job.get("source_id"))
+
+
+def job_boards(job: dict) -> list[str]:
+    """Every board the job was seen on, by name (job_sightings; its own board at least)."""
+    return _job_boards(job)
 
 
 def share_heatmap(groups: dict[str, list], title: str, filename: str, column_label: str) -> Path:
