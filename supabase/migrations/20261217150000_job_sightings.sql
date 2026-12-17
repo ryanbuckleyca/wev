@@ -74,6 +74,16 @@ $$;
 
 revoke all on function public.record_job_sighting() from public, anon, authenticated;
 
+-- Classified like the other trigger bodies: callable by no role.
+insert into private.restricted_rpc (function_name, allowed_roles, is_optional, rationale)
+values ('record_job_sighting', '{}', false, 'Trigger body only — never a callable RPC.')
+on conflict (function_name) do update
+set allowed_roles = excluded.allowed_roles,
+    is_optional = excluded.is_optional,
+    rationale = excluded.rationale;
+
+select private.apply_restricted_rpc_grants();
+
 drop trigger if exists jobs_record_sighting on public.jobs;
 create trigger jobs_record_sighting
   after insert or update of listing_url on public.jobs
