@@ -5,7 +5,12 @@ Validates: Requirements 2.5, 2.7
 
 from unittest.mock import MagicMock
 
-from utils.organization_repository import OrganizationRepository, escape_like, fields_changed
+from utils.organization_repository import (
+    OrganizationRepository,
+    escape_like,
+    fields_changed,
+    save_assessment_evidence,
+)
 
 # ── escape_like ────────────────────────────────────────────────────────────────
 
@@ -341,3 +346,25 @@ def test_fields_changed_leaves_out_carried_over_columns():
     org = {"name": "Co-op", "website": "https://coop.ca", "description": "Old", "sector_id": None}
     update = {"name": "Co-op", "website": "https://coop.ca", "description": "New", "sector_id": 4}
     assert fields_changed(org, update) == ["description", "sector_id"]
+
+
+def test_fields_changed_counts_a_column_that_was_not_loaded():
+    # description_fr was not fetched: a cleared or equal value can't be told apart.
+    assert fields_changed({"name": "Co-op"}, {"name": "Co-op", "description_fr": None}) == ["description_fr"]
+
+
+def _saved_row(evidence, fields):
+    client = MagicMock()
+    save_assessment_evidence(client, 7, evidence, fields)
+    return client.table.return_value.insert.call_args.args[0]
+
+
+def test_values_excerpt_is_kept_for_a_governance_only_write():
+    evidence = {"search_text": None, "values": {"page_excerpt": "Only directors are members."}}
+    row = _saved_row(evidence, ["governance_subtype", "sse_rating"])
+    assert row["values_evidence"] == evidence["values"]
+
+
+def test_values_evidence_is_left_out_when_neither_values_nor_governance_was_written():
+    evidence = {"search_text": "read", "values": {"page_excerpt": "We value care."}}
+    assert _saved_row(evidence, ["description"])["values_evidence"] is None
