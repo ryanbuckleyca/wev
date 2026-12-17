@@ -3419,12 +3419,22 @@ class OrganizationAssessor(BaseGroundedClassifier):
         Includes website when the assessor returns an employer-owned host.
         Passes the org's current website (if evidence-grade) into search/prompt.
         """
+        return self.assess_for_update(org, force_lang=force_lang, fetch_web=fetch_web)[0]
+
+    def assess_for_update(
+        self,
+        org: dict,
+        force_lang: bool = False,
+        fetch_web: bool = False,
+    ) -> tuple[dict | None, dict | None]:
+        """assess_and_build_update, plus what the model read (the assessment's
+        evidence), for save_assessment_evidence after the update is written."""
         name = org.get("name")
         if not name:
             logger.warning(
                 "assess_and_build_update: org_id=%s has no name, skipping", org.get("id"),
             )
-            return None
+            return None, None
         known_website = org.get("website")
         existing = (
             org.get("description_en")
@@ -3445,7 +3455,7 @@ class OrganizationAssessor(BaseGroundedClassifier):
             listing_notes="",
         )
         if result is None:
-            return None
+            return None, None
         result = keep_stored_membership(result, org)
 
         updates = _result_to_db_fields(result)
@@ -3519,4 +3529,4 @@ class OrganizationAssessor(BaseGroundedClassifier):
             result.get("public_language"),
             force_lang=force_lang,
             fetch_web=fetch_web,
-        )
+        ), result.get("evidence")

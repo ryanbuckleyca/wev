@@ -32,6 +32,16 @@ def _without_generated_columns(payload: dict) -> dict:
     return {k: v for k, v in payload.items() if k not in _GENERATED_ORG_COLUMNS}
 
 
+def fields_changed(org: dict, update: dict) -> list[str]:
+    """The columns an update actually changes on *org*.
+
+    assess_and_build_update also returns columns it only carries over (name,
+    a kept description, the stored website); crediting the assessment with
+    those would point a reviewer at evidence that did not produce them.
+    """
+    return [key for key, value in update.items() if value != org.get(key)]
+
+
 def save_assessment_evidence(
     client, org_id: int, evidence: dict | None, fields_written,
 ) -> bool:

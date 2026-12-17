@@ -5,7 +5,7 @@ Validates: Requirements 2.5, 2.7
 
 from unittest.mock import MagicMock
 
-from utils.organization_repository import OrganizationRepository, escape_like
+from utils.organization_repository import OrganizationRepository, escape_like, fields_changed
 
 # ── escape_like ────────────────────────────────────────────────────────────────
 
@@ -335,3 +335,9 @@ def test_save_assessment_evidence_keeps_values_evidence_only_when_values_were_wr
     no_search = {**_EVIDENCE, "search_text": None}
     assert save_assessment_evidence(client, 7, no_search, ["description_fr"]) is False
     client.table.assert_not_called()
+
+
+def test_fields_changed_leaves_out_carried_over_columns():
+    org = {"name": "Co-op", "website": "https://coop.ca", "description": "Old", "sector_id": None}
+    update = {"name": "Co-op", "website": "https://coop.ca", "description": "New", "sector_id": 4}
+    assert fields_changed(org, update) == ["description", "sector_id"]
