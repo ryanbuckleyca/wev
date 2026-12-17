@@ -47,6 +47,7 @@ from sections import (
     skill_families,
     skill_merging,
     skill_pairs,
+    sources,
     work_terms,
 )
 
@@ -77,6 +78,7 @@ def main() -> None:
     )
     work_terms.run(data)
     job_titles.run(data)
+    sources.run(data)
     closing.run(data, cross_language_skills, min_pattern_count, gov_counts)
 
 

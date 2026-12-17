@@ -19,13 +19,12 @@ def median_pay(
 
     The median is None when no figure survives the [low, high] range check.
     """
-    amounts = (
-        frame.loc[
-            frame["unit_text"].eq(unit) & frame["min_value"].notna(), "min_value"
-        ].astype(float)
-        / 100
-    )
-    plausible = amounts[(amounts >= low) & (amounts <= high)]
+    quoted = frame.loc[frame["unit_text"].eq(unit) & frame["min_value"].notna()]
+    amounts = quoted["min_value"].astype(float) / 100
+    # The top of the range must be plausible too: "$78-$80,000" stored as
+    # hourly has a believable minimum ($78) but is really a yearly salary.
+    tops = quoted["max_value"].astype(float).fillna(quoted["min_value"].astype(float)) / 100 if "max_value" in quoted else amounts
+    plausible = amounts[(amounts >= low) & (amounts <= high) & (tops >= low) & (tops <= high)]
     if plausible.empty:
         return None, 0, len(amounts)
     return float(plausible.median()), len(plausible), len(amounts)

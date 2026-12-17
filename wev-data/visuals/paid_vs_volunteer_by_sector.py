@@ -2,7 +2,8 @@
 
 Read from the cleaned employment type: volunteer and internship as such, every
 other stated type as paid, and postings with no type as "Type not stated".
-Sectors with fewer than settings.MIN_SAMPLE_SIZE postings are left out.
+Every sector is shown; those with fewer than
+settings.MIN_SAMPLE_SIZE postings are labelled small sample.
 
 Run from the repo root: .venv/bin/python wev-data/visuals/paid_vs_volunteer_by_sector.py
 """

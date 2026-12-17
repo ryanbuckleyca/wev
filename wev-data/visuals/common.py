@@ -38,10 +38,12 @@ if str(HERE.parent) not in sys.path:
     sys.path.insert(0, str(HERE.parent))
 
 from governance_names import subtype_name  # noqa: E402
-from settings import MIN_SAMPLE_SIZE  # noqa: E402
+from sector_names import is_small, sector_name, with_count  # noqa: E402,F401
+from source_names import source_name  # noqa: E402,F401
+import settings  # noqa: E402
+from reposts import drop_reposts  # noqa: E402
 
 DEFAULT_TOP = 30
-SECTORS = REPO / "shared" / "taxonomy" / "sectors.json"
 
 
 # ---------------------------------------------------------------- loading
@@ -55,8 +57,8 @@ def _backup(table: str) -> list[dict]:
 
 @cache
 def sse_jobs() -> list[dict]:
-    """Postings marked SSE (an unknown is_sse counts as not SSE)."""
-    return [j for j in _backup("jobs") if j.get("is_sse") is True]
+    """Postings marked SSE (an unknown is_sse counts as not SSE), reposts once."""
+    return drop_reposts([j for j in _backup("jobs") if j.get("is_sse") is True])
 
 
 @cache
@@ -127,20 +129,42 @@ def combination_counts(size: int) -> Counter:
     )
 
 
-def _sector_names() -> dict[str, str]:
-    with SECTORS.open() as f:
-        return {s["id"]: s["label_en"] for s in json.load(f)["sectors"]}
-
-
-def sector_name(sector_id) -> str | None:
-    """'social-health-care-services' -> 'Social, Health & Care Services'."""
-    if not isinstance(sector_id, str) or not sector_id:  # None, or NaN from pandas
-        return None
-    return _sector_names().get(sector_id, str(sector_id))
-
-
 def job_organization(job: dict) -> dict:
     return organizations_by_id().get(job.get("organization_id")) or {}
+
+
+def all_jobs() -> list[dict]:
+    """Every posting in the backup, SSE or not."""
+    return _backup("jobs")
+
+
+def job_source(job: dict) -> str:
+    """The job board the posting was scraped from, by name."""
+    return source_name(job.get("source_id"))
+
+
+def share_heatmap(groups: dict[str, list], title: str, filename: str, column_label: str) -> Path:
+    """Rows = groups (e.g. sources), columns = the values seen, each cell the % of
+    that row's postings. Small rows are labelled; the colour scale is set by the
+    rows with enough postings, so one posting in a 4-posting row does not wash
+    out the rest."""
+    columns = [c for c, _ in Counter(v for vs in groups.values() for v in vs if v).most_common()]
+    shares = np.array(
+        [[100 * Counter(vs)[c] / len(vs) for c in columns] for vs in groups.values()]
+    )
+    large = [row.max() for row, vs in zip(shares, groups.values(), strict=True) if not is_small(len(vs))]
+    return heatmap(
+        shares,
+        rows=[with_count(g, len(vs)) for g, vs in groups.items()],
+        columns=columns,
+        labels=[[("<1" if v < 0.5 else f"{v:.0f}") if v else "" for v in row] for row in shares],
+        title=title,
+        colorbar_label=f"% of the row's SSE postings ({column_label})",
+        filename=filename,
+        vmin=0,
+        vmax=max(large, default=None),
+        extend="max",
+    )
 
 
 def job_sector(job: dict) -> str | None:
@@ -148,19 +172,31 @@ def job_sector(job: dict) -> str | None:
     return sector_name(job_organization(job).get("sector_id"))
 
 
-def by_group(rows: Iterable[tuple], min_size: int = MIN_SAMPLE_SIZE) -> dict[str, list]:
+def by_group(rows: Iterable[tuple]) -> dict[str, list]:
     """(group, value) pairs -> {group: values}, largest group first.
 
-    Groups with fewer than min_size rows (settings.MIN_SAMPLE_SIZE, the
-    report's threshold for any claim) are left out, and so are rows whose
-    group is unknown.
+    Every group is kept; charts label the ones under settings.MIN_SAMPLE_SIZE
+    as small samples (sector_names.with_count). Rows whose group is unknown
+    are left out.
     """
     groups: dict[str, list] = {}
     for group, value in rows:
         if group:
             groups.setdefault(group, []).append(value)
-    kept = {g: v for g, v in groups.items() if len(v) >= min_size}
-    return dict(sorted(kept.items(), key=lambda item: -len(item[1])))
+    return dict(sorted(groups.items(), key=lambda item: -len(item[1])))
+
+
+def plausible_pay(job: dict, unit: str) -> float | None:
+    """The posting's pay per `unit` ("HOUR", "YEAR") in dollars, midpoint of the
+    range, or None when it is not quoted that way or either end falls outside
+    settings.PAY_RANGE (a mis-read amount, e.g. a salary stored as hourly)."""
+    if job.get("unit_text") != unit or not job.get("min_value"):
+        return None
+    low_limit, high_limit = settings.PAY_RANGE[unit]
+    ends = [v / 100 for v in (job.get("min_value"), job.get("max_value")) if v]
+    if not all(low_limit <= end <= high_limit for end in ends):
+        return None
+    return sum(ends) / len(ends)
 
 
 def pay_dollars(job: dict) -> float | None:
@@ -203,6 +239,16 @@ def employment_type(job: dict) -> str | None:
 def governance_name(org: dict) -> str | None:
     code = org.get("governance_subtype")
     return subtype_name(code) if code else None
+
+
+def work_arrangement(value) -> str | None:
+    """A posting's work arrangement as the charts name it.
+
+    The scraper stores "office" whenever a posting gives no sign of remote or
+    hybrid work (wev-scraper/utils/normalize.py), so "office" also covers
+    postings that never say; it is labelled that way here.
+    """
+    return "office or not stated" if value == "office" else value
 
 
 def present(values: Iterable) -> Counter:
@@ -324,19 +370,26 @@ def group_share_chart(
     """
     overall = sum(groups.values(), Counter())
     segments = order or [k for k, _ in overall.most_common()]
-    names = [f"{g} (n={sum(c.values())})" for g, c in groups.items()][::-1]
+    names = [with_count(g, sum(c.values())) for g, c in groups.items()][::-1]
     counts = list(groups.values())[::-1]
+    small = [is_small(sum(c.values())) for c in counts]
     fig, ax = plt.subplots(figsize=(14, 0.45 * len(groups) + 2))
     left = np.zeros(len(groups))
     for segment in segments:
         shares = np.array([100 * c[segment] / sum(c.values()) for c in counts])
         bars = ax.barh(names, shares, left=left, label=segment)
+        for bar, faint in zip(bars, small, strict=True):
+            if faint:  # small samples drawn paler
+                bar.set_alpha(0.45)
         labels = [f"{v:.0f}%" if v >= min_label_share else "" for v in shares]
         ax.bar_label(bars, labels=labels, label_type="center", fontsize=8)
         left += shares
     ax.set_xlim(0, 100)
     ax.set_xlabel("Percentage of Listings")
-    ax.legend(title=legend_title, bbox_to_anchor=(1.01, 1), loc="upper left")
+    legend = ax.legend(title=legend_title, bbox_to_anchor=(1.01, 1), loc="upper left")
+    for handle in legend.legend_handles:  # not the paler small-sample shade
+        if handle is not None:
+            handle.set_alpha(1)
     ax.set_title(title)
     fig.tight_layout()
     return save(fig, filename)
@@ -354,6 +407,7 @@ def heatmap(
     cmap: str = "Blues",
     vmin: float | None = None,
     vmax: float | None = None,
+    extend: str = "neither",
 ) -> Path:
     """A grid of coloured cells, each printed with its label. NaN cells stay blank."""
     fig, ax = plt.subplots(
@@ -367,8 +421,11 @@ def heatmap(
     for i, row in enumerate(labels):
         for j, text in enumerate(row):
             if text:
-                ax.text(j, i, text, ha="center", va="center", fontsize=7)
-    fig.colorbar(image, ax=ax, label=colorbar_label, shrink=0.8)
+                # White on dark cells so every number stays legible.
+                shade = float(np.asarray(image.norm(values[i, j]))) if np.isfinite(values[i, j]) else 0.0
+                dark = abs(shade - 0.5) > 0.35 if vmin is not None and vmin < 0 else shade > 0.6
+                ax.text(j, i, text, ha="center", va="center", fontsize=7, color="white" if dark else "black")
+    fig.colorbar(image, ax=ax, label=colorbar_label, shrink=0.8, extend=extend)
     ax.set_title(title)
     fig.tight_layout()
     return save(fig, filename)
@@ -385,12 +442,19 @@ def box_chart(
 
     Boxes show the middle half of the values and the line the median; the
     whiskers stop at 1.5 times the box width, so a few mis-read amounts do not
-    stretch the axis.
+    stretch the axis. Groups with fewer than settings.MIN_SAMPLE_SIZE values
+    show each value as a dot instead: a box drawn from two or three values
+    would look like a finding.
     """
-    names = [f"{g} (n={len(v)})" for g, v in groups.items()][::-1]
+    order = list(groups)[::-1]
     fig, ax = plt.subplots(figsize=(11, 0.45 * len(groups) + 2))
-    ax.boxplot(list(groups.values())[::-1], vert=False, showfliers=False)
-    ax.set_yticks(range(1, len(names) + 1), names)
+    for y, group in enumerate(order, start=1):
+        values = groups[group]
+        if is_small(len(values)):
+            ax.scatter(values, [y] * len(values), s=22, color="#1f77b4", alpha=0.7, zorder=3)
+        else:
+            ax.boxplot([values], positions=[y], orientation="horizontal", showfliers=False, widths=0.5)
+    ax.set_yticks(range(1, len(order) + 1), [with_count(g, len(groups[g])) for g in order])
     ax.set_xlabel(xlabel)
     ax.set_title(title)
     ax.grid(axis="x", alpha=0.3)

@@ -1,8 +1,10 @@
 """Hourly Pay by sector, for postings that state pay per hour.
 
-Volunteer postings are left out. Sectors with fewer than
-settings.MIN_SAMPLE_SIZE such postings are left out. Boxes leave out outliers,
-which are mostly mis-read amounts (a salary stored as an hourly rate).
+Volunteer postings are left out. Every sector with at least one such posting is
+shown; those with fewer than
+settings.MIN_SAMPLE_SIZE such postings are labelled small sample. Rates outside
+settings.PAY_RANGE (a salary stored as an hourly rate) are left out, and boxes
+leave out outliers; sectors with few postings show each one as a dot.
 
 Run from the repo root: .venv/bin/python wev-data/visuals/hourly_pay_by_sector.py
 """
@@ -12,10 +14,9 @@ import common
 
 def main() -> None:
     rows = (
-        (common.job_sector(j), common.pay_dollars(j))
+        (common.job_sector(j), common.plausible_pay(j, "HOUR"))
         for j in common.sse_jobs()
-        if j.get("unit_text") == "HOUR"
-        and common.pay_dollars(j)
+        if common.plausible_pay(j, "HOUR") is not None
         and common.employment_type(j) != "volunteer"
     )
     common.box_chart(

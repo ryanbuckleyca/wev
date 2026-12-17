@@ -16,6 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from scraper_checks import grounded_skills
+from reposts import drop_reposts
 from skill_shape import skill_names
 from skill_canon import (
     PhraseLanguageDetector,
@@ -36,6 +37,7 @@ class Dataset:
     canonicalizer: SkillCanonicalizer  # raw phrase -> merged skill (skill_canon.py)
     raw_phrase_count: int  # distinct skill phrases before merging
     n_jobs: int
+    n_reposts: int  # older SSE copies of a reposted ad, counted once
     n_jobs_with_org: int
     mentions_total: int  # skill mentions stored for SSE postings, before the check
     unsupported_total: int  # mentions dropped: no word of the skill is in the posting
@@ -94,12 +96,44 @@ def _translations(canonicalizer: SkillCanonicalizer):
     return other_language
 
 
+def with_orgs(jobs_df: pd.DataFrame, orgs_df: pd.DataFrame) -> pd.DataFrame:
+    """Postings joined to organization fields; a posting with no org is kept."""
+    return jobs_df.merge(
+        orgs_df[
+            ["id", "name", "sector_id", "governance_category", "governance_subtype"]
+        ],
+        left_on="organization_id",
+        right_on="id",
+        how="left",
+        suffixes=("", "_org"),
+    )
+
+
+def all_sse_postings(all_jobs: list[dict], orgs_df: pd.DataFrame) -> pd.DataFrame:
+    """Every SSE posting joined to organization fields, skills or not.
+
+    jobs_with_orgs keeps only postings with a skill left after the word check,
+    which is right for counting skills but not for contracts or pay: a posting
+    states its terms whether or not a skill was found in it. Reposts are
+    already counted once in Dataset.all_jobs (load).
+    """
+    jobs = pd.DataFrame([j for j in all_jobs if j.get("is_sse") is True])
+    if jobs.empty:
+        return jobs
+    return with_orgs(jobs, orgs_df)
+
+
 def load() -> Dataset:
     with (BACKUPS / "backup_public_jobs.json").open() as f:
         jobs = json.load(f)
     with (BACKUPS / "backup_public_organizations.json").open() as f:
         organizations = json.load(f)
 
+    # One row per ad: reposts under a new listing id count once (reposts.py).
+    n_sse_rows = sum(1 for j in jobs if j.get("is_sse") is True)
+    jobs = [j for j in jobs if j.get("is_sse") is not True] + drop_reposts(
+        [j for j in jobs if j.get("is_sse") is True]
+    )
     jobs_df = pd.DataFrame(jobs)
     orgs_df = pd.DataFrame(organizations)
 
@@ -151,16 +185,7 @@ def load() -> Dataset:
     jobs_df["skills"] = jobs_df["skills_raw"].apply(canonicalizer.apply)
     jobs_df = jobs_df[jobs_df["skills"].str.len() > 0]
 
-    # Join jobs with organizations; keep all jobs even if the org is missing.
-    jobs_with_orgs = jobs_df.merge(
-        orgs_df[
-            ["id", "name", "sector_id", "governance_category", "governance_subtype"]
-        ],
-        left_on="organization_id",
-        right_on="id",
-        how="left",
-        suffixes=("", "_org"),
-    )
+    jobs_with_orgs = with_orgs(jobs_df, orgs_df)
 
     return Dataset(
         all_jobs=jobs,
@@ -170,6 +195,7 @@ def load() -> Dataset:
         canonicalizer=canonicalizer,
         raw_phrase_count=raw_phrase_count,
         n_jobs=len(jobs_with_orgs),
+        n_reposts=n_sse_rows - sum(1 for j in jobs if j.get("is_sse") is True),
         n_jobs_with_org=int(jobs_with_orgs["organization_id"].notna().sum()),
         mentions_total=mentions_total,
         unsupported_total=unsupported_total,
