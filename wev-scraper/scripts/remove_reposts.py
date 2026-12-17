@@ -117,7 +117,7 @@ def _same_place(a: dict, b: dict) -> bool | None:
 
     Cities decide when both copies have one. Without a city on either, the
     province does: two provinces are two openings; one or no province known is
-    left to a person.
+    left to a person, and so is neither.
     """
     if job_city_key(a) and job_city_key(b):
         return cities_same(a, b)
@@ -125,8 +125,6 @@ def _same_place(a: dict, b: dict) -> bool | None:
         return None
     if _province(a) and _province(b):
         return _province(a) == _province(b)
-    if not _province(a) and not _province(b):
-        return True
     return None
 
 
@@ -300,10 +298,30 @@ def _remove(keep_id: str, remove: dict) -> bool:
     query = supabase.table("jobs").delete().eq("id", remove["id"]).eq("listing_url", remove["listing_url"])
     query = query.eq("date_posted", remove["date_posted"]) if remove.get("date_posted") else query.is_("date_posted", "null")
     if query.execute().data:
+        _move_bookmarks(keep_id, remove["id"])
         return True
     if moved:
         supabase.table("job_sightings").update({"job_id": remove["id"]}).in_("id", moved).execute()
     return False
+
+
+def _move_bookmarks(keep_id: str, remove_id: str) -> None:
+    """Saved jobs follow the job: a bookmark on the removed copy moves to the
+    kept one. Someone who saved both keeps one bookmark, with the kept job's
+    notes (or the copy's when it had none) and both sets of tags."""
+    for mark in supabase.table("bookmarks").select("*").eq("job_id", remove_id).execute().data or []:
+        user = mark["user_id"]
+        both = supabase.table("bookmarks").select("*").eq("user_id", user).eq("job_id", keep_id).execute().data or []
+        if not both:
+            supabase.table("bookmarks").update({"job_id": keep_id}).eq("user_id", user).eq("job_id", remove_id).execute()
+            continue
+        kept = both[0]
+        merged = {
+            "notes": kept.get("notes") or mark.get("notes"),
+            "tags": sorted(set(kept.get("tags") or []) | set(mark.get("tags") or [])),
+        }
+        supabase.table("bookmarks").update(merged).eq("user_id", user).eq("job_id", keep_id).execute()
+        supabase.table("bookmarks").delete().eq("user_id", user).eq("job_id", remove_id).execute()
 
 
 def apply_plan(path: Path) -> int:

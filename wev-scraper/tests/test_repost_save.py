@@ -57,6 +57,14 @@ def test_uncertain_matches_are_not_the_same_job():
         assert _find(row) == (None, False)
 
 
+def test_without_cities_another_province_is_another_job():
+    no_city = {"location": None, "municipality": None}
+    with patch.object(db, "supabase", _client([{**_row(), **no_city, "province": "ON"}])):
+        assert db._find_same_job({**_job(), **no_city}, organization_id="o1") == (None, False)
+    with patch.object(db, "supabase", _client([{**_row(), **no_city}])):
+        assert db._find_same_job({**_job(), **no_city}, organization_id="o1")[0]["id"] == "old"
+
+
 def _update(existing, job, *, text_changed=False):
     client = _client([{"id": existing["id"]}])
     with patch.object(db, "supabase", client):

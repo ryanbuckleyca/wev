@@ -65,10 +65,11 @@ def test_another_province_is_a_separate_opening_and_an_unknown_one_waits():
     assert remove_reposts.plan_reposts(
         [_job("a", "09-04", **no_city, province="ON"), _job("b", "12-01", **no_city)]
     ) == ([], [])
-    plain, to_confirm = remove_reposts.plan_reposts(
-        [_job("a", "09-04", **no_city, province=None), _job("b", "12-01", **no_city)]
-    )
-    assert plain == [] and "province" in to_confirm[0]["why"]
+    for a_prov, b_prov in ((None, "AB"), (None, None)):
+        plain, to_confirm = remove_reposts.plan_reposts(
+            [_job("a", "09-04", **no_city, province=a_prov), _job("b", "12-01", **no_city, province=b_prov)]
+        )
+        assert plain == [] and "province" in to_confirm[0]["why"]
 
 
 def test_premarking_compares_the_whole_description():
@@ -127,3 +128,34 @@ def test_remove_moves_sightings_back_when_the_delete_hits_nothing():
         ok = remove_reposts._remove("b", {"id": "a", "listing_url": "https://example.org/a", "date_posted": "2026-09-04"})
     assert ok is False
     assert [c.args[0] for c in table.update.call_args_list] == [{"job_id": "b"}, {"job_id": "a"}]
+
+
+def _bookmarks_client(on_copy, on_kept):
+    client = MagicMock()
+    table = client.table.return_value
+    def select_eq(_col, value):
+        if value == "a":  # bookmarks on the removed copy
+            return MagicMock(execute=MagicMock(return_value=MagicMock(data=on_copy)))
+        return MagicMock(eq=MagicMock(return_value=MagicMock(
+            execute=MagicMock(return_value=MagicMock(data=on_kept)))))
+    table.select.return_value.eq.side_effect = select_eq
+    return client, table
+
+
+def test_a_bookmark_on_the_copy_moves_to_the_kept_job():
+    client, table = _bookmarks_client([{"user_id": "u1", "job_id": "a", "notes": "call Fri", "tags": ["x"]}], [])
+    with patch.object(remove_reposts, "supabase", client):
+        remove_reposts._move_bookmarks("b", "a")
+    table.update.assert_called_once_with({"job_id": "b"})
+    table.delete.assert_not_called()
+
+
+def test_someone_who_saved_both_keeps_one_bookmark_with_both_notes_and_tags():
+    client, table = _bookmarks_client(
+        [{"user_id": "u1", "job_id": "a", "notes": "call Fri", "tags": ["x"]}],
+        [{"user_id": "u1", "job_id": "b", "notes": None, "tags": ["y"]}],
+    )
+    with patch.object(remove_reposts, "supabase", client):
+        remove_reposts._move_bookmarks("b", "a")
+    table.update.assert_called_once_with({"notes": "call Fri", "tags": ["x", "y"]})
+    table.delete.assert_called_once()

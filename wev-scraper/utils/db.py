@@ -289,6 +289,11 @@ def _find_same_job(job, *, organization_id=None):
         if job_city_key(job) or job_city_key(row):
             if not cities_same(job, row):
                 return None
+        else:
+            # No city on either: two known provinces are two openings.
+            here, there = (str(x.get("province") or "").strip().upper() for x in (job, row))
+            if here and there and here != there:
+                return None
         if (row.get("unit_text"), row.get("min_value"), row.get("max_value")) != pay:
             return None
         if material_role_conflict(job, row):
