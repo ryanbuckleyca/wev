@@ -1,0 +1,41 @@
+{
+  "_comment": "Labels we supply when a skill was only ever written in one language, plus product names that must not be translated. Anything listed under 'translations' is NOT evidence: it is displayed with an asterisk and a count of 0, because no employer wrote it. Add 'note' to record who supplied a label or where it came from.",
+  "do_not_translate": [
+    "microsoft office",
+    "microsoft 365",
+    "google workspace",
+    "excel",
+    "word",
+    "outlook",
+    "teams",
+    "sharepoint",
+    "microsoft powerpoint",
+    "canva",
+    "wordpress",
+    "mailchimp",
+    "adobe creative suite",
+    "salesforce",
+    "zoom",
+    "slack",
+    "quickbooks",
+    "sage"
+  ],
+  "translations": {
+    "grant writing": {
+      "fr": "rédaction de demandes de subvention",
+      "note": "supplied by hand; standard term in Quebec nonprofit postings"
+    },
+    "community outreach": {
+      "fr": "démarchage communautaire",
+      "note": "supplied by hand; no single French wording dominates in the data"
+    },
+    "animation d'ateliers": {
+      "en": "workshop facilitation",
+      "note": "supplied by hand; 'workshop facilitation' is also its own row, so the two should be read together"
+    },
+    "stakeholder engagement": {
+      "fr": "mobilisation des parties prenantes",
+      "note": "supplied by hand"
+    }
+  }
+}
