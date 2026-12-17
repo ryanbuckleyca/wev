@@ -341,6 +341,41 @@ class _UnionFind:
             self._parent[rb] = ra
 
 
+class _TrustedGroups:
+    """Groups that must stay whole (the hand merges in the overrides file). A
+    link that would put two phrases ruled apart ("split") into one group is
+    refused, however indirect the route."""
+
+    def __init__(self, phrases: list[str], splits: set[frozenset[str]]):
+        self._union = _UnionFind(len(phrases))
+        self._members = {i: {p} for i, p in enumerate(phrases)}
+        self._apart: dict[str, set[str]] = defaultdict(set)
+        for pair in splits:
+            a, b = tuple(pair)
+            self._apart[a].add(b)
+            self._apart[b].add(a)
+
+    def root(self, i: int) -> int:
+        return self._union.find(i)
+
+    def clash(self, a: set[str], b: set[str]) -> bool:
+        """True if any phrase in one set was ruled apart from one in the other."""
+        small, large = (a, b) if len(a) <= len(b) else (b, a)
+        return any(self._apart[p] & large for p in small if p in self._apart)
+
+    def join(self, i: int, j: int) -> bool:
+        ri, rj = self.root(i), self.root(j)
+        if ri == rj:
+            return True
+        if self.clash(self._members[ri], self._members[rj]):
+            return False
+        self._union.union(ri, rj)
+        kept = self.root(ri)
+        gone = rj if kept == ri else ri
+        self._members[kept] |= self._members.pop(gone)
+        return True
+
+
 def _load_overrides(
     path: Path,
 ) -> tuple[list[list[str]], set[frozenset[str]], dict[str, str]]:
@@ -839,11 +874,16 @@ def build_canonicalizer(
         """Run the whole merge pipeline and return phrase -> canonical skill."""
         union = _UnionFind(len(phrases))
         trusted: set[frozenset[str]] = set()
+        # Hand merges are kept whole; a link that would join two phrases
+        # ruled apart is refused.
+        hand = _TrustedGroups(phrases, splits)
 
-        def link(a: str, b: str, trust: bool) -> None:
+        def link(a: str, b: str, trust: bool, whole: bool = False) -> None:
             if a == b or a not in index or b not in index:
                 return
             if frozenset({a, b}) in splits:
+                return
+            if whole and not hand.join(index[a], index[b]):
                 return
             union.union(index[a], index[b])
             if trust:
@@ -853,7 +893,12 @@ def build_canonicalizer(
             for other in group[1:]:
                 link(group[0], other, trust=True)
 
-        for group in list(merges) + list(extra_merges):
+        for group in merges:
+            present = [p for p in group if p in index]
+            for other in present[1:]:
+                link(present[0], other, trust=True, whole=True)
+
+        for group in extra_merges:
             present = [p for p in group if p in index]
             for other in present[1:]:
                 link(present[0], other, trust=True)
@@ -862,14 +907,15 @@ def build_canonicalizer(
             for i, j, _ in _similar_pairs(phrases, vectors, LINK_THRESHOLD):
                 link(phrases[i], phrases[j], trust=False)
 
-        components: dict[int, list[str]] = defaultdict(list)
+        components: dict[int, dict[int, list[str]]] = defaultdict(dict)
         for phrase in phrases:
-            components[union.find(index[phrase])].append(phrase)
+            i = index[phrase]
+            components[union.find(i)].setdefault(hand.root(i), []).append(phrase)
 
         resolved: dict[str, str] = {}
-        for members in components.values():
+        for blocks in components.values():
             for canonical, group in _split_by_leader(
-                members, counts, index, vectors, trusted
+                list(blocks.values()), counts, index, vectors, trusted, hand
             ):
                 for phrase in group:
                     resolved[phrase] = canonical
@@ -928,28 +974,35 @@ def build_canonicalizer(
     )
 
 
-def _split_by_leader(members, counts, index, vectors, trusted):
+def _split_by_leader(blocks, counts, index, vectors, trusted, hand):
     """Rebuild a component around its most frequent members.
 
     Everything keeps its link to the leader it was attached to, so a phrase that
     only reached the component through a chain of weak similarities ends up in
-    its own group instead of widening an unrelated skill.
+    its own group instead of widening an unrelated skill. A block is a hand
+    merge, kept whole: it joins if any of its wordings would. Nothing joins a
+    group holding a wording it was ruled apart from.
     """
-    remaining = sorted(members, key=lambda p: (-counts[p], p))
+    def top(block):
+        return min(block, key=lambda p: (-counts[p], p))
+
+    def attached(leader, phrase):
+        if frozenset({leader, phrase}) in trusted:
+            return True
+        return vectors is not None and _cosine(vectors, index, leader, phrase) >= MEMBER_THRESHOLD
+
+    remaining = sorted(blocks, key=lambda b: (-counts[top(b)], top(b)))
     while remaining:
-        leader = remaining[0]
-        group = [leader]
+        leader = top(remaining[0])
+        group = list(remaining[0])
+        members = set(group)
         leftover = []
-        for phrase in remaining[1:]:
-            if frozenset({leader, phrase}) in trusted:
-                group.append(phrase)
-            elif (
-                vectors is not None
-                and _cosine(vectors, index, leader, phrase) >= MEMBER_THRESHOLD
-            ):
-                group.append(phrase)
+        for block in remaining[1:]:
+            if any(attached(leader, p) for p in block) and not hand.clash(members, set(block)):
+                group.extend(block)
+                members.update(block)
             else:
-                leftover.append(phrase)
+                leftover.append(block)
         yield leader, group
         remaining = leftover
 
