@@ -75,7 +75,7 @@ from utils.job_near_dupes import (  # noqa: E402
 REVIEWS = Path(__file__).resolve().parents[1] / "reviews"
 PAY = ("unit_text", "min_value", "max_value")
 COLUMNS = (
-    "id, organization_id, organization, job_title, is_sse, listing_url, date_posted, scraped_at, "
+    "id, organization_id, organization, job_title, is_sse, listing_url, date_posted, scraped_at, updated_at, "
     "location, municipality, province, employment_type, description, " + ", ".join(PAY)
 )
 PAGE = 200
@@ -108,20 +108,50 @@ def _group_key(job: dict) -> tuple | None:
     return (employer, title) if employer and title else None
 
 
+def _province(job: dict) -> str:
+    return (job.get("province") or "").strip().upper()
+
+
 def _same_place(a: dict, b: dict) -> bool | None:
-    """True same city, False different cities, None when a city is missing."""
+    """True same place, False different places, None when it can't be told.
+
+    Cities decide when both copies have one. Without a city on either, the
+    province does: two provinces are two openings; one or no province known is
+    left to a person.
+    """
     if job_city_key(a) and job_city_key(b):
         return cities_same(a, b)
-    if not job_city_key(a) and not job_city_key(b):
+    if job_city_key(a) or job_city_key(b):
+        return None
+    if _province(a) and _province(b):
+        return _province(a) == _province(b)
+    if not _province(a) and not _province(b):
         return True
     return None
+
+
+def _same_title(a: dict, b: dict) -> bool:
+    """Word for word (case and spacing aside). Groups match titles by their main
+    words, so 'Manager in Training' and 'Manager of Training' group together;
+    only the same wording is removed without a person."""
+    def words(job: dict) -> str:
+        return " ".join((job.get("job_title") or "").casefold().split())
+
+    return words(a) == words(b)
+
+
+def _full_ratio(a: str | None, b: str | None) -> float:
+    """description_ratio over the whole text, not its first 2,500 characters."""
+    return description_ratio(a, b, limit=max(len(a or ""), len(b or ""), 2500))
 
 
 def _differences(kept: dict, copy: dict) -> list[str]:
     """What stops this copy being plainly the same ad; empty when it is."""
     why = []
+    if not _same_title(kept, copy):
+        why.append("title worded differently")
     if _same_place(kept, copy) is None:
-        why.append("city on only one copy")
+        why.append("city or province on only one copy")
     if tuple(kept.get(f) for f in PAY) != tuple(copy.get(f) for f in PAY):
         why.append("pay differs")
     if material_role_conflict(kept, copy):
@@ -129,7 +159,7 @@ def _differences(kept: dict, copy: dict) -> list[str]:
     if description_is_thin(kept) or description_is_thin(copy):
         why.append("description missing or too short to compare")
     elif description_normalized(kept.get("description")) != description_normalized(copy.get("description")):
-        why.append(f"description reworded ({description_ratio(kept.get('description'), copy.get('description')):.0%} alike)")
+        why.append(f"description reworded ({_full_ratio(kept.get('description'), copy.get('description')):.0%} alike)")
     return why
 
 
@@ -139,6 +169,8 @@ def _summary(job: dict) -> dict:
         "date_posted": job.get("date_posted"),
         "listing_url": job.get("listing_url"),
         "city": job_city_key(job),
+        # Any change to the row after the plan (a re-scrape, an edit) moves it.
+        "updated_at": job.get("updated_at"),
     }
 
 
@@ -169,7 +201,7 @@ def plan_reposts(jobs: list[dict]) -> tuple[list[dict], list[dict]]:
             }
             why = _differences(match, job)
             if why:
-                alike = description_ratio(match.get("description"), job.get("description"))
+                alike = _full_ratio(match.get("description"), job.get("description"))
                 entry["why"] = "; ".join(why)
                 entry["confirmed"] = len(why) == 1 and why[0].startswith("description reworded") and alike >= PREMARK_ALIKE
                 entry["premarked"] = entry["confirmed"]
@@ -224,30 +256,78 @@ def write_plan(plain: list[dict], to_confirm: list[dict], scanned: int) -> Path:
     return path
 
 
-def _unchanged(row: dict) -> bool:
-    """The row still exists with the same link and date as in the plan."""
-    found = (
-        supabase.table("jobs").select("id, listing_url, date_posted").eq("id", row["id"]).execute().data or []
-    )
-    return bool(found) and all(found[0].get(f) == row.get(f) for f in ("listing_url", "date_posted"))
+_CHECK_COLUMNS = "id, listing_url, date_posted, updated_at, job_title, municipality, province, location"
+
+
+def _current(row: dict) -> dict | None:
+    found = supabase.table("jobs").select(_CHECK_COLUMNS).eq("id", row["id"]).execute().data or []
+    return found[0] if found else None
+
+
+def _unchanged(current: dict | None, row: dict) -> bool:
+    """The row still exists with the same link and date as in the plan, and the
+    same updated_at when the plan recorded one (plans from before that column
+    have none)."""
+    if not current:
+        return False
+    fields = ["listing_url", "date_posted"] + (["updated_at"] if row.get("updated_at") else [])
+    return all(current.get(f) == row.get(f) for f in fields)
+
+
+def _still_plain(keep: dict, remove: dict) -> str | None:
+    """Why a plain entry no longer qualifies under the stricter rules, or None.
+
+    Plain entries were removed without a person; plans written before titles
+    had to match word for word, and provinces were compared, are re-checked
+    here. Confirmed entries were looked at by a person and are not."""
+    if not _same_title(keep, remove):
+        return "titles worded differently"
+    if _same_place(keep, remove) is not True:
+        return "place differs or unknown"
+    return None
+
+
+def _remove(keep_id: str, remove: dict) -> bool:
+    """Move the copy's sightings to the kept job, then delete the copy only if
+    its link and date are still the ones checked. If the delete hits nothing (a
+    scrape moved it meanwhile), the sightings go back. True when deleted."""
+    moved = [
+        r["id"]
+        for r in supabase.table("job_sightings").select("id").eq("job_id", remove["id"]).execute().data or []
+    ]
+    if moved:
+        supabase.table("job_sightings").update({"job_id": keep_id}).in_("id", moved).execute()
+    query = supabase.table("jobs").delete().eq("id", remove["id"]).eq("listing_url", remove["listing_url"])
+    query = query.eq("date_posted", remove["date_posted"]) if remove.get("date_posted") else query.is_("date_posted", "null")
+    if query.execute().data:
+        return True
+    if moved:
+        supabase.table("job_sightings").update({"job_id": remove["id"]}).in_("id", moved).execute()
+    return False
 
 
 def apply_plan(path: Path) -> int:
-    """Delete the plain older copies and the confirmed ones. Exit 1 if any were skipped."""
+    """Delete the plain older copies and the confirmed ones. Exit 1 if any were skipped.
+
+    Run it while no scrape is running: each copy is checked, then removed in
+    separate requests."""
     plan = json.loads(path.read_text())
     confirmed = [e for e in plan.get("to_confirm", []) if e.get("confirmed") is True]
     left = len(plan.get("to_confirm", [])) - len(confirmed)
     removed = skipped = 0
-    for e in plan["plain"] + confirmed:
-        if not (_unchanged(e["keep"]) and _unchanged(e["remove"])):
-            print(f"  skipped {e['remove']['id']} ({e['title']}): changed or gone since the plan")
+    for entry, plain in [(e, True) for e in plan["plain"]] + [(e, False) for e in confirmed]:
+        keep, remove = _current(entry["keep"]), _current(entry["remove"])
+        why = None
+        if not (_unchanged(keep, entry["keep"]) and _unchanged(remove, entry["remove"])):
+            why = "changed or gone since the plan"
+        elif plain and keep and remove:
+            why = _still_plain(keep, remove)
+        if why is None and not _remove(entry["keep"]["id"], entry["remove"]):
+            why = "changed while being removed"
+        if why:
+            print(f"  skipped {entry['remove']['id']} ({entry['title']}): {why}")
             skipped += 1
             continue
-        # Keep the copy's links (and so its board's count) on the job we keep.
-        supabase.table("job_sightings").update({"job_id": e["keep"]["id"]}).eq(
-            "job_id", e["remove"]["id"]
-        ).execute()
-        supabase.table("jobs").delete().eq("id", e["remove"]["id"]).execute()
         removed += 1
     print(f"Removed {removed} older copies; skipped {skipped}; left {left} unconfirmed.")
     return 1 if skipped else 0

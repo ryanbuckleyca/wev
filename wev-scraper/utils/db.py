@@ -239,8 +239,9 @@ NEW_ROUND_DAYS = 60
 # Columns the post-processor fills from the posting text. NULL = not done yet,
 # so a job whose text changed is read again (summary, skills, languages...).
 # Not jobs.language (NOT NULL): the "all" pass picked by the empty summary
-# reads it again from the new text.
-_TEXT_DERIVED_COLUMNS = ("summary", "skills_raw", "language_required", "qualifications", "benefits")
+# reads it again from the new text. skills (the ESCO tags) NULL = not tagged
+# yet, so catch-up and the tagger redo them; job_skills is replaced then.
+_TEXT_DERIVED_COLUMNS = ("summary", "skills_raw", "skills", "language_required", "qualifications", "benefits")
 
 
 def _find_same_job(job, *, organization_id=None):
@@ -353,10 +354,8 @@ def _new_round(old_date, new_date):
     return bool(old and new and (new - old).days > NEW_ROUND_DAYS)
 
 
-def _text_differs(row, job):
-    from utils.job_near_dupes import description_normalized
-
-    return description_normalized(row.get("description")) != description_normalized(job.get("description"))
+class _RowMoved(Exception):
+    """The row changed or went away between finding it and updating it."""
 
 
 def _update_same_job(existing, job, source_id, *, text_changed):
@@ -385,7 +384,13 @@ def _update_same_job(existing, job, source_id, *, text_changed):
     if text_changed:
         update["description"] = job.get("description")
         update.update(dict.fromkeys(_TEXT_DERIVED_COLUMNS))
-    supabase.table("jobs").update(update).eq("id", existing["id"]).execute()
+    # Only if the row still has the date checked above: another scrape that
+    # saved a newer posting meanwhile (or removed the row) is not undone.
+    query = supabase.table("jobs").update(update).eq("id", existing["id"])
+    query = query.eq("date_posted", old_date) if old_date else query.is_("date_posted", "null")
+    resp = query.execute()
+    if not (resp.data if isinstance(getattr(resp, "data", None), list) else []):
+        raise _RowMoved(existing["id"])
     return update
 
 
@@ -523,10 +528,11 @@ def save_job(job, source_id, *, resolver=None):
 
     A link we have saved (jobs.listing_url or an older link in job_sightings)
     is skipped; with SHOULD_OVERRIDE_EXISTING the exact-URL row is updated.
-    The same job under another link, on any board (see _find_same_job, and
-    confident near-duplicates), updates that row: newer link, board and date,
-    and new text when it changed. Each job is saved once; job_sightings keeps
-    every link it was seen at.
+    The same job under another link, on any board (see _find_same_job),
+    updates that row: newer link, board and date, and new text when it
+    changed. A confident near-duplicate that falls short of that rule leaves
+    the row as it is and only records the link. Each job is saved once;
+    job_sightings keeps every link it was seen at.
 
     New inserts also require a usable title and non-empty description so a
     partial layout break cannot land thin rows. Overrides may still run with
@@ -642,15 +648,18 @@ def save_job(job, source_id, *, resolver=None):
     # a probe error inserts, and the copy is caught by scripts/remove_reposts.py.
     try:
         same, text_changed = _find_same_job(job, organization_id=organization_id)
-        if same is None:
-            same = _find_confident_near_duplicate(job, organization_id=organization_id, source_id=source_id)
-            text_changed = bool(same) and _text_differs(same, job)
+        near = None if same else _find_confident_near_duplicate(
+            job, organization_id=organization_id, source_id=source_id
+        )
     except Exception as e:
         scraper_log(f"Error checking for the same job (proceeding with insert): {e}")
-        same, text_changed = None, False
+        same, text_changed, near = None, False, None
     if same:
         try:
             update = _update_same_job(same, job, source_id, text_changed=text_changed)
+        except _RowMoved:
+            scraper_log(f"Job {same['id']} changed while saving its repost; left for the next run: {short_url}")
+            return "error", None
         except Exception as e:
             scraper_log(f"❌ Error updating job {same['id']} from its repost: {e}")
             return "error", None
@@ -664,6 +673,18 @@ def save_job(job, source_id, *, resolver=None):
         if update is not None and text_changed:
             return "updated", same["id"]
         return "reposted", None
+
+    # A near-duplicate that doesn't meet the same-job rule (pay changed, or
+    # less alike than SAME_JOB_ALIKE): the row is left as it is, as before,
+    # and only the link is recorded against it.
+    if near:
+        near_url = short_listing_url_for_log(near.get("listing_url"))
+        try:
+            _add_sighting(near, job, source_id)
+        except Exception as e:
+            scraper_log(f"Could not record the link for job {near.get('id')}: {e}")
+        scraper_log(f"Near-duplicate of existing job {near.get('id')} ({near_url}), link recorded: {short_url}")
+        return "skipped", None
 
     scraper_log(f"Inserting new job: {short_url}")
     try:

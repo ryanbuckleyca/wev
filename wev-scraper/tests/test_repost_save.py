@@ -28,7 +28,7 @@ def _row(url="https://board.example/jobs/112374", day="2026-11-04", desc=DESC, p
 def _client(rows):
     client = MagicMock()
     query = MagicMock()
-    for name in ("select", "eq", "order", "limit", "lt", "upsert"):
+    for name in ("select", "eq", "order", "limit", "lt", "upsert", "update", "is_"):
         getattr(query, name).return_value = query
     query.execute.return_value = MagicMock(data=rows)
     client.table.return_value = query
@@ -58,7 +58,7 @@ def test_uncertain_matches_are_not_the_same_job():
 
 
 def _update(existing, job, *, text_changed=False):
-    client = _client([])
+    client = _client([{"id": existing["id"]}])
     with patch.object(db, "supabase", client):
         return db._update_same_job(existing, job, "board-2", text_changed=text_changed), client
 
@@ -90,13 +90,13 @@ def test_changed_text_replaces_the_description_and_is_read_again():
     job = _job(desc=DESC + " New: evening shifts.")
     update = _update(_row(), job, text_changed=True)[0]
     assert update["description"] == job["description"]
-    assert all(update[c] is None for c in ("summary", "skills_raw", "language_required"))
+    assert all(update[c] is None for c in ("summary", "skills_raw", "skills", "language_required"))
     # jobs.language is NOT NULL; the summary pass reads it again.
     assert "language" not in update
 
 
 def _save(same, changed=False):
-    client = _client([])
+    client = _client([{"id": "old"}])
     with patch.object(db, "supabase", client), \
          patch.object(db, "_find_same_job", return_value=(same, changed)), \
          patch.object(db, "_find_confident_near_duplicate", return_value=None), \
@@ -124,3 +124,28 @@ def test_a_link_seen_before_is_skipped(_find_existing, _env):
     with patch.object(db, "supabase", _client([])), \
          patch.object(db, "_link_seen", return_value={"job_id": "old"}):
         assert db.save_job(_job(), "board-2") == ("skipped", None)
+
+
+def test_update_raises_when_the_row_moved_meanwhile():
+    # Another scrape saved a newer posting (or removed the row): nothing matched.
+    client = _client([])
+    with patch.object(db, "supabase", client):
+        try:
+            db._update_same_job(_row(), _job(), "board-2", text_changed=False)
+        except db._RowMoved:
+            pass
+        else:
+            raise AssertionError("expected _RowMoved")
+    client.table.return_value.update.return_value.eq.assert_any_call("date_posted", "2026-11-04")
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+def test_save_job_reports_an_error_when_the_row_moved(_find_existing, _env):
+    with patch.object(db, "supabase", _client([])), \
+         patch.object(db, "_find_same_job", return_value=(_row(), False)), \
+         patch.object(db, "_update_same_job", side_effect=db._RowMoved("old")), \
+         patch.object(db, "_link_seen", return_value=None), \
+         patch("utils.job_quality.review_hold_reason", return_value=None), \
+         patch("utils.job_quality.insert_completeness_issues", return_value=[]):
+        assert db.save_job(_job(), "board-2") == ("error", None)
