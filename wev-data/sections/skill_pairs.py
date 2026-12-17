@@ -75,10 +75,11 @@ employers ask for all at once.
     print("  • Expected = jobs we'd expect if random (baseline)")
     print("  • Lift = how much stronger than random (higher = stronger connection)")
     print()
-    print(
-        significant_pairs.head(30)[
-            ["skill_a", "skill_b", "count", "expected", "lift"]
-        ].to_string(index=False)
-    )
+    shown = significant_pairs.head(30)
+    print(shown[["skill_a", "skill_b", "count", "expected", "lift"]].to_string(index=False))
+    # A pair can name a skill outside Part 2's top list; record it for the notes.
+    for a, b in zip(shown["skill_a"], shown["skill_b"], strict=True):
+        namer.mention(a)
+        namer.mention(b)
 
     namer.print_wording_notes(limit=12)

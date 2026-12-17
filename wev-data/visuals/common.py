@@ -17,10 +17,11 @@ import importlib.util
 import json
 import sys
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from functools import cache
 from itertools import combinations
 from pathlib import Path
+from typing import Any
 
 import matplotlib
 
@@ -292,14 +293,18 @@ def bar_chart(
     top: int | None = DEFAULT_TOP,
     width: float = 10,
     value_format: str = "%g",
+    label: Callable[[Any], str] = str,
 ) -> Path:
-    """Horizontal bars, largest at the top, each labelled with its value."""
+    """Horizontal bars, largest at the top, each labelled with its value.
+
+    Each key keeps its own bar even if two keys get the same label."""
     items = counts.most_common(top)
-    names = [str(k) for k, _ in items][::-1]
+    names = [label(k) for k, _ in items][::-1]
     values = [v for _, v in items][::-1]
     height = max(3.0, 0.3 * len(items) + 1.5)
     fig, ax = plt.subplots(figsize=(width, height))
-    bars = ax.barh(names, values, height=0.7, color="tab:blue")
+    bars = ax.barh(range(len(names)), values, height=0.7, color="tab:blue")
+    ax.set_yticks(range(len(names)), names)
     ax.bar_label(bars, padding=3, fmt=value_format)
     ax.margins(x=0.08, y=0.01)
     ax.set_title(title)

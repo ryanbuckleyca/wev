@@ -16,5 +16,7 @@ einops
 matplotlib
 # Type hints only (pyright via `trunk check`; see pyrightconfig.json).
 pandas-stubs
+# The tests in tests/ (run with ../.venv/bin/python -m pytest tests).
+pytest
 # field_check/build.py --local reads the local Supabase database.
 psycopg[binary]

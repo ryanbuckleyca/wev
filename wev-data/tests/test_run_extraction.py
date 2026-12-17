@@ -15,8 +15,11 @@ def extraction(monkeypatch):
     # The scraper's model code is not needed to judge the answers.
     factory = types.ModuleType("llm.factory")
     vars(factory).update(get_unified_processor=None)
+    cooldown = types.ModuleType("llm.cooldown")
+    vars(cooldown).update(DailyQuotaExhaustedError=type("DailyQuotaExhaustedError", (Exception,), {}))
     monkeypatch.setitem(sys.modules, "llm", types.ModuleType("llm"))
     monkeypatch.setitem(sys.modules, "llm.factory", factory)
+    monkeypatch.setitem(sys.modules, "llm.cooldown", cooldown)
     monkeypatch.setattr(sys, "path", list(sys.path))  # the module adds the scraper's path
     spec = importlib.util.spec_from_file_location(
         "run_extraction_under_test", HERE / "skill_check" / "run_extraction.py"
@@ -49,3 +52,22 @@ def test_a_broken_answer_is_left_out_of_the_run(extraction, monkeypatch):
     monkeypatch.setattr(extraction, "_GROUNDED", None)
     jobs = [{"id": "broken", "description": LONG}, {"id": "empty", "description": LONG}]
     assert list(extraction.run("v", jobs)) == ["empty"]
+
+
+def test_quota_running_out_keeps_the_answers_so_far(extraction, monkeypatch):
+    jobs = [{"id": f"j{n}", "description": LONG} for n in range(4)]
+    calls = []
+
+    class Processor:
+        def process_jobs(self, batch):
+            calls.append(batch)
+            if len(calls) > 1:
+                raise extraction.DailyQuotaExhaustedError("all keys used")
+            return {"results": [{"skills_raw": []} for _ in batch], "provider": "test"}
+
+    monkeypatch.setattr(extraction, "BATCH", 2)
+    monkeypatch.setattr(extraction, "get_unified_processor", Processor)
+    monkeypatch.setattr(extraction, "kept_skills", lambda raw, text: [])
+    out = extraction.run("v6", jobs)
+    assert sorted(out) == ["j0", "j1"]
+    assert len(calls) == 2  # stopped after the quota error

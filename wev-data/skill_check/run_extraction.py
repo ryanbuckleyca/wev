@@ -32,6 +32,7 @@ sys.path.insert(0, os.environ.get("WEV_SCRAPER") or str(REPO / "wev-scraper"))
 # wev-data after the scraper, so the scraper's own modules (settings) win.
 sys.path.insert(1, str(HERE.parent))
 
+from llm.cooldown import DailyQuotaExhaustedError  # noqa: E402
 from llm.factory import get_unified_processor  # noqa: E402
 from skill_shape import skill_items, skill_names  # noqa: E402
 
@@ -100,7 +101,15 @@ def run(variant: str, jobs: list[dict]) -> dict:
         print(
             f"  {variant}: batch {start // BATCH + 1} of {(len(jobs) + BATCH - 1) // BATCH}"
         )
-        result = processor.process_jobs(batch)
+        try:
+            result = processor.process_jobs(batch)
+        except DailyQuotaExhaustedError as exc:
+            # Keep what was answered; the save step decides whether it may
+            # replace a fuller saved run.
+            left = len(jobs) - start
+            print(f"    daily quota used up ({exc}); stopping with {left} postings not asked")
+            failed += left
+            break
         answers = result.get("results", [])
         if result.get("error") or len(answers) != len(batch):
             print(f"    failed: {result.get('error') or 'wrong number of answers'}")
