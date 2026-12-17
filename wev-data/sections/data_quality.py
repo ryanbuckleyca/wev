@@ -147,6 +147,8 @@ HOW ACCURATE ARE THE SKILLS?
             print(f"  {labels[language]}: not measured yet\n")
             continue
         print(f"  {labels[language]} ({result.postings} checked)")
+        if result.no_text:
+            print(f"    ({result.no_text} with no posting text, left out of the word-check figures)")
         print(
             f"    Listed skills that are real:   {result.precision_after.describe('skills')}"
         )

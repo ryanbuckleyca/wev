@@ -18,7 +18,7 @@ ORDER = ["States pay", "No pay stated"]
 
 def main() -> None:
     rows = (
-        (common.job_sector(j), ORDER[0] if common.pay_dollars(j) is not None else ORDER[1])
+        (common.job_sector(j), ORDER[0] if j.get("min_value") is not None else ORDER[1])
         for j in common.sse_jobs()
         if common.employment_type(j) != "volunteer"
     )

@@ -91,8 +91,10 @@ FIELD_COLUMNS = {
     "org SSE": ("is_sse", "sse_rating"),
     "sector": ("sector_id",),
     "governance": ("governance_subtype", "governance_category"),
-    "mission": ("mission_statement", "mission_statement_en", "mission_statement_fr"),
-    "org description": ("description", "description_en", "description_fr"),
+    # Only the column the page shows: catch-up can fill a translation alone,
+    # and that run did not write the text being judged.
+    "mission": ("mission_statement",),
+    "org description": ("description",),
     "work values": ("values_list", "values_raw"),
 }
 
@@ -322,8 +324,11 @@ def migrate(old: str, new: str) -> str:
             empty = _section(out, title)
             head = f"## {title}\n\n{empty}\n\n" if empty else f"## {title}\n\n"
             out = out.replace(head, f"## {title}\n\n{body}\n\n", 1)
-    for flag in ("reviewed", "employer reviewed"):
-        if re.search(rf"^{flag}: yes$", old, re.M):
+    # A part stays confirmed only if every answer in it kept its verdict: a
+    # changed answer or a new line comes back as "?" and needs a person again.
+    for flag, title in (("reviewed", "From the posting"), ("employer reviewed", "About the employer")):
+        settled = not re.search(r"^- \?: ", _section(out, title), re.M)
+        if settled and re.search(rf"^{flag}: yes$", old, re.M):
             out = out.replace(f"\n{flag}: no\n", f"\n{flag}: yes\n", 1)
     return out
 

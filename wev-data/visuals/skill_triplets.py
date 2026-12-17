@@ -3,14 +3,14 @@
 Run from the repo root: .venv/bin/python wev-data/visuals/skill_triplets.py [--top N]
 """
 
-from collections import Counter
 
 import common
 
 
 def main(top: int | None = common.DEFAULT_TOP) -> None:
     common.bar_chart(
-        Counter({" + ".join(k): v for k, v in common.combination_counts(3).items()}),
+        common.combination_counts(3),
+        label=lambda group: " + ".join(group),
         title=f"{common.top_words(top)}Most Frequent Skill Triplets in SSE Job Listings",
         xlabel="Number of Co-occurrences",
         ylabel="Skill Triplet",

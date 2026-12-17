@@ -77,6 +77,7 @@ class SkillAccuracy:
     translated: Share = field(
         default_factory=lambda: Share(0, 0)
     )  # real skills in the other language
+    no_text: int = 0  # postings with no text to word-check; left out of the "after" shares
 
 
 def _header(text: str) -> str:
@@ -86,6 +87,12 @@ def _header(text: str) -> str:
 def _section(text: str, title: str) -> str:
     match = re.search(rf"^## {re.escape(title)}\n(.*?)(?=^## |\Z)", text, re.S | re.M)
     return match.group(1) if match else ""
+
+
+def _posting_text(text: str) -> str:
+    """The posting text saved in the review file when it was sampled."""
+    match = re.search(r"```text\n(.*?)\n?```", _section(text, "Posting"), re.S)
+    return match.group(1).strip() if match else ""
 
 
 def _reviewed(path: Path) -> bool:
@@ -125,34 +132,38 @@ def skill_accuracy(
             for line in _section(text, "Skills the model missed").splitlines()
             if line.startswith("- ")
         )
-        kept = {
-            s.lower()
-            for s in grounded_skills(
-                [s for _, s in verdicts],
-                descriptions.get(posting_id.group(1), ""),
-                alternatives=translations,
-            )
-            or []
-        }
+        # The backup's text, else the text saved with the review. With neither,
+        # the word check would keep every skill, so "after" is not measured.
+        posting = (descriptions.get(posting_id.group(1)) or "").strip() or _posting_text(text)
         r = result[language.group(1)]
         r.postings += 1
         real = [s for v, s in verdicts if v != "wrong"]
-        real_kept = [s for s in real if s.lower() in kept]
         r.precision_before = Share(
             r.precision_before.hits + len(real),
             r.precision_before.total + len(verdicts),
         )
-        r.precision_after = Share(
-            r.precision_after.hits + len(real_kept),
-            r.precision_after.total + sum(1 for _, s in verdicts if s.lower() in kept),
-        )
         r.recall_before = Share(
             r.recall_before.hits + len(real), r.recall_before.total + len(real) + missed
         )
-        r.recall_after = Share(
-            r.recall_after.hits + len(real_kept),
-            r.recall_after.total + len(real) + missed,
-        )
+        if posting:
+            kept = {
+                s.lower()
+                for s in grounded_skills(
+                    [s for _, s in verdicts], posting, alternatives=translations
+                )
+                or []
+            }
+            real_kept = [s for s in real if s.lower() in kept]
+            r.precision_after = Share(
+                r.precision_after.hits + len(real_kept),
+                r.precision_after.total + sum(1 for _, s in verdicts if s.lower() in kept),
+            )
+            r.recall_after = Share(
+                r.recall_after.hits + len(real_kept),
+                r.recall_after.total + len(real) + missed,
+            )
+        else:
+            r.no_text += 1
         r.translated = Share(
             r.translated.hits + sum(1 for v, _ in verdicts if v == "translated"),
             r.translated.total + len(real),
