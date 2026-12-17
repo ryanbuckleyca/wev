@@ -2,8 +2,11 @@
 r"""Find job ads reposted under a new id, and remove the older copies.
 
 Boards like Work in Nonprofits repost the same ad every few weeks under a new
-listing id. The save-time check only compares postings within 21 days, so the
-copies pile up: one job counted three or five times in every chart.
+listing id, and the same ad can run on two boards. Before save_job updated the
+one row for a job (utils.db._find_same_job), the copies piled up: one job
+counted three or five times in every chart. This removes the copies already
+saved, on any board; each removed copy's links move to the kept job in
+job_sightings, so the count of jobs per board is unchanged.
 
 A repost is the same employer and the same role title, not in a different
 city (a different city is a separate opening). The newest copy is kept: its
@@ -16,8 +19,10 @@ link is the one still live. Two steps, so a person sees everything first:
      ones that really are the same job. Unconfirmed ones are never removed.
      Copies that differ only in wording and are at least 95% alike come
      pre-marked "confirmed": true; set false on any that are separate jobs.
-2. Apply: --apply-plan <that .json> deletes the older copies (their skills
-   and matches go with them). A copy is skipped if its kept copy is gone or
+2. Apply: --apply-plan <that .json> moves each older copy's sightings to the
+   kept job, then deletes the copy (its skills and matches go with it). Run
+   the job_sightings migration first. Hiring rounds (jobs.posting_rounds) are
+   not worked out for copies already saved; they count from now on. A copy is skipped if its kept copy is gone or
    either has changed since the plan (listing_url or date_posted).
 
 Usage (from wev-scraper/):
@@ -238,6 +243,10 @@ def apply_plan(path: Path) -> int:
             print(f"  skipped {e['remove']['id']} ({e['title']}): changed or gone since the plan")
             skipped += 1
             continue
+        # Keep the copy's links (and so its board's count) on the job we keep.
+        supabase.table("job_sightings").update({"job_id": e["keep"]["id"]}).eq(
+            "job_id", e["remove"]["id"]
+        ).execute()
         supabase.table("jobs").delete().eq("id", e["remove"]["id"]).execute()
         removed += 1
     print(f"Removed {removed} older copies; skipped {skipped}; left {left} unconfirmed.")

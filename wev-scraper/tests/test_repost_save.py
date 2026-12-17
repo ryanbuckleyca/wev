@@ -1,13 +1,14 @@
-"""save_job: the same ad reposted under a new listing id refreshes the row we have."""
+"""save_job: the same job under another link updates the one row we have."""
 
 from unittest.mock import MagicMock, patch
 
 from utils import db
 
 DESC = "We are hiring a child and youth care worker to support young people in our group homes. " * 3
+NEW_URL = "https://board.example/jobs/113372"
 
 
-def _job(url="https://board.example/jobs/113372", day="2026-12-01", desc=DESC, wage="$26.49/hour", city="Edmonton"):
+def _job(url=NEW_URL, day="2026-12-01", desc=DESC, wage="$26.49/hour", city="Edmonton"):
     return {
         "organization": "MpowR", "job_title": "Child/Youth Care Worker", "listing_url": url,
         "location": f"{city}, AB", "municipality": city, "province": "AB", "description": desc,
@@ -15,60 +16,111 @@ def _job(url="https://board.example/jobs/113372", day="2026-12-01", desc=DESC, w
     }
 
 
-def _row(url="https://board.example/jobs/112374", day="2026-09-04", desc=DESC, pay=2649, city="Edmonton"):
+def _row(url="https://board.example/jobs/112374", day="2026-11-04", desc=DESC, pay=2649, city="Edmonton"):
     return {
         "id": "old", "job_title": "Child/Youth Care Worker", "listing_url": url, "date_posted": day,
         "description": desc, "employment_type": "full_time", "municipality": city, "province": "AB",
         "location": f"{city}, AB", "unit_text": "HOUR", "min_value": pay, "max_value": None,
-        "source_id": "winp",
+        "source_id": "winp", "posting_rounds": 1,
     }
 
 
 def _client(rows):
     client = MagicMock()
     query = MagicMock()
-    for name in ("select", "eq", "order", "limit", "lt"):
+    for name in ("select", "eq", "order", "limit", "lt", "upsert"):
         getattr(query, name).return_value = query
     query.execute.return_value = MagicMock(data=rows)
     client.table.return_value = query
     return client
 
 
-def test_the_same_ad_at_any_date_is_a_repost():
-    with patch.object(db, "supabase", _client([_row()])):
-        assert db._find_repost_of(_job(), organization_id="o1", source_id="winp")["id"] == "old"
+def _find(row):
+    with patch.object(db, "supabase", _client([row])):
+        return db._find_same_job(_job(), organization_id="o1")
 
 
-def test_a_changed_pay_description_or_city_is_not_a_repost():
-    for row in (_row(pay=2800), _row(desc=DESC + " New: evening shifts."), _row(city="Wetaskiwin")):
-        with patch.object(db, "supabase", _client([row])):
-            assert db._find_repost_of(_job(), organization_id="o1", source_id="winp") is None
+def test_the_same_ad_on_any_board_is_the_same_job():
+    row, changed = _find(_row())
+    assert row["id"] == "old" and changed is False
+    assert _find({**_row(), "source_id": "charityvillage"})[0]["id"] == "old"
 
 
-def test_the_same_ad_on_another_board_is_not_a_repost():
-    with patch.object(db, "supabase", _client([_row()])):
-        assert db._find_repost_of(_job(), organization_id="o1", source_id="charityvillage") is None
+def test_edited_text_is_the_same_job_with_changed_text():
+    row, changed = _find(_row(desc=DESC + " New: evening shifts."))
+    assert row["id"] == "old" and changed is True
 
 
-def test_the_same_link_is_not_a_repost():
-    with patch.object(db, "supabase", _client([_row(url="https://board.example/jobs/113372")])):
-        assert db._find_repost_of(_job(), organization_id="o1", source_id="winp") is None
+def test_uncertain_matches_are_not_the_same_job():
+    other_text = "Our finance team needs a bookkeeper for payroll, invoicing and month-end close. " * 3
+    for row in (_row(pay=2800), _row(city="Wetaskiwin"), _row(desc=other_text), _row(url=NEW_URL)):
+        assert _find(row) == (None, False)
 
 
-def test_refresh_moves_link_and_date_forward_only():
+def _update(existing, job, *, text_changed=False):
     client = _client([])
     with patch.object(db, "supabase", client):
-        assert db._refresh_repost(_row(), _job()) == {"listing_url": "https://board.example/jobs/113372", "date_posted": "2026-12-01"}
-        assert db._refresh_repost(_row(day="2026-12-05"), _job()) is None
+        return db._update_same_job(existing, job, "board-2", text_changed=text_changed), client
+
+
+def test_update_moves_link_board_and_date_forward_only():
+    update, _ = _update(_row(), _job())
+    assert update == {"listing_url": NEW_URL, "source_id": "board-2", "date_posted": "2026-12-01"}
+    update, client = _update(_row(day="2026-12-05"), _job())
+    assert update is None
+    client.table.return_value.update.assert_not_called()
+    # The older link is still recorded as a sighting of the job.
+    client.table.assert_called_with("job_sightings")
+    assert client.table.return_value.upsert.call_args.args[0]["job_id"] == "old"
+
+
+def test_update_moves_the_close_date_later_only():
+    stored = {**_row(), "close_date": "2026-12-20"}
+    assert "close_date" not in _update(stored, {**_job(), "close_date": "2026-12-10"})[0]
+    assert _update(stored, {**_job(), "close_date": "2026-12-31"})[0]["close_date"] == "2026-12-31"
+    assert _update(_row(), {**_job(), "close_date": "2026-12-10"})[0]["close_date"] == "2026-12-10"
+
+
+def test_back_after_more_than_60_days_is_a_new_hiring_round():
+    assert "posting_rounds" not in _update(_row(day="2026-10-15"), _job())[0]
+    assert _update(_row(day="2026-09-04"), _job())[0]["posting_rounds"] == 2
+
+
+def test_changed_text_replaces_the_description_and_is_read_again():
+    job = _job(desc=DESC + " New: evening shifts.")
+    update = _update(_row(), job, text_changed=True)[0]
+    assert update["description"] == job["description"]
+    assert all(update[c] is None for c in ("summary", "skills_raw", "language_required"))
+    # jobs.language is NOT NULL; the summary pass reads it again.
+    assert "language" not in update
+
+
+def _save(same, changed=False):
+    client = _client([])
+    with patch.object(db, "supabase", client), \
+         patch.object(db, "_find_same_job", return_value=(same, changed)), \
+         patch.object(db, "_find_confident_near_duplicate", return_value=None), \
+         patch.object(db, "_link_seen", return_value=None), \
+         patch("utils.job_quality.review_hold_reason", return_value=None), \
+         patch("utils.job_quality.insert_completeness_issues", return_value=[]):
+        return db.save_job(_job(), "board-2"), client
 
 
 @patch("utils.db.is_truthy_env", return_value=False)
 @patch("utils.db._find_existing_job", return_value=None)
-def test_save_job_refreshes_instead_of_inserting(_find, _env):
-    client = _client([])
-    with patch.object(db, "supabase", client), patch.object(db, "_find_repost_of", return_value=_row()), \
-         patch("utils.job_quality.review_hold_reason", return_value=None), \
-         patch("utils.job_quality.insert_completeness_issues", return_value=[]):
-        assert db.save_job(_job(), "source-1") == ("reposted", None)
+def test_save_job_updates_instead_of_inserting(_find_existing, _env):
+    result, client = _save(_row())
+    assert result == ("reposted", None)
     client.table.return_value.insert.assert_not_called()
-    client.table.return_value.update.assert_called_once_with({"listing_url": "https://board.example/jobs/113372", "date_posted": "2026-12-01"})
+    result, client = _save(_row(), changed=True)
+    # Changed text: returned as updated so the scrape run reads it again.
+    assert result == ("updated", "old")
+    client.table.return_value.insert.assert_not_called()
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+def test_a_link_seen_before_is_skipped(_find_existing, _env):
+    with patch.object(db, "supabase", _client([])), \
+         patch.object(db, "_link_seen", return_value={"job_id": "old"}):
+        assert db.save_job(_job(), "board-2") == ("skipped", None)

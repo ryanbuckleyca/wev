@@ -59,20 +59,24 @@ def test_save_job_returns_tuple_on_insert(mock_sb, mock_row, mock_find, mock_nea
 @patch("utils.db._find_existing_job", return_value=None)
 @patch("utils.db._job_row", return_value={"job_title": "Test Job"})
 @patch("utils.db.supabase")
-def test_save_job_skips_confident_near_duplicate(mock_sb, mock_row, mock_find, mock_near, mock_env):
-    """Cover save job skips confident near duplicate."""
+def test_save_job_updates_a_confident_near_duplicate(mock_sb, mock_row, mock_find, mock_near, mock_env):
+    """A confident near-duplicate is the same job: its row moves to the new link, no insert."""
+    job = _make_job()
     mock_near.return_value = {
         "id": "existing-near",
         "listing_url": "https://ecoworks.eco.ca/jobs/111",
+        "date_posted": "2026-02-20",
+        "description": job["description"],
     }
     from utils.db import save_job
 
-    job = _make_job()
     status, job_id = save_job(job, "source-id")
-    assert status == "skipped"
+    assert status == "reposted"
     assert job_id is None
     mock_sb.table.return_value.insert.assert_not_called()
-    # organization_id comes from resolver (None without one); source_id is fixed.
+    mock_sb.table.return_value.update.assert_called_once_with(
+        {"listing_url": job["listing_url"], "source_id": "source-id", "date_posted": "2026-03-01"}
+    )
     mock_near.assert_called_once_with(
         job, organization_id=ANY, source_id="source-id"
     )

@@ -73,6 +73,9 @@ def test_apply_deletes_plain_and_confirmed_copies_only(tmp_path):
         assert remove_reposts.apply_plan(_plan(tmp_path, plain, unconfirmed)) == 0
     deleted = [c.args for c in client.table.return_value.delete.return_value.eq.call_args_list]
     assert deleted == [("id", "a")]
+    # The copy's links move to the kept job before it is deleted.
+    client.table.return_value.update.assert_called_once_with({"job_id": "b"})
+    client.table.return_value.update.return_value.eq.assert_called_once_with("job_id", "a")
 
 
 def test_apply_skips_a_copy_changed_since_the_plan(tmp_path):

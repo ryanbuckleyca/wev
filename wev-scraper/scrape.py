@@ -309,6 +309,13 @@ class ScraperOrchestrator:
             _log(f"Found {len(urls)} existing URLs in database.")
         except Exception as e:
             _log(f"Warning: Error fetching existing jobs: {e}")
+        # Older links of jobs we have (the row moved to a newer link or board):
+        # known too, so their pages aren't fetched again.
+        try:
+            for sighting in fetch_all_rows("job_sightings", "listing_url"):
+                add_url_dedup_variants(sighting.get("listing_url"), urls)
+        except Exception as e:
+            _log(f"Warning: Error fetching job_sightings links: {e}")
         return urls
 
     _TRANSIENT_ERROR_SIGNALS = (
