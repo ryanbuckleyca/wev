@@ -17,6 +17,10 @@ ALTER TABLE public.jobs
   ALTER COLUMN updated_at SET DEFAULT now(),
   ALTER COLUMN updated_at SET NOT NULL;
 
+-- jobs is readable column by column (extra stays private); a new column needs
+-- its grant, and matched_jobs selects every jobs column.
+SELECT public.maintain_jobs_public_column_grants();
+
 COMMENT ON COLUMN public.jobs.updated_at IS
   'When the row last changed; set by trigger jobs_set_updated_at on every update. Not for ordering listings (backfills touch many rows): use date_posted.';
 
