@@ -15,6 +15,7 @@ from dataset import Dataset
 from governance_names import category_name
 from measures import distinctive_skills, family_by_group
 from measures.sector_specialization import sector_profiles
+from sector_names import is_small, sector_name
 from measures.skill_counts import count_skills
 from naming import SkillNamer
 from settings import MIN_SAMPLE_SIZE, SIGNIFICANCE_LEVEL
@@ -207,18 +208,19 @@ INTERPRETING THE PATTERNS:
 NOTE: The 80% threshold is a practical rule of thumb. A skill appearing in
 80%+ of one sector and only 20% elsewhere is clearly sector-specific.
 
-We only analyze sectors with 30+ jobs to ensure reliability.
+Every sector is listed; those with fewer than 30 jobs are marked small sample,
+since a few postings make these measures unreliable.
 """)
 
     if n_jobs_with_sector >= MIN_SAMPLE_SIZE:
         profiles = sector_profiles(
             jobs_with_sector,
-            list(sector_counts.head(10).index),
+            list(sector_counts.index),
             skill_freq,
-            MIN_SAMPLE_SIZE,
+            1,
         )
 
-        print(f"\nSector Specialization Metrics (sectors with {MIN_SAMPLE_SIZE}+ jobs)")
+        print("\nSector Specialization Metrics (every sector)")
         print("-" * 80)
         print(
             f"{'Sector':<40} {'Avg Skills/Job':<15} {'% Exclusive':<15} {'Total Skills'}"
@@ -231,12 +233,17 @@ We only analyze sectors with 30+ jobs to ensure reliability.
                     profile.exclusivity_pct,
                     profile.distinct_skills,
                 )
-                sector_short = sector[:38] if len(sector) > 38 else sector
+                name = str(sector_name(sector))
+                # Cut first, then mark, so a long small-sector name keeps its *.
+                sector_short = name[:36] if len(name) > 36 else name
+                if is_small(int(sector_counts[sector])):
+                    sector_short += " *"
                 print(
                     f"{sector_short:<40} {avg_skills:<15.1f} {exclusivity:<15.1f} {total_skills}"
                 )
+            print(f"* small sample: fewer than {MIN_SAMPLE_SIZE} postings.")
         else:
-            print("No sectors meet minimum sample size requirement.")
+            print("No sectors to profile.")
     else:
         print(
             f"\nInsufficient data for sector specialization analysis (n={n_jobs_with_sector})."

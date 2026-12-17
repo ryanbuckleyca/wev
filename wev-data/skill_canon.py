@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -464,12 +465,35 @@ def _crosslang_candidates(phrases, vectors, languages, counts, same_group=None):
     return proposals
 
 
+def _write_text_atomic(path: Path, text: str) -> None:
+    """Write `text` to `path` so a failed write leaves the old file as it was.
+
+    The text goes to a temporary file next to `path`, which replaces `path`
+    only once it is fully written; on any failure the temporary file is
+    removed and the old file is untouched.
+    """
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        # mkstemp makes the file private; keep the permissions the old one had.
+        os.chmod(temp, path.stat().st_mode & 0o777 if path.exists() else 0o644)
+        os.replace(temp, path)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+
+
 def _review_crosslang(proposals, path: Path = CROSSLANG_PATH):
     """Merge new proposals into the review file and return the verdicts.
 
     Decisions already recorded are left exactly as they are; new pairs are
     appended with a null decision, which means "do nothing yet". Nothing is
     merged on the strength of similarity alone.
+
+    With `proposals` None (no embeddings this run) the saved verdicts are
+    still returned, but the file is only read: there is no fresh evidence to
+    record.
     """
     existing = json.loads(path.read_text()) if path.exists() else {}
     decisions = {
@@ -478,7 +502,7 @@ def _review_crosslang(proposals, path: Path = CROSSLANG_PATH):
         if entry.get("en") and entry.get("fr")
     }
 
-    for proposal in proposals:
+    for proposal in proposals or []:
         key = (proposal["en"], proposal["fr"])
         if key in decisions:
             # Refresh the evidence, keep the verdict.
@@ -491,7 +515,10 @@ def _review_crosslang(proposals, path: Path = CROSSLANG_PATH):
     ordered = sorted(
         decisions.values(), key=lambda e: -(e.get("en_jobs", 0) + e.get("fr_jobs", 0))
     )
-    path.write_text(
+    if proposals is None:
+        return _verdicts(ordered)
+    _write_text_atomic(
+        path,
         json.dumps(
             {
                 "_comment": (
@@ -507,12 +534,16 @@ def _review_crosslang(proposals, path: Path = CROSSLANG_PATH):
             ensure_ascii=False,
             indent=2,
         )
-        + "\n"
+        + "\n",
     )
+    return _verdicts(ordered)
 
-    approved = [(e["en"], e["fr"]) for e in ordered if e.get("decision") == "merge"]
-    rejected = [e for e in ordered if e.get("decision") == "reject"]
-    pending = [e for e in ordered if e.get("decision") not in ("merge", "reject")]
+
+def _verdicts(entries):
+    """(approved pairs, rejected entries, undecided entries) from the review file."""
+    approved = [(e["en"], e["fr"]) for e in entries if e.get("decision") == "merge"]
+    rejected = [e for e in entries if e.get("decision") == "reject"]
+    pending = [e for e in entries if e.get("decision") not in ("merge", "reject")]
     return approved, rejected, pending
 
 
@@ -735,6 +766,11 @@ class SkillCanonicalizer:
     def aliases(self, canonical: str) -> list[str]:
         return self._aliases.get(canonical, [])
 
+    def written(self, phrase: str) -> bool:
+        """True when employers wrote this wording; a hand-picked skill name
+        (skill_synonym_overrides.json "name") may not be one of theirs."""
+        return normalize_phrase(phrase) in self._mapping
+
     def apply(self, raw_skills) -> list[str]:
         """Canonicalize one job's skill list, dropping duplicates created by the merge."""
         if not isinstance(raw_skills, (list, tuple)):
@@ -847,6 +883,9 @@ def build_canonicalizer(
     approved_crosslang: list[tuple[str, str]] = []
     mapping = resolve([])
 
+    # Saved verdicts apply on every run. Embeddings are needed only to find new
+    # pairs and refresh their similarity; without them the file is just read.
+    proposals = None
     if vectors is not None:
         detector = detector or PhraseLanguageDetector()
         phrase_language = {
@@ -859,19 +898,22 @@ def build_canonicalizer(
             counts,
             same_group=lambda a, b: mapping[a] == mapping[b],
         )
-        approved_crosslang, rejected_crosslang, pending_crosslang = _review_crosslang(
-            proposals
-        )
-        # A pair somebody ruled out must not come back through any other route.
-        splits.update(frozenset({e["en"], e["fr"]}) for e in rejected_crosslang)
-        if approved_crosslang or rejected_crosslang:
-            mapping = resolve(approved_crosslang)
+    approved_crosslang, rejected_crosslang, pending_crosslang = _review_crosslang(
+        proposals
+    )
+    # A pair somebody ruled out must not come back through any other route.
+    splits.update(
+        frozenset({normalize_phrase(e["en"]), normalize_phrase(e["fr"])})
+        for e in rejected_crosslang
+    )
+    if approved_crosslang or rejected_crosslang:
+        mapping = resolve(approved_crosslang)
 
-        if verbose:
-            print(
-                f"  Cross-language review: {len(approved_crosslang)} approved merges applied, "
-                f"{len(pending_crosslang)} pairs awaiting a decision in {CROSSLANG_PATH.name}."
-            )
+    if verbose:
+        print(
+            f"  Cross-language review: {len(approved_crosslang)} approved merges applied, "
+            f"{len(pending_crosslang)} pairs awaiting a decision in {CROSSLANG_PATH.name}."
+        )
 
     mapping = _apply_names(mapping, names)
 

@@ -3,8 +3,8 @@
 "States pay" means the posting gives an amount (min_value). Wage text with no
 amount ("N/A", "depends on experience") counts as no pay stated, even though
 the database's has_compensation flag is true for it. Volunteer postings are
-left out (they have no pay to state). Sectors with
-fewer than settings.MIN_SAMPLE_SIZE postings are left out.
+left out (they have no pay to state). Every sector is shown; those with
+fewer than settings.MIN_SAMPLE_SIZE postings are labelled small sample.
 
 Run from the repo root: .venv/bin/python wev-data/visuals/pay_transparency_by_sector.py
 """

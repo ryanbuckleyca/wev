@@ -1,7 +1,7 @@
 """Employment types in each sector (cleaned as the scraper cleans them; unknown left out).
 
-Sectors with fewer than settings.MIN_SAMPLE_SIZE postings with a known type
-are left out.
+Every sector is shown; those with fewer than
+settings.MIN_SAMPLE_SIZE postings are labelled small sample.
 
 Run from the repo root: .venv/bin/python wev-data/visuals/contract_type_by_sector.py
 """

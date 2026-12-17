@@ -66,6 +66,11 @@ and what they mean - not just what the findings are.
     print("-" * 80)
     print(f"SSE job postings analyzed: {n_jobs:,}")
     print(
+        f"Reposts counted once: {data.n_reposts:,} older copies of an SSE ad reposted"
+        " under a new listing id (same employer, title, city and pay) left out;"
+        " non-SSE postings are counted the same way"
+    )
+    print(
         f"Jobs linked to known organizations: {n_jobs_with_org:,} ({100 * n_jobs_with_org / n_jobs:.1f}%)"
     )
     sse_orgs = orgs_df[orgs_df["is_sse"].eq(True)]

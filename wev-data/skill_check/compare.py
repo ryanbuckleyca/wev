@@ -1,7 +1,10 @@
 """Compare extraction runs on the sample postings.
 
 Reads skill_check/runs/*.json (from run_extraction.py), plus the skills
-currently stored for each posting, and reports for each:
+currently stored for each posting, and reports for each. The stored skills
+appear twice: "stored" as production saved them (unsupported labels kept,
+marked unverified) and "stored-wc" after the same word check the saved runs
+get, so the runs are compared with a baseline measured the same way:
 
     skills per posting   how many skills a posting gets on average
     empty postings       postings left with no skills (fine for thin ads)
@@ -118,16 +121,21 @@ def main() -> None:
         [jobs[i].get("language") for i in sample],
     )
 
-    runs = {"stored": {i: skill_names(jobs[i].get("skills_raw")) for i in sample}}
+    def checked(raw, i):
+        return grounded_skills(skill_items(raw), jobs[i].get("description") or "") or []
+
+    runs = {
+        "stored": {i: skill_names(jobs[i].get("skills_raw")) for i in sample},
+        "stored-wc": {i: checked(jobs[i].get("skills_raw"), i) for i in sample},
+    }
     for path in sorted(RUNS.glob("*.json")):
         saved = json.loads(path.read_text())
         runs[path.stem] = {
-            i: grounded_skills(skill_items(e.get("raw")), jobs[i].get("description") or "") or []
-            for i, e in saved.items()
+            i: checked(e.get("raw"), i) for i, e in saved.items()
         }
 
     print(
-        f"{'run':<8} {'postings':>8} {'skills/post':>11} {'empty':>6} {'in text':>8} "
+        f"{'run':<16} {'postings':>8} {'skills/post':>11} {'empty':>6} {'in text':>8} "
         f"{'EN in FR':>9} {'wrong back':>11} {'reviewed found':>15}"
     )
     for name, skills_by_id in runs.items():
@@ -153,7 +161,7 @@ def main() -> None:
         real = [(r, s) for r in reviewed for s in r["real"]]
         found = sum(any(similar(s, k) for k in skills_by_id[r["id"]]) for r, s in real)
         print(
-            f"{name:<8} {len(ids):>8} {total / max(len(ids), 1):>11.1f} {empty:>6} "
+            f"{name:<16} {len(ids):>8} {total / max(len(ids), 1):>11.1f} {empty:>6} "
             f"{100 * grounded / max(total, 1):>7.0f}% {100 * english / max(len(fr_skills), 1):>8.0f}% "
             f"{wrong_back:>5} of {len(wrong):<4} {100 * found / max(len(real), 1):>14.0f}%"
         )

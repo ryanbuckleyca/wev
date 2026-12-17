@@ -52,9 +52,21 @@ _POSTING_TEXT = _optional("utils.job_quality", "posting_text")
 _MIN_CHARS = _optional("utils.job_quality", "MIN_POSTING_CHARS") or 0
 
 
+def is_thin(description: str) -> bool:
+    """Too short for the scraper to store skills, whatever the model says."""
+    return bool(_POSTING_TEXT) and len(_POSTING_TEXT(description)) < _MIN_CHARS
+
+
+def answered(raw, description: str) -> bool:
+    """A usable skills_raw: a list, even an empty one. A missing or broken one
+    is no answer, not "no skills", except on a thin posting, which keeps none
+    either way."""
+    return isinstance(raw, list) or is_thin(description)
+
+
 def kept_skills(raw, description: str):
     """The skills the scraper would store for this answer."""
-    if _POSTING_TEXT and len(_POSTING_TEXT(description)) < _MIN_CHARS:
+    if is_thin(description):
         return []
     return _GROUNDED(skill_items(raw), description) if _GROUNDED else skill_names(raw)
 
@@ -102,13 +114,17 @@ def run(variant: str, jobs: list[dict]) -> dict:
                 continue
             raw = answer.get("skills_raw")
             description = job.get("description") or ""
+            if not answered(raw, description):
+                # Counting it as "no skills" could let this run replace a fuller one.
+                failed += 1
+                continue
             out[job["id"]] = {
                 "raw": raw,
                 "kept": kept_skills(raw, description),
                 "provider": provider,
             }
     if failed:
-        print(f"    {failed} postings got no answer (call failed); they are left out")
+        print(f"    {failed} postings got no usable answer; they are left out")
     return out
 
 
