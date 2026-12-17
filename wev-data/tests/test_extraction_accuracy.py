@@ -45,3 +45,9 @@ def test_no_text_anywhere_leaves_the_word_check_unmeasured(tmp_path, monkeypatch
     assert result.no_text == 1
     assert result.precision_after.total == 0
     assert result.precision_before.total == 2
+
+
+def test_a_heading_inside_the_saved_posting_is_kept(tmp_path, monkeypatch):
+    result = _accuracy(tmp_path, monkeypatch, "About us\n\n## Requirements\n\nBudgeting skills.")
+    assert result.no_text == 0
+    assert (result.precision_after.hits, result.precision_after.total) == (1, 1)

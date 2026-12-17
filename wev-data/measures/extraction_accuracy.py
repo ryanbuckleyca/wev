@@ -90,8 +90,12 @@ def _section(text: str, title: str) -> str:
 
 
 def _posting_text(text: str) -> str:
-    """The posting text saved in the review file when it was sampled."""
-    match = re.search(r"```text\n(.*?)\n?```", _section(text, "Posting"), re.S)
+    """The posting text saved in the review file when it was sampled.
+
+    The Posting section is the file's last and the text is saved verbatim, so
+    a "## " line inside it is part of the posting: read to the last fence.
+    """
+    match = re.search(r"^## Posting\n.*?```text\n(.*)\n?```", text, re.S | re.M)
     return match.group(1).strip() if match else ""
 
 
