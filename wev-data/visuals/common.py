@@ -133,9 +133,10 @@ def job_organization(job: dict) -> dict:
     return organizations_by_id().get(job.get("organization_id")) or {}
 
 
+@cache
 def all_jobs() -> list[dict]:
-    """Every posting in the backup, SSE or not."""
-    return _backup("jobs")
+    """Every posting in the backup, SSE or not, reposts once."""
+    return drop_reposts(_backup("jobs"), by_sse=True)
 
 
 def job_source(job: dict) -> str:

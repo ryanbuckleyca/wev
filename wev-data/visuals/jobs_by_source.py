@@ -1,6 +1,6 @@
 """Postings from each job board, split into SSE, not SSE and not yet classified.
 
-Counts every posting in the backup, not only SSE ones, so you can see how much
+Counts every posting in the backup (reposts once), not only SSE ones, so you can see how much
 each board contributes and how much of it is social economy. Boards with fewer
 than settings.MIN_SAMPLE_SIZE postings are labelled small sample.
 

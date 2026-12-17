@@ -27,11 +27,13 @@ def _key(job: dict) -> tuple:
     return (employer, _norm(job.get("job_title")), city, pay)
 
 
-def drop_reposts(jobs: list[dict]) -> list[dict]:
-    """The newest copy of each ad, in the input's order."""
+def drop_reposts(jobs: list[dict], *, by_sse: bool = False) -> list[dict]:
+    """The newest copy of each ad, in the input's order. With by_sse, an SSE
+    copy and a non-SSE (or unclassified) copy are never merged, so each group
+    keeps its own count."""
     newest: dict[tuple, dict] = {}
     for job in jobs:
-        key = _key(job)
+        key = (*_key(job), job.get("is_sse")) if by_sse else _key(job)
         held = newest.get(key)
         when = (job.get("date_posted") or "", job.get("scraped_at") or "")
         if held is None or when > (held.get("date_posted") or "", held.get("scraped_at") or ""):

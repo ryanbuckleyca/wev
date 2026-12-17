@@ -131,9 +131,7 @@ def load() -> Dataset:
 
     # One row per ad: reposts under a new listing id count once (reposts.py).
     n_sse_rows = sum(1 for j in jobs if j.get("is_sse") is True)
-    jobs = [j for j in jobs if j.get("is_sse") is not True] + drop_reposts(
-        [j for j in jobs if j.get("is_sse") is True]
-    )
+    jobs = drop_reposts(jobs, by_sse=True)
     jobs_df = pd.DataFrame(jobs)
     orgs_df = pd.DataFrame(organizations)
 
