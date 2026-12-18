@@ -498,10 +498,12 @@ def _build_update_row(job, source_id, existing_data, *, organization_id=None):
     # title/description with empty or placeholder scrape output on override.
     from utils.job_quality import preserve_core_fields_on_empty_scrape
     row = preserve_core_fields_on_empty_scrape(row, existing_data)
-    # Pay a person confirmed stays while the wage text is the same.
+    # Pay a person confirmed stays while the wage text is the same, and a
+    # re-scrape that found no wage text keeps the stored wage and pay.
     notes = (existing_data.get("compensation_meta") or {}).get("notes") or ""
-    if notes.startswith(CONFIRMED_PREFIX) and existing_data.get("wage") == row.get("wage"):
-        for column in ("unit_text", "min_value", "max_value", "hours_per_week", "compensation_meta"):
+    same_wage = existing_data.get("wage") == row.get("wage")
+    if (notes.startswith(CONFIRMED_PREFIX) and same_wage) or not (row.get("wage") or "").strip():
+        for column in ("wage", "unit_text", "min_value", "max_value", "hours_per_week", "compensation_meta"):
             row.pop(column, None)
     # A re-scrape that found no date keeps the stored one.
     for column in ("date_posted", "close_date"):

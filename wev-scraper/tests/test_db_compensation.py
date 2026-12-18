@@ -320,3 +320,11 @@ def test_rescrape_rereads_pay_when_the_wage_text_changed():
     from utils.db import _build_update_row
     row = _build_update_row(_base_job(wage="$82,000 per year"), "src-1", _confirmed("$78-$80,000"))
     assert (row["unit_text"], row["min_value"]) == ("YEAR", 8_200_000)
+
+
+def test_rescrape_without_wage_text_keeps_the_stored_pay():
+    """A scrape that lost the wage text must not wipe pay (a confirmed salary above all)."""
+    from utils.db import _build_update_row
+    row = _build_update_row(_base_job(wage=None), "src-1", _confirmed("$78-$80,000"))
+    for column in ("wage", "unit_text", "min_value", "max_value", "hours_per_week", "compensation_meta"):
+        assert column not in row

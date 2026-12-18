@@ -141,7 +141,7 @@ def run_backfill(batch_size: int = DEFAULT_BATCH_SIZE, dry_run: bool = False, ba
                             "currency": None,
                             "notes": f"extraction_error: {exc}",
                         }
-                    }).eq("id", job_id).execute()
+                    }).eq("id", job_id).is_("compensation_meta", "null").execute()
                 continue
 
             # Check for constraint violations before writing
