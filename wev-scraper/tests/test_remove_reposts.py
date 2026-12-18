@@ -148,6 +148,8 @@ def test_remove_moves_every_page_of_sightings():
     moved = [i for c in table.update.return_value.in_.call_args_list for i in c.args[1]]
     assert moved == first + [remove_reposts.PAGE + 1]
     assert all(c.args[0] == {"job_id": "b"} for c in table.update.call_args_list)
+    # Both batches are sent, not just built: unsent ones would go with the copy.
+    assert table.update.return_value.in_.return_value.execute.call_count == 2
 
 
 def _bookmarks_client(on_copy, on_kept):
