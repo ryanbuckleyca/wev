@@ -29,7 +29,7 @@ reviewed: yes
 
 
 def _accuracy(tmp_path, monkeypatch, saved_text, backup_text=None):
-    write_block(tmp_path / "todo_en-p1.md", "skills", REVIEW.format(id="p1", text=saved_text))
+    write_block(tmp_path / "1-todo_en-p1.md", "skills", REVIEW.format(id="p1", text=saved_text))
     monkeypatch.setattr(extraction_accuracy, "JOBS", tmp_path)
     descriptions = {"p1": backup_text} if backup_text is not None else {}
     return extraction_accuracy.skill_accuracy(descriptions)["en"]

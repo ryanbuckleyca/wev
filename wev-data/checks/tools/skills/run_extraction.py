@@ -81,7 +81,7 @@ BATCH = 10  # same as scripts/unified_post_processor.py
 
 def sample_jobs() -> list[dict]:
     ids = []
-    # By key, not file name: a status prefix (todo_/done_) must not change the batches.
+    # By key, not file name: a status prefix (1-todo_/3-done_) must not change the batches.
     for path in sorted(with_block(POSTINGS, "skills"), key=key_of):
         found = re.search(r"^id: (.*)$", read_block(path, "skills") or "", re.M)
         if found:

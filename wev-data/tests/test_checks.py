@@ -52,16 +52,20 @@ We need a cook.
 
 
 def test_a_file_is_found_by_its_key_whatever_its_status(tmp_path):
-    (tmp_path / "half_fr-abc.md").write_text("x")
-    assert rf.find(tmp_path, "fr-abc") == tmp_path / "half_fr-abc.md"
+    (tmp_path / "2-half_fr-abc.md").write_text("x")
+    assert rf.find(tmp_path, "fr-abc") == tmp_path / "2-half_fr-abc.md"
     assert rf.find(tmp_path, "fr-zzz") is None
-    assert rf.path_for(tmp_path, "fr-zzz").name == "todo_fr-zzz.md"
+    assert rf.path_for(tmp_path, "fr-zzz").name == "1-todo_fr-zzz.md"
+    assert rf.key_of(Path("3-done_1058.md")) == "1058"
+    # The older names without the number are still read.
     assert rf.key_of(Path("done_1058.md")) == "1058"
+    (tmp_path / "half_fr-old.md").write_text("x")
+    assert rf.find(tmp_path, "fr-old") == tmp_path / "half_fr-old.md"
     assert rf.key_of(Path("en-abc.md")) == "en-abc"  # no prefix yet
 
 
 def test_a_block_reads_back_as_the_check_wrote_it(tmp_path):
-    path = tmp_path / "todo_en-j1.md"
+    path = tmp_path / "1-todo_en-j1.md"
     rf.write_block(path, "skills", SKILLS)
     back = rf.read_block(path, "skills")
     assert back is not None
@@ -73,7 +77,7 @@ def test_a_block_reads_back_as_the_check_wrote_it(tmp_path):
 
 
 def test_writing_one_block_leaves_the_others_alone(tmp_path):
-    path = tmp_path / "todo_en-j1.md"
+    path = tmp_path / "1-todo_en-j1.md"
     rf.write_block(path, "skills", SKILLS.replace("reviewed: no", "reviewed: yes"))
     details = details_build.review_file(JOB)
     rf.write_block(path, "details", details)
@@ -105,7 +109,8 @@ def test_sync_renames_files_and_counts_each_block(tmp_path):
     files, blocks = status.sync(tmp_path)
     assert files == {"todo": 1, "half": 0, "done": 1}
     assert blocks == {"skills": [2, 1]}
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["done_en-a.md", "todo_en-b.md"]
+    # An old name is renamed too; work left sorts first.
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["1-todo_en-b.md", "3-done_en-a.md"]
 
 
 def test_the_readme_tables_are_rewritten_between_their_markers(tmp_path, monkeypatch):
@@ -150,7 +155,7 @@ def test_details_score_counts_reviewed_blocks_only(tmp_path):
     text = text.replace("- ?: employment type", "- ok: employment type").replace("- ?: Dental", "- wrong: Dental")
     text = text.replace("## Benefits the model missed\n", "## Benefits the model missed\n\n- Pension plan\n")
     text = text.replace("- your answer: ?", "- your answer: English and French")
-    path = tmp_path / "todo_en-j1.md"
+    path = tmp_path / "1-todo_en-j1.md"
     rf.write_block(path, "details", text)
     row = details_score.read(path)
     assert row["reviewed"] and row["details"]["employment type"] == "ok"
@@ -162,6 +167,9 @@ def test_membership_sample_keeps_earlier_draws(tmp_path, monkeypatch):
     sample = _load("membership_sample", TOOLS / "membership" / "sample.py")
     orgs = [{"id": i, "name": f"Org {i}", "website": "https://o", "governance_subtype": "GOV_4_1_MEMBER_NPO",
              "is_sse": True} for i in range(100)]
+    # Not about members: never drawn.
+    orgs += [{"id": 200 + i, "name": f"Other {i}", "website": "https://o", "governance_subtype": kind,
+              "is_sse": True} for i, kind in enumerate(["GOV_4_2_WISE", "GOV_4_3_COMMUNITY_DEV_CORP"] * 50)]
     backup = tmp_path / "orgs.json"
     backup.write_text(json.dumps(orgs))
     out = tmp_path / "out"
@@ -174,6 +182,32 @@ def test_membership_sample_keeps_earlier_draws(tmp_path, monkeypatch):
     sample.main()
     assert first <= {p.name for p in out.iterdir()}
     assert len(rf.with_block(out, "membership")) == 8
+    assert all(int(rf.key_of(p)) < 100 for p in rf.with_block(out, "membership"))
+
+
+def test_membership_sample_tops_up_whatever_the_backup(tmp_path, monkeypatch):
+    # A newer backup (other ids, another order) must not redraw: only the shortfall is added.
+    sample = _load("membership_sample_topup", TOOLS / "membership" / "sample.py")
+    out = tmp_path / "out"
+    monkeypatch.setattr(sample, "OUT", out)
+    backup = tmp_path / "orgs.json"
+    monkeypatch.setattr(sample, "ORGS", backup)
+
+    def org(i):
+        return {"id": i, "name": f"Org {i}", "website": "https://o", "governance_subtype": "GOV_4_1_MEMBER_NPO",
+                "is_sse": True}
+
+    backup.write_text(json.dumps([org(i) for i in range(10)]))
+    monkeypatch.setattr(sys, "argv", ["sample.py", "--size", "3"])
+    sample.main()
+    first = {rf.key_of(p) for p in rf.with_block(out, "membership")}
+    backup.write_text(json.dumps([org(i) for i in range(5, 40)]))
+    sample.main()  # already 3: nothing added
+    assert {rf.key_of(p) for p in rf.with_block(out, "membership")} == first
+    monkeypatch.setattr(sys, "argv", ["sample.py", "--size", "6"])
+    sample.main()
+    now = {rf.key_of(p) for p in rf.with_block(out, "membership")}
+    assert first < now and len(now) == 6
 
 
 def test_skills_sample_only_tops_up(tmp_path, monkeypatch):

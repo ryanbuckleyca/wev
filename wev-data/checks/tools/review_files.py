@@ -18,8 +18,9 @@ exactly what it did when it had a folder of its own, and never touches the
 other checks' blocks.
 
 File names start with the file's status, set by ``checks/tools/status.py``
-from the "reviewed" lines: todo_ (none), half_ (some), done_ (all). Scripts
-find a file by its key whatever the prefix.
+from the "reviewed" lines: 1-todo_ (none), 2-half_ (some), 3-done_ (all),
+numbered so a folder sorted by name lists the work left first. Scripts find a
+file by its key whatever the prefix (the older todo_/half_/done_ too).
 """
 
 from __future__ import annotations
@@ -33,7 +34,10 @@ JOBS = CHECKS / "jobs"
 ORGS = CHECKS / "orgs"
 
 STATUSES = ("todo", "half", "done")
-_PREFIX = re.compile(r"^(?:todo|half|done)_")
+# The number keeps the order by name: work left first, finished last.
+PREFIXES = {"todo": "1-todo_", "half": "2-half_", "done": "3-done_"}
+# Also the older names without the number, so they are still found.
+_PREFIX = re.compile(r"^(?:[123]-)?(?:todo|half|done)_")
 
 
 @dataclass(frozen=True)
@@ -61,13 +65,13 @@ BLOCKS = {**JOB_BLOCKS, **ORG_BLOCKS}
 
 
 def key_of(path: Path) -> str:
-    """'done_fr-19c2....md' -> 'fr-19c2...'; a file with no prefix keeps its name."""
+    """'3-done_fr-19c2....md' -> 'fr-19c2...'; a file with no prefix keeps its name."""
     return _PREFIX.sub("", path.stem)
 
 
 def find(folder: Path, key: str) -> Path | None:
     """The review file for this key, whatever its status prefix."""
-    for status in ("", *(f"{s}_" for s in STATUSES)):
+    for status in ("", *PREFIXES.values(), *(f"{s}_" for s in STATUSES)):
         path = folder / f"{status}{key}.md"
         if path.exists():
             return path
@@ -76,17 +80,17 @@ def find(folder: Path, key: str) -> Path | None:
 
 def new_path(folder: Path, key: str) -> Path:
     """Where a new review file goes: not started yet."""
-    return folder / f"todo_{key}.md"
+    return folder / f"{PREFIXES['todo']}{key}.md"
 
 
 def path_for(folder: Path, key: str) -> Path:
-    """The file for this key: the existing one, else a new todo_ one."""
+    """The file for this key: the existing one, else a new 1-todo_ one."""
     return find(folder, key) or new_path(folder, key)
 
 
 def with_status(path: Path, status: str) -> Path:
     """The same file's name under another status."""
-    return path.with_name(f"{status}_{key_of(path)}.md")
+    return path.with_name(f"{PREFIXES[status]}{key_of(path)}.md")
 
 
 # --- one file ----------------------------------------------------------------
@@ -144,7 +148,7 @@ def render(doc: Doc) -> str:
 def status_of(doc: Doc) -> str:
     """todo, half or done, from the "<block> reviewed: yes" lines.
 
-    Exactly "yes", the rule every score uses, so a file named done_ is one
+    Exactly "yes", the rule every score uses, so a file named 3-done_ is one
     every score counts.
     """
     done = [doc.flags.get(n) == "yes" for n in doc.blocks]

@@ -114,7 +114,7 @@ def _sector_names() -> dict[str, str]:
 
 
 def _org_path(org_id: int) -> Path:
-    """The employer's review file, whatever its status prefix (a new one is todo_)."""
+    """The employer's review file, whatever its status prefix (a new one is 1-todo_)."""
     return review_files.path_for(ORG_DIR, str(org_id))
 
 

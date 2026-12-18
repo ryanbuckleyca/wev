@@ -5,9 +5,9 @@
 Each file in checks/jobs and checks/orgs gets a prefix from its "<block>
 reviewed:" lines, so a folder sorted by name shows the work left at the top:
 
-    todo_   no block marked reviewed yet (verdicts already in it are suggestions)
-    half_   some blocks reviewed
-    done_   every block marked "<block> reviewed: yes"
+    1-todo_   no block marked reviewed yet (verdicts already in it are suggestions)
+    2-half_   some blocks reviewed
+    3-done_   every block marked "<block> reviewed: yes"
 
 You never rename a file yourself: mark "<block> reviewed: yes" in it, then run
 this. It also rewrites the progress table in checks/README.md.

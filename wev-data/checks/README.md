@@ -63,10 +63,10 @@ marked `yes`.
 File names start with their status, so sorting a folder by name puts the work
 left at the top:
 
-- `todo_` no block reviewed yet (verdicts already in it are the model's or my
+- `1-todo_` no block reviewed yet (verdicts already in it are the model's or my
   suggestions: check them)
-- `half_` some blocks reviewed
-- `done_` every block reviewed
+- `2-half_` some blocks reviewed
+- `3-done_` every block reviewed
 
 You never rename a file yourself: set the `reviewed` lines, then run
 `status.py`.
@@ -90,8 +90,8 @@ as one page.
 
 1. **Skills, French.** The French numbers rest on 5 postings; at least 15
    more make them trustworthy.
-2. **Membership** (30 employers). Nobody has checked whether the 1,742
-   "member-governed" employers really are; this tells us how often the label
+2. **Membership** (30 employers). Nobody has checked whether the about 1,700
+   employers stored as member-governed non-profits really are; this tells us how often the label
    is right. About 4 minutes each, on the employer's website.
 3. **Details** (50 jobs). Qualifications and benefits have never been
    measured. About 3 minutes each, in job files you already know from the

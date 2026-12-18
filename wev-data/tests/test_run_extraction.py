@@ -74,7 +74,7 @@ def test_quota_running_out_keeps_the_answers_so_far(extraction, monkeypatch):
 
 
 def test_batches_do_not_depend_on_status_prefixes(extraction, tmp_path, monkeypatch):
-    """A file renamed from todo_ to done_ must not change how postings are batched."""
+    """A file renamed from 1-todo_ to 3-done_ must not change how postings are batched."""
     import json
 
     backup = tmp_path / "jobs.json"
@@ -83,9 +83,9 @@ def test_batches_do_not_depend_on_status_prefixes(extraction, tmp_path, monkeypa
 
     folder = tmp_path / "jobs"
     for i in range(6):
-        review_files.write_block(folder / f"todo_en-j{i}.md", "skills", f"# t\n\nid: j{i}\nreviewed: no\n\n## Skills the model listed\n")
+        review_files.write_block(folder / f"1-todo_en-j{i}.md", "skills", f"# t\n\nid: j{i}\nreviewed: no\n\n## Skills the model listed\n")
     monkeypatch.setattr(extraction, "JOBS", backup)
     monkeypatch.setattr(extraction, "POSTINGS", folder)
     before = [j["id"] for j in extraction.sample_jobs()]
-    (folder / "todo_en-j3.md").rename(folder / "done_en-j3.md")
+    (folder / "1-todo_en-j3.md").rename(folder / "3-done_en-j3.md")
     assert [j["id"] for j in extraction.sample_jobs()] == before
