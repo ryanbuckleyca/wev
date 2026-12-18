@@ -8,13 +8,13 @@ skills. This module checks each skill against the posting.
 Not used by the scraper: production keeps every skill with its quote and flags
 the ones whose quote is not found (utils/skill_quotes.py). The report
 (wev-data/scraper_checks.py) and the skill check's experiments
-(wev-data/skill_check/run_extraction.py) use the stricter rule below.
+(wev-data/checks/skills/run_extraction.py) use the stricter rule below.
 
 Plain skill labels (the default prompt): a skill is kept only if at least one
 of its words appears in the posting. Words are compared on their first four
 letters, ignoring case and accents, so "animer" supports "animation". This
 removed 10 of 11 invented skills in the hand-checked sample while keeping
-almost every real one (wev-data/skill_check). It cannot catch an invented
+almost every real one (wev-data/checks/skills). It cannot catch an invented
 skill that happens to share a word with the posting.
 
 Quoted skills (from an earlier, since-removed prompt variant) are checked more strictly. The

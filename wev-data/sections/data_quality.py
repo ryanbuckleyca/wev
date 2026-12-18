@@ -24,7 +24,7 @@ from measures.extraction_accuracy import (
 )
 
 # Fields this report uses, in the order the report uses them:
-# (field, where the value comes from, field_check name or None)
+# (field, where the value comes from, checks/fields name or None)
 SOURCES = [
     ("Skills", "AI model, reading the posting", None),
     ("Posting is in the SSE", "AI model, reading the posting", "posting SSE"),
@@ -136,7 +136,7 @@ there; nothing else about how a posting was read is kept yet.
     print(f"""
 HOW ACCURATE ARE THE SKILLS?
 {skill_done} postings from a random sample of {skill_drawn} have been checked by hand so far
-(wev-data/skill_check). Two questions matter:
+(wev-data/checks/skills). Two questions matter:
   • Are the skills the model listed real? (precision)
   • Of the real skills in a posting, how many did it find? (recall)
 """)
@@ -178,7 +178,7 @@ HOW ACCURATE ARE THE SKILLS?
 
     print("HOW ACCURATE ARE THE OTHER FIELDS?")
     print("-" * 80)
-    print(f"""A hand check of {field_drawn} postings is under way (wev-data/field_check). It has
+    print(f"""A hand check of {field_drawn} postings is under way (wev-data/checks/fields). It has
 two parts: fields a person can judge from the posting itself, and fields about
 the employer, which the model took from the employer's website and which a
 person has to check on that website. Confirmed so far: {posting_done} postings for the

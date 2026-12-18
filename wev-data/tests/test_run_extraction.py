@@ -22,7 +22,7 @@ def extraction(monkeypatch):
     monkeypatch.setitem(sys.modules, "llm.cooldown", cooldown)
     monkeypatch.setattr(sys, "path", list(sys.path))  # the module adds the scraper's path
     spec = importlib.util.spec_from_file_location(
-        "run_extraction_under_test", HERE / "skill_check" / "run_extraction.py"
+        "run_extraction_under_test", HERE / "checks" / "skills" / "run_extraction.py"
     )
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -71,3 +71,20 @@ def test_quota_running_out_keeps_the_answers_so_far(extraction, monkeypatch):
     out = extraction.run("v6", jobs)
     assert sorted(out) == ["j0", "j1"]
     assert len(calls) == 2  # stopped after the quota error
+
+
+def test_batches_do_not_depend_on_status_prefixes(extraction, tmp_path, monkeypatch):
+    """A file renamed from todo_ to done_ must not change how postings are batched."""
+    import json
+
+    backup = tmp_path / "jobs.json"
+    backup.write_text(json.dumps([{"id": f"j{i}"} for i in range(6)]))
+    folder = tmp_path / "postings"
+    folder.mkdir()
+    for i in range(6):
+        (folder / f"todo_en-j{i}.md").write_text(f"id: j{i}\n")
+    monkeypatch.setattr(extraction, "JOBS", backup)
+    monkeypatch.setattr(extraction, "POSTINGS", folder)
+    before = [j["id"] for j in extraction.sample_jobs()]
+    (folder / "todo_en-j3.md").rename(folder / "done_en-j3.md")
+    assert [j["id"] for j in extraction.sample_jobs()] == before

@@ -6,14 +6,14 @@ its board (Quebec Loi sur l'économie sociale, art. 3). The assessor records
 what it found on the employer's own pages as ``membership=open|closed|
 unconfirmed`` in ``sse_details.flags`` (see ``verify_membership``). This script
 reads the employers (nothing is written to the database) and writes a review
-list to ``wev-data/membership_check/``:
+list to ``wev-data/checks/membership/``:
 
     review.md      employers to check by hand, with a verdict line for each
     all.csv        every GOV_4 employer and its membership state
     verdicts.json  every verdict written so far, including employers no
                    longer on the list (they come back with it if they return)
 
-A local run writes to ``membership_check/local/`` so its verdicts (keyed by
+A local run writes to ``checks/membership/local/`` so its verdicts (keyed by
 organization id) never mix with production's.
 
     # production (reads only)
@@ -50,7 +50,7 @@ if DB_TARGET == "prod":
 os.environ["USE_PROD_DB"] = "1" if DB_TARGET == "prod" else "0"
 
 # Verdicts are keyed by organization id, which differs between databases.
-OUT = ROOT / "wev-data" / "membership_check" / ("" if DB_TARGET == "prod" else "local")
+OUT = ROOT / "wev-data" / "checks" / "membership" / ("" if DB_TARGET == "prod" else "local")
 REVIEW = OUT / "review.md"
 TABLE = OUT / "all.csv"
 ARCHIVE = OUT / "verdicts.json"

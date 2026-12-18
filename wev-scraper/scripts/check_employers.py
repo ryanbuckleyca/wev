@@ -3,12 +3,12 @@
 
 Each employer is assessed the way production does it (flash, falling back to
 flash-lite), from a fresh web search. Nothing is written to the database: the
-answers go to ``wev-data/employer_check/``, one file per employer for you to
+answers go to ``wev-data/checks/employers/``, one file per employer for you to
 judge (``ok``, ``wrong`` or ``unsure`` per field), next to what is stored now.
 
-The sample is the employers of the postings in ``wev-data/field_check`` (your
+The sample is the employers of the postings in ``wev-data/checks/fields`` (your
 verdicts on the stored answers are shown too), then the employers of the other
-``wev-data/skill_check`` postings.
+``wev-data/checks/skills`` postings.
 
     # production (reads only)
     venv/bin/python -m scripts.check_employers --prod --limit 15
@@ -56,7 +56,7 @@ if DB_TARGET == "prod":
 os.environ["USE_PROD_DB"] = "1" if DB_TARGET == "prod" else "0"
 
 DATA = ROOT / "wev-data"
-OUT = DATA / "employer_check"
+OUT = DATA / "checks" / "employers"
 RESULTS = OUT / "results.jsonl"
 ORG_DIR = OUT / "orgs"
 SUMMARY = OUT / "summary.md"
@@ -104,13 +104,27 @@ def _sector_names() -> dict[str, str]:
     return {s["id"]: s.get("label_en") or s["id"] for s in data.get("sectors", [])}
 
 
+# Review files carry a status prefix (todo_/half_/done_, set by
+# wev-data/checks/status.py); the employer id comes after it.
+_STATUS_PREFIX = re.compile(r"^(?:todo|half|done)_")
+
+
+def _org_path(org_id: int) -> Path:
+    """The employer's review file, whatever its status prefix (a new one is todo_)."""
+    for status in ("", "todo_", "half_", "done_"):
+        path = ORG_DIR / f"{status}{org_id}.md"
+        if path.exists():
+            return path
+    return ORG_DIR / f"todo_{org_id}.md"
+
+
 def _job_ids(folder: Path) -> list[str]:
     return [p.stem.split("-", 1)[1] for p in sorted(folder.glob("*.md")) if "-" in p.stem]
 
 
 def _human_verdicts(job_id: str) -> dict[str, str]:
     """Your verdicts on the stored employer answers, from the field-check file."""
-    for path in (DATA / "field_check" / "postings").glob(f"*-{job_id}.md"):
+    for path in (DATA / "checks" / "fields" / "postings").glob(f"*-{job_id}.md"):
         out: dict[str, str] = {}
         for line in path.read_text(encoding="utf-8").splitlines():
             m = re.match(r"^- (ok|wrong|unsure|\?): ([a-zA-Z ]+?): ", line)
@@ -123,8 +137,8 @@ def _human_verdicts(job_id: str) -> dict[str, str]:
 def _sample(limit: int, done: set[int]) -> list[tuple[dict, dict[str, str]]]:
     from utils.db import supabase
 
-    reviewed = _job_ids(DATA / "field_check" / "postings")
-    others = [j for j in _job_ids(DATA / "skill_check" / "postings") if j not in reviewed]
+    reviewed = _job_ids(DATA / "checks" / "fields" / "postings")
+    others = [j for j in _job_ids(DATA / "checks" / "skills" / "postings") if j not in reviewed]
     jobs: dict[str, int] = {}
     ids = reviewed + others
     for i in range(0, len(ids), 50):
@@ -393,7 +407,7 @@ def _org_text(rec: dict, sectors: dict[str, str], prev: dict | None) -> str:
 
 def _org_file(rec: dict, sectors: dict[str, str], prev: dict | None = None) -> None:
     """Write the employer's review file; an existing one is rebuilt, keeping what still applies."""
-    path = ORG_DIR / f"{rec['id']}.md"
+    path = _org_path(rec["id"])
     text = _org_text(rec, sectors, prev)
     if path.exists():
         old_text = path.read_text(encoding="utf-8")
@@ -411,7 +425,7 @@ def _read_verdicts() -> dict[int, dict[str, str]]:
     for path in ORG_DIR.glob("*.md"):
         text = path.read_text(encoding="utf-8")
         if re.search(r"^reviewed: yes", text, re.M):
-            out[int(path.stem)] = _file_verdicts(text)
+            out[int(_STATUS_PREFIX.sub("", path.stem))] = _file_verdicts(text)
     return out
 
 

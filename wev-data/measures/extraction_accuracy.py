@@ -2,9 +2,9 @@
 
 Two review folders feed this:
 
-    skill_check/postings   skills, judged one by one (ok, translated, wrong,
+    checks/skills/postings   skills, judged one by one (ok, translated, wrong,
                            generic) plus the skills the model missed
-    field_check/postings   every other AI-filled field (ok, wrong, unsure)
+    checks/fields/postings   every other AI-filled field (ok, wrong, unsure)
 
 Only files a person marked "reviewed: yes" count. Drafts never do.
 
@@ -37,8 +37,8 @@ from pathlib import Path
 from scraper_checks import grounded_skills
 
 HERE = Path(__file__).resolve().parents[1]
-SKILL_REVIEWS = HERE / "skill_check" / "postings"
-FIELD_REVIEWS = HERE / "field_check" / "postings"
+SKILL_REVIEWS = HERE / "checks" / "skills" / "postings"
+FIELD_REVIEWS = HERE / "checks" / "fields" / "postings"
 
 
 @dataclass
@@ -176,7 +176,7 @@ def skill_accuracy(
 
 
 def field_accuracy() -> tuple[int, int, dict[str, Counter]]:
-    """Verdict counts per field from field_check postings a person confirmed.
+    """Verdict counts per field from checks/fields postings a person confirmed.
 
     Each file has two parts, confirmed separately: fields judged from the
     posting ("reviewed: yes") and fields about the employer, judged from its

@@ -6,7 +6,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-_spec = importlib.util.spec_from_file_location("field_check_build", HERE / "field_check" / "build.py")
+_spec = importlib.util.spec_from_file_location("field_check_build", HERE / "checks" / "fields" / "build.py")
 assert _spec and _spec.loader
 build = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build)
