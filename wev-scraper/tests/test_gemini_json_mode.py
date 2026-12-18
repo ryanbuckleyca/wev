@@ -81,3 +81,59 @@ def test_unreadable_reply_logs_where_it_broke(caplog):
     assert parsed["results"] == []
     assert "Failed to parse unified response" in caplog.text
     assert "<<HERE>>" in caplog.text
+
+
+def test_reply_with_a_bare_field_name_is_mended(caplog):
+    # Seen live (December 2026): one key lost its quote marks.
+    processor = UnifiedJobProcessor.__new__(UnifiedJobProcessor)
+    reply = """[
+  {
+    "index": 1,
+    "summary": "Does field investigations for EXP's projects.",
+    "language": "en",
+    language_required: [],
+    "skills_raw": [
+      {
+        label: "field investigations",
+        "quote": "completion of various field investigations"
+      }
+    ]
+  }
+]"""
+    with caplog.at_level(logging.WARNING, logger="llm.unified_provider"):
+        parsed = processor._parse_unified_response(reply, 1)
+    assert parsed["count"] == 1
+    item = parsed["results"][0]
+    assert item["summary"] == "Does field investigations for EXP's projects."
+    assert item["language_required"] == []
+    assert item["skills_raw"] == [
+        {"label": "field investigations", "quote": "completion of various field investigations"}
+    ]
+    assert "mended" in caplog.text
+
+
+def test_mending_leaves_values_that_look_like_keys_alone():
+    # Only a name at the start of a line is a key; text inside a value is untouched.
+    from llm.unified_provider import _quote_bare_keys
+
+    text = '[{"index": 1, "summary": "Note, summary: keep this; language: fr"}]'
+    assert _quote_bare_keys(text) == text
+    assert _quote_bare_keys('  summary: "x"') == '  "summary": "x"'
+    assert _quote_bare_keys('  "summary": "x"') == '  "summary": "x"'
+
+
+def test_reply_still_broken_after_mending_is_not_used(caplog):
+    processor = UnifiedJobProcessor.__new__(UnifiedJobProcessor)
+    reply = '[\n  {\n    summary: "Says "hi" to members"\n  }\n]'
+    with caplog.at_level(logging.ERROR, logger="llm.unified_provider"):
+        parsed = processor._parse_unified_response(reply, 1)
+    assert parsed["results"] == []
+    assert "Failed to parse unified response" in caplog.text
+
+
+def test_mending_never_reads_a_raw_line_break_inside_a_value_as_a_key():
+    # The safety of mending rests on strict JSON: a raw line break inside a
+    # string is invalid, so "language: fr" there can never become a field.
+    processor = UnifiedJobProcessor.__new__(UnifiedJobProcessor)
+    reply = '[\n  {\n    "index": 1,\n    "summary": "Does X.\nlanguage: fr",\n    "language": "en"\n  }\n]'
+    assert processor._parse_unified_response(reply, 1)["results"] == []

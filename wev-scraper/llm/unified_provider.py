@@ -89,6 +89,28 @@ def skills_in_english(language: str | None, skills: list[str]) -> bool:
     return sum(1 for s in skills if _ENGLISH_HINT.search(s)) > len(skills) / 2
 
 
+# Field names the unified answer uses (top level, and inside skills_raw,
+# language_required, qualifications, benefits).
+_ANSWER_KEYS = (
+    "index", "summary", "language", "language_required", "skills_raw", "benefits",
+    "qualifications", "is_sse", "sse_confidence", "label", "quote", "level", "kind",
+    "reasoning",
+)
+# One of those names at the start of a line with its quote marks missing, as in
+#     language_required: [],
+# The answer is pretty-printed, and a line break inside a string is written \n,
+# so a name at a line start is always a key, never part of a value.
+_BARE_KEY = re.compile(r"^([ \t]*)(" + "|".join(_ANSWER_KEYS) + r")[ \t]*:", re.MULTILINE)
+
+
+def _quote_bare_keys(text: str) -> str:
+    """Put back the quote marks the model left off known field names.
+
+    Only the format is mended: no value is added, removed or changed.
+    """
+    return _BARE_KEY.sub(r'\1"\2":', text)
+
+
 def _describe_json_failure(text: str, window: int = 150) -> str:
     """Say why text is not a JSON array: the error, where it is, and the text around it."""
     import json
@@ -369,6 +391,14 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
         result = try_parse(stripped)
         if result is not None:
             return {"results": enforce_limits(result), "count": len(result)}
+
+        # 3. Put back quote marks the model left off a field name, and retry
+        mended = _quote_bare_keys(stripped)
+        if mended != stripped:
+            result = try_parse(mended)
+            if result is not None:
+                logger.warning("Unified response had field names without quote marks; mended them")
+                return {"results": enforce_limits(result), "count": len(result)}
 
         logger.error(
             "Failed to parse unified response: %s... (%s)",
