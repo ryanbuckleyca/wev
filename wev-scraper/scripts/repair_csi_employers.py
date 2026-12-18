@@ -1,10 +1,10 @@
 """Re-link CSI jobs to the employer named on their own listing card.
 
 Before #267 the CSI scraper gave every job the last card's "Hosted by", so
-most saved CSI jobs name an employer the posting never mentions. CSI job
-pages do not name the employer: only the card on the job board does, so
-neither a normal scrape (it skips saved jobs) nor rescrape_single_job (it
-reads the job page only) can repair them.
+most saved CSI jobs name an employer the posting never mentions. A normal
+scrape skips saved jobs, so it does not repair them. (Since the board's
+December 2026 redesign the job page names the employer too, "Submitted by",
+so rescrape_single_job can now fix one job, contract type included.)
 
 This reads the live board with the fixed card reader and compares each saved
 CSI job with its card. Jobs no longer on the board are listed with whether
@@ -15,7 +15,10 @@ Usage (from wev-scraper/):
     venv/bin/python -m scripts.repair_csi_employers [--prod]          # report only
     venv/bin/python -m scripts.repair_csi_employers --prod --apply    # re-link
 
-With --apply each listed job gets its card's employer and contract type.
+With --apply each listed job gets its card's employer. The contract type is
+re-linked only when the card shows one: the redesigned cards do not, so it is
+left as stored and the report says so (rescrape_single_job reads it from the
+job page).
 Locations are only reported: a card's location is sometimes the CSI building
 ("spadina") rather than where the job is. Writes
 reviews/csi_employers_<time>.md, and with --apply a list of the
@@ -166,6 +169,11 @@ def write_report(result: dict[str, list], board_size: int, existing: dict[str, l
         card_place = (r["card"].get("location") or "").strip()
         if card_place and card_place != (r["job"].get("location") or "").strip():
             lines.append(f"  - place (not changed): stored {r['job'].get('location') or '(none)'}, card {card_place}")
+        if not normalize_employment_type(r["card"].get("employment_type")):
+            lines.append(
+                f"  - contract type (not changed): stored {r['job'].get('employment_type') or '(none)'}; "
+                "the card shows none (rescrape_single_job reads it from the job page)"
+            )
     lines += [
         "",
         "## Not on the board any more (check by hand)",
@@ -259,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     source = source[0]
     jobs = _fetch_all(
         supabase.table("jobs")
-        .select("id, job_title, listing_url, organization_id, description, location")
+        .select("id, job_title, listing_url, organization_id, description, location, employment_type")
         .eq("source_id", source["id"])
         .order("id")
     )
