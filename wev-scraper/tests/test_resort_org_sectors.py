@@ -64,9 +64,9 @@ def test_apply_only_writes_while_the_old_sector_is_stored(tmp_path):
     with patch.object(rs.supabase, "table", side_effect=table):
         assert rs.apply_plan(plan) == 1  # something was skipped
     assert calls == [
-        {"set": {"sector_id": SOCIAL}, "filters": [("id", 1), ("sector_id", HOUSING)]},
-        {"set": {"sector_id": SOCIAL}, "filters": [("id", 2), ("sector_id", HOUSING)]},
-    ]  # a bad or empty sector id is never sent
+        {"set": {"sector_id": SOCIAL}, "filters": [("id", 1), ("sector_id", HOUSING), ("is_sse", True)]},
+        {"set": {"sector_id": SOCIAL}, "filters": [("id", 2), ("sector_id", HOUSING), ("is_sse", True)]},
+    ]  # a bad or empty sector id is never sent; an org no longer SSE is never moved
 
 
 def test_both_spellings_of_apply_plan_count_as_writing():
@@ -180,3 +180,39 @@ def test_two_plans_in_the_same_second_get_their_own_files(tmp_path):
         first = rs.write_plan(changes, tally, "Housing", rs.Counter(), listed)
         second = rs.write_plan(changes, tally, "Housing", rs.Counter(), listed)
     assert first != second and first.exists() and second.exists()
+
+
+def test_a_keep_decision_made_during_apply_is_honoured(tmp_path):
+    plan = _plan(tmp_path, [
+        {"id": 1, "name": "First", "old": HOUSING, "new": SOCIAL},
+        {"id": 2, "name": "Kept meanwhile", "old": HOUSING, "new": SOCIAL},
+    ])
+    keep_file = tmp_path / "keep.json"
+    keep_file.write_text("{}")
+    sent = []
+
+    def table(_name):
+        query = MagicMock()
+        query.update.return_value = query
+        query.eq.side_effect = lambda col, val: (sent.append(val) if col == "id" else None, query)[1]
+
+        def execute():
+            keep_file.write_text(json.dumps({"2": "a person decided"}))  # recorded mid-run
+            return MagicMock(data=[{}])
+
+        query.execute.side_effect = execute
+        return query
+
+    with patch.object(rs, "KEEP", keep_file), patch.object(rs.supabase, "table", side_effect=table):
+        rs.apply_plan(plan)
+    assert sent == [1]
+
+
+def test_a_plan_name_another_run_holds_is_not_reused(tmp_path):
+    changes, tally, listed = rs.changes_from(_orgs(), {1: SOCIAL})
+    stamp = rs.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    (tmp_path / f"sector_resort_{stamp}.md").write_text("another run's report, its plan not written yet")
+    with patch.object(rs, "REVIEWS", tmp_path):
+        path = rs.write_plan(changes, tally, "Housing", rs.Counter(), listed)
+    assert path.name != f"sector_resort_{stamp}.json"
+    assert (tmp_path / f"sector_resort_{stamp}.md").read_text().startswith("another run")

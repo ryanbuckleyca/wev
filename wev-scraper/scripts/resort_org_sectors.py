@@ -167,16 +167,24 @@ def write_plan(
 ) -> Path:
     """Save the changes as .md (to read) and .json (for --apply-plan).
 
-    Each plan gets its own name, and the .json is written last, so a plan
-    that can be applied always has the report that describes it.
+    Each plan gets its own name, claimed by creating its .md in one step (so
+    two runs in the same second can never share a name), and the .json is
+    written last, so a plan that can be applied always has the report that
+    describes it.
     """
     REVIEWS.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    path = REVIEWS / f"sector_resort_{stamp}.json"
     n = 1
-    while path.exists() or path.with_suffix(".md").exists():
+    while True:
+        path = REVIEWS / (f"sector_resort_{stamp}.json" if n == 1 else f"sector_resort_{stamp}_{n}.json")
         n += 1
-        path = REVIEWS / f"sector_resort_{stamp}_{n}.json"
+        if path.exists():
+            continue
+        try:
+            path.with_suffix(".md").open("x", encoding="utf-8").close()  # fails if another run has it
+        except FileExistsError:
+            continue
+        break
     for c in changes:
         c["sse_postings"] = postings.get(c["id"])
     db = database()
@@ -214,18 +222,19 @@ def write_plan(
 def apply_plan(path: Path) -> int:
     """Write a saved plan. Each update only lands if the sector is still the old one.
 
-    A plan made from another database is refused, and an organization a person
-    has since put on the keep list is skipped.
+    A plan made from another database is refused. An organization a person
+    has put on the keep list is skipped, even if it was added while this runs
+    (the list is read again before each write), and so is one that is no
+    longer in the social economy.
     """
     plan = json.loads(path.read_text(encoding="utf-8"))
     if plan.get("database") != database():
         print(f"Refused: this plan was made from {plan.get('database') or 'an unknown database'}, "
               f"not {database()}. Make a new plan against this database.")
         return 1
-    keep = kept_by_a_person()
     written = skipped = 0
     for c in plan["changes"]:
-        if c["id"] in keep:
+        if c["id"] in kept_by_a_person():
             print(f"  skipped #{c['id']} {c['name']}: a person has since decided its sector (sector_keep.json)")
             skipped += 1
             continue
@@ -239,6 +248,7 @@ def apply_plan(path: Path) -> int:
                 .update({"sector_id": c["new"]})
                 .eq("id", c["id"])
                 .eq("sector_id", c["old"])
+                .eq("is_sse", True)  # an admin may have taken it out of the social economy since
                 .execute()
                 .data
             )
@@ -249,7 +259,7 @@ def apply_plan(path: Path) -> int:
         if rows:
             written += 1
         else:
-            print(f"  skipped #{c['id']} {c['name']}: sector changed since the plan was made")
+            print(f"  skipped #{c['id']} {c['name']}: sector changed, or no longer in the social economy, since the plan was made")
             skipped += 1
     print(f"Moved {written} organizations; skipped {skipped}.")
     return 0 if not skipped else 1
