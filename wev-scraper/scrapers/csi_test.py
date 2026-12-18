@@ -133,3 +133,31 @@ def test_get_listing_data_finds_the_icon_after_an_empty_frame_path(page):
         "<span>Evergreen</span></div></article>"
     )
     assert scraper.get_listing_data(page.locator(scraper.listing_selector).first) == {"organization": "Evergreen"}
+
+
+def test_get_listing_data_logs_an_unknown_row_next_to_a_known_one(page, monkeypatch):
+    # The location is read; the employer row's icon changed: kept out, and said so.
+    import scrapers.csi as csi
+
+    logged = []
+    monkeypatch.setattr(csi, "scraper_log", logged.append)
+    scraper = CSIScraper(make_source())
+    page.set_content(
+        '<article class="ea-job-card"><a class="ea-job-title" href="/job_auto/x/">X</a>'
+        f'<div class="ea-job-meta-row"><svg><path d="{_PIN}"></path></svg><span>Toronto</span></div>'
+        '<div class="ea-job-meta-row"><svg><path d="M1 1"></path></svg><span>Evergreen</span></div></article>'
+    )
+    assert scraper.get_listing_data(page.locator(scraper.listing_selector).first) == {"location": "Toronto"}
+    assert any("1 CSI card row(s) not recognised" in line for line in logged)
+
+
+def test_start_browser_passes_other_options_through(monkeypatch):
+    # rescrape_single_job calls start_browser(headless=..., use_real_chrome=..., use_stealth=...).
+    from scrapers.base import BaseScraper
+
+    seen = {}
+    monkeypatch.setattr(BaseScraper, "start_browser", lambda self, **kw: seen.update(kw) or "page")
+    scraper = CSIScraper(make_source())
+    assert scraper.start_browser(headless=True, use_real_chrome=True, use_stealth=False) == "page"
+    assert seen == {"headless": True, "viewport": {"width": 1280, "height": 1400},
+                    "use_real_chrome": True, "use_stealth": False}

@@ -18,8 +18,9 @@ class CSIScraper(BaseScraper):
         super().__init__(source)
         self.processed_urls = set()
 
-    def start_browser(self, headless=True, viewport=None):
-        return super().start_browser(headless=headless, viewport={"width": 1280, "height": 1400})
+    def start_browser(self, headless=True, viewport=None, **kwargs):
+        # Other options (use_real_chrome, use_stealth: rescrape_single_job passes them) go through.
+        return super().start_browser(headless=headless, viewport={"width": 1280, "height": 1400}, **kwargs)
 
     def setup_pagination(self, page):
         pass  # CSI uses a "Load More" link; no page count needed
@@ -49,17 +50,22 @@ class CSIScraper(BaseScraper):
             card = item.locator("xpath=ancestor::article[contains(@class, 'ea-job-card')][1]")
             if card.count() == 0:
                 return data
-            rows = card.first.locator(".ea-job-meta-row").all()
-            for row in rows:
+            unknown = 0
+            for row in card.first.locator(".ea-job-meta-row").all():
                 # Every path: an icon may start with an empty frame path.
                 paths = [p.get_attribute("d") or "" for p in row.locator("svg path").all()]
                 field = next((f for d in paths for start, f in self._ROW_ICONS.items() if d.startswith(start)), None)
                 text = row.inner_text().strip()
                 if field and text:
                     data[field] = text
-            if rows and not data:
-                # The job page still has them, labelled; this says the icons changed.
-                scraper_log("\tWarning: CSI card rows not recognised (icons changed?); using the job page")
+                elif text:
+                    unknown += 1
+            if unknown:
+                # The job page still has them, labelled; this says an icon changed.
+                scraper_log(
+                    f"\tWarning: {unknown} CSI card row(s) not recognised (icon changed?); "
+                    "using the job page for them"
+                )
         except Exception as e:
             scraper_log(f"\tWarning: Could not extract listing data: {e}")
         return data

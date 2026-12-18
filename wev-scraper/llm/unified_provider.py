@@ -103,6 +103,55 @@ _ANSWER_KEYS = (
 _BARE_KEY = re.compile(r"^([ \t]*)(" + "|".join(_ANSWER_KEYS) + r")[ \t]*:", re.MULTILINE)
 
 
+def _answer_number(item: Any) -> int | None:
+    """The JOB number an answer says it is for (its "index"), or None."""
+    if not isinstance(item, dict):
+        return None
+    value = item.get("index")
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().isdecimal():
+        return int(value.strip())
+    return None
+
+
+def _bind_answers(items: list, expected: int) -> list:
+    """Put each answer at its job's place in the batch (JOB n -> position n-1).
+
+    The prompt numbers the postings JOB 1..n and each answer repeats its number
+    as "index". When every answer has a distinct number in that range, the
+    numbers decide, so a skipped or reordered answer cannot land on another job.
+    Without usable numbers, answers are taken in order only when there is one
+    per job and no number says otherwise (each is missing or matches its place,
+    1-based, or all 0-based in order); otherwise none is used (which answer is
+    whose is a guess), and the batch is left for the retry or the next run.
+    """
+    numbers = [_answer_number(item) for item in items]
+    if (
+        items
+        and all(n is not None and 1 <= n <= expected for n in numbers)
+        and len(set(numbers)) == len(numbers)
+    ):
+        bound: list = [None] * expected
+        for n, item in zip(numbers, items, strict=True):
+            bound[n - 1] = item
+        return bound
+    if len(items) == expected and (
+        all(n is None or n == place + 1 for place, n in enumerate(numbers))
+        or numbers == list(range(expected))
+    ):
+        return items
+    logger.warning(
+        "Unified reply has %d answer(s) for %d job(s) and no JOB numbers that place them; "
+        "none used, so no answer lands on the wrong job",
+        len(items),
+        expected,
+    )
+    return [None] * expected
+
+
 def _quote_bare_keys(text: str) -> str:
     """Put back the quote marks the model left off known field names.
 
@@ -381,16 +430,20 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
             return items
 
         # 1. Try raw response first
+        def answers(items: list) -> Dict[str, Any]:
+            bound = _bind_answers(enforce_limits(items), expected_jobs)
+            return {"results": bound, "count": sum(1 for item in bound if item is not None)}
+
         result = try_parse(response)
         if result is not None:
-            return {"results": enforce_limits(result), "count": len(result)}
+            return answers(result)
 
         # 2. Strip markdown fences and retry
         stripped = re.sub(r"^```(?:json)?\s*", "", response.strip(), flags=re.IGNORECASE)
         stripped = re.sub(r"\s*```$", "", stripped.strip())
         result = try_parse(stripped)
         if result is not None:
-            return {"results": enforce_limits(result), "count": len(result)}
+            return answers(result)
 
         # 3. Put back quote marks the model left off a field name, and retry
         mended = _quote_bare_keys(stripped)
@@ -398,7 +451,7 @@ class UnifiedJobProcessor(ProviderCooldownMixin):
             result = try_parse(mended)
             if result is not None:
                 logger.warning("Unified response had field names without quote marks; mended them")
-                return {"results": enforce_limits(result), "count": len(result)}
+                return answers(result)
 
         logger.error(
             "Failed to parse unified response: %s... (%s)",
