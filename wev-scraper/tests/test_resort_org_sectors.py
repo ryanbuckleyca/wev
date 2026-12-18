@@ -30,16 +30,16 @@ def test_plan_is_written_as_json_and_markdown(tmp_path):
     changes, tally, listed = rs.changes_from(_orgs(), {1: SOCIAL, 3: None})
     with patch.object(rs, "REVIEWS", tmp_path):
         path = rs.write_plan(changes, tally, "Housing", rs.Counter({1: 38}), listed)
-    saved = json.loads(path.read_text())
+    saved = json.loads(path.read_text(encoding="utf-8"))
     assert saved["changes"][0]["new"] == SOCIAL and saved["changes"][0]["sse_postings"] == 38
-    md = path.with_suffix(".md").read_text()
+    md = path.with_suffix(".md").read_text(encoding="utf-8")
     assert "Housing & Collective Real Estate → Social, Health & Care Services (1 organizations, 38 SSE postings)" in md
     assert "- Unsure (#3): stays Housing & Collective Real Estate" in md
 
 
 def test_apply_only_writes_while_the_old_sector_is_stored(tmp_path):
     plan = tmp_path / "plan.json"
-    plan.write_text(json.dumps({"changes": [
+    plan.write_text(json.dumps({"database": rs.database(), "changes": [
         {"id": 1, "name": "Le Chaînon", "old": HOUSING, "new": SOCIAL},
         {"id": 2, "name": "Moved since", "old": HOUSING, "new": SOCIAL},
         {"id": 3, "name": "Bad id", "old": HOUSING, "new": "not-a-sector"},
@@ -88,7 +88,7 @@ def test_the_keep_list_holds_the_organizations_kept_in_housing():
 
 def test_a_failed_update_does_not_stop_the_rest(tmp_path):
     plan = tmp_path / "plan.json"
-    plan.write_text(json.dumps({"changes": [
+    plan.write_text(json.dumps({"database": rs.database(), "changes": [
         {"id": 1, "name": "Fails", "old": HOUSING, "new": SOCIAL},
         {"id": 2, "name": "Lands", "old": HOUSING, "new": SOCIAL},
     ]}))
@@ -122,3 +122,61 @@ def test_an_unfinished_assessment_still_writes_the_plan_and_fails(tmp_path):
           patch("utils.sector_assessor.SectorBatchAssessor", assessor)):
         assert rs.main(["--sector", HOUSING, "--batch-size", "2"]) == 1
     assert list(tmp_path.glob("sector_resort_*.json"))
+
+
+def _plan(tmp_path, changes, database=None):
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"database": database or rs.database(), "changes": changes}), encoding="utf-8")
+    return plan
+
+
+def test_a_plan_from_another_database_is_refused(tmp_path):
+    plan = _plan(tmp_path, [{"id": 1, "name": "Le Chaînon", "old": HOUSING, "new": SOCIAL}], "other.supabase.co")
+    table = MagicMock()
+    with patch.object(rs.supabase, "table", table):
+        assert rs.apply_plan(plan) == 1
+    table.assert_not_called()
+
+
+def test_apply_skips_an_organization_a_person_has_since_kept(tmp_path):
+    plan = _plan(tmp_path, [{"id": 2030, "name": "Bellwoods", "old": HOUSING, "new": SOCIAL}])
+    table = MagicMock()
+    with patch.object(rs.supabase, "table", table):
+        assert rs.apply_plan(plan) == 1
+    table.assert_not_called()
+
+
+def test_an_id_the_model_made_up_is_not_an_answer(tmp_path):
+    assessor = MagicMock()
+    # The second batch names org 1, which it was not given: its first answer stands.
+    assessor.return_value.assess_batch.side_effect = [{1: SOCIAL, 2: HOUSING}, {1: HOUSING, 3: SOCIAL, 4: SOCIAL}]
+    with (patch.object(rs, "REVIEWS", tmp_path), patch.object(rs, "fetch_orgs", return_value=_orgs()),
+          patch.object(rs, "sse_posting_counts", return_value=rs.Counter()),
+          patch("utils.sector_assessor.SectorBatchAssessor", assessor)):
+        rs.main(["--sector", HOUSING, "--batch-size", "2"])
+    saved = json.loads(next(tmp_path.glob("sector_resort_*.json")).read_text(encoding="utf-8"))
+    assert {c["id"]: c["new"] for c in saved["changes"]} == {1: SOCIAL, 3: SOCIAL, 4: SOCIAL}
+
+
+def test_a_failed_count_does_not_lose_the_plan(tmp_path):
+    def table(_name):
+        query = MagicMock()
+        for name in ("select", "eq"):
+            getattr(query, name).return_value = query
+        query.execute.side_effect = RuntimeError("network")
+        return query
+
+    with patch.object(rs.supabase, "table", side_effect=table):
+        counts = rs.sse_posting_counts([1])
+    changes, tally, listed = rs.changes_from(_orgs(), {1: SOCIAL})
+    with patch.object(rs, "REVIEWS", tmp_path):
+        path = rs.write_plan(changes, tally, "Housing", counts, listed)
+    assert "(#1, ? postings)" in path.with_suffix(".md").read_text(encoding="utf-8")
+
+
+def test_two_plans_in_the_same_second_get_their_own_files(tmp_path):
+    changes, tally, listed = rs.changes_from(_orgs(), {1: SOCIAL})
+    with patch.object(rs, "REVIEWS", tmp_path):
+        first = rs.write_plan(changes, tally, "Housing", rs.Counter(), listed)
+        second = rs.write_plan(changes, tally, "Housing", rs.Counter(), listed)
+    assert first != second and first.exists() and second.exists()

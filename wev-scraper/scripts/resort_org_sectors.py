@@ -38,6 +38,7 @@ import sys
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 from settings import ensure_env_loaded
 
@@ -59,7 +60,7 @@ if _writes(sys.argv[1:]) and ("--prod" in sys.argv[1:] or is_truthy_env("USE_PRO
 if "--prod" in sys.argv[1:]:
     bootstrap_prod_from_argv(sys.argv, Path(__file__))
 
-from utils.db import supabase  # noqa: E402
+from utils.db import get_supabase_url, supabase  # noqa: E402
 from utils.sector_prompts import canonicalize_sector_id, get_sector_taxonomy_document  # noqa: E402
 
 REVIEWS = Path(__file__).resolve().parents[1] / "reviews"
@@ -92,17 +93,30 @@ def fetch_orgs(sectors: list[str] | None) -> list[dict]:
         last_id = page[-1]["id"]
 
 
+def database() -> str:
+    """The database a plan is made from and applied to (its host)."""
+    return urlparse(get_supabase_url()).netloc
+
+
 def sse_posting_counts(org_ids: list[int]) -> Counter:
-    """SSE postings per organization, to show how much each change moves in reports."""
+    """SSE postings per organization, to show how much each change moves in reports.
+
+    A count that fails is left out (shown as "?"): the plan, and the model
+    calls behind it, must not be lost over a report figure.
+    """
     counts: Counter = Counter()
     for org_id in org_ids:  # one count per org: a row list would stop at 1000
-        resp = (
-            supabase.table("jobs")
-            .select("id", count="exact", head=True)
-            .eq("organization_id", org_id)
-            .eq("is_sse", True)
-            .execute()
-        )
+        try:
+            resp = (
+                supabase.table("jobs")
+                .select("id", count="exact", head=True)
+                .eq("organization_id", org_id)
+                .eq("is_sse", True)
+                .execute()
+            )
+        except Exception as exc:
+            print(f"  could not count postings for #{org_id}: {exc}")
+            continue
         counts[org_id] = resp.count or 0
     return counts
 
@@ -111,7 +125,7 @@ def kept_by_a_person() -> set[int]:
     """Organization ids whose sector a person decided (sector_keep.json)."""
     if not KEEP.exists():
         return set()
-    return {int(k) for k in json.loads(KEEP.read_text()) if k.isdigit()}
+    return {int(k) for k in json.loads(KEEP.read_text(encoding="utf-8")) if k.isdigit()}
 
 
 def changes_from(
@@ -151,24 +165,37 @@ def write_plan(
     changes: list[dict], tally: Counter, scope: str, postings: Counter,
     listed: dict[str, list[dict]] | None = None,
 ) -> Path:
-    """Save the changes as .json (for --apply-plan) and .md (to read)."""
+    """Save the changes as .md (to read) and .json (for --apply-plan).
+
+    Each plan gets its own name, and the .json is written last, so a plan
+    that can be applied always has the report that describes it.
+    """
     REVIEWS.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
     path = REVIEWS / f"sector_resort_{stamp}.json"
+    n = 1
+    while path.exists() or path.with_suffix(".md").exists():
+        n += 1
+        path = REVIEWS / f"sector_resort_{stamp}_{n}.json"
     for c in changes:
-        c["sse_postings"] = postings[c["id"]]
-    path.write_text(json.dumps({"scope": scope, "tally": dict(tally), "changes": changes}, indent=2, ensure_ascii=False))
+        c["sse_postings"] = postings.get(c["id"])
+    db = database()
+    prod = "--prod " if is_truthy_env("USE_PROD_DB") else ""
 
     by_move: dict[tuple, list[dict]] = defaultdict(list)
     for c in changes:
         by_move[(c["old"], c["new"])].append(c)
     lines = [f"# Sector re-sort plan ({scope})", ""]
     lines += [f"- {k}: {v}" for k, v in sorted(tally.items())]
-    lines += ["", f"Apply with: `venv/bin/python -m scripts.resort_org_sectors --prod --apply-plan {path.relative_to(REVIEWS.parent)}`"]
+    lines += ["", f"Database: {db}"]
+    lines += ["", f"Apply with: `venv/bin/python -m scripts.resort_org_sectors {prod}--apply-plan {path.relative_to(REVIEWS.parent)}`"]
     for (old, new), group in sorted(by_move.items(), key=lambda item: -len(item[1])):
-        moved = sum(c["sse_postings"] for c in group)
+        moved = sum(c["sse_postings"] or 0 for c in group)
         lines += ["", f"## {sector_label(old)} → {sector_label(new)} ({len(group)} organizations, {moved} SSE postings)", ""]
-        lines += [f"- {c['name']} (#{c['id']}, {c['sse_postings']} postings)" for c in sorted(group, key=lambda c: -c["sse_postings"])]
+        lines += [
+            f"- {c['name']} (#{c['id']}, {'?' if c['sse_postings'] is None else c['sse_postings']} postings)"
+            for c in sorted(group, key=lambda c: -(c["sse_postings"] or 0))
+        ]
     for heading, entries in (listed or {}).items():
         if not entries:
             continue
@@ -178,15 +205,30 @@ def write_plan(
             + (f"; the model said {sector_label(c['new'])}" if c["new"] else "")
             for c in entries
         ]
-    path.with_suffix(".md").write_text("\n".join(lines) + "\n")
+    path.with_suffix(".md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    plan = {"database": db, "scope": scope, "tally": dict(tally), "changes": changes}
+    path.write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
     return path
 
 
 def apply_plan(path: Path) -> int:
-    """Write a saved plan. Each update only lands if the sector is still the old one."""
-    changes = json.loads(path.read_text())["changes"]
+    """Write a saved plan. Each update only lands if the sector is still the old one.
+
+    A plan made from another database is refused, and an organization a person
+    has since put on the keep list is skipped.
+    """
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    if plan.get("database") != database():
+        print(f"Refused: this plan was made from {plan.get('database') or 'an unknown database'}, "
+              f"not {database()}. Make a new plan against this database.")
+        return 1
+    keep = kept_by_a_person()
     written = skipped = 0
-    for c in changes:
+    for c in plan["changes"]:
+        if c["id"] in keep:
+            print(f"  skipped #{c['id']} {c['name']}: a person has since decided its sector (sector_keep.json)")
+            skipped += 1
+            continue
         if not c.get("new") or canonicalize_sector_id(c["new"]) != c["new"]:  # never clear
             print(f"  skipped #{c['id']} {c['name']}: {c['new']!r} is not a current sector id")
             skipped += 1
@@ -247,7 +289,8 @@ def main(argv: list[str] | None = None) -> int:
     for i in range(0, len(orgs), args.batch_size):
         batch = orgs[i : i + args.batch_size]
         got = assessor.assess_batch(batch)
-        answers.update(got)
+        batch_ids = {org["id"] for org in batch}  # an id the model made up is not an answer
+        answers.update({org_id: sector for org_id, sector in got.items() if org_id in batch_ids})
         failed_in_a_row = 0 if got else failed_in_a_row + 1
         print(f"  {min(i + args.batch_size, len(orgs))}/{len(orgs)}")
         if failed_in_a_row >= 3:  # quota out or Gemini down: stop spending calls
