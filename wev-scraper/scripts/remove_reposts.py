@@ -289,20 +289,35 @@ def _remove(keep_id: str, remove: dict) -> bool:
     """Move the copy's sightings to the kept job, then delete the copy only if
     its link and date are still the ones checked. If the delete hits nothing (a
     scrape moved it meanwhile), the sightings go back. True when deleted."""
-    moved = [
-        r["id"]
-        for r in supabase.table("job_sightings").select("id").eq("job_id", remove["id"]).execute().data or []
-    ]
-    if moved:
-        supabase.table("job_sightings").update({"job_id": keep_id}).in_("id", moved).execute()
+    moved = _sighting_ids(remove["id"])
+    _move_sightings(moved, keep_id)
     query = supabase.table("jobs").delete().eq("id", remove["id"]).eq("listing_url", remove["listing_url"])
     query = query.eq("date_posted", remove["date_posted"]) if remove.get("date_posted") else query.is_("date_posted", "null")
     if query.execute().data:
         _move_bookmarks(keep_id, remove["id"])
         return True
-    if moved:
-        supabase.table("job_sightings").update({"job_id": remove["id"]}).in_("id", moved).execute()
+    _move_sightings(moved, remove["id"])
     return False
+
+
+def _sighting_ids(job_id: str) -> list[int]:
+    """Every job_sightings id for the job, page by page (a request returns at
+    most 1,000 rows, and any left behind would go with the deleted copy)."""
+    ids: list[int] = []
+    while True:
+        query = supabase.table("job_sightings").select("id").eq("job_id", job_id).order("id").limit(PAGE)
+        if ids:
+            query = query.gt("id", ids[-1])
+        page = [r["id"] for r in query.execute().data or []]
+        ids.extend(page)
+        if len(page) < PAGE:
+            return ids
+
+
+def _move_sightings(ids: list[int], job_id: str) -> None:
+    """Point the sightings at job_id, a page of ids per request (keeps the URL short)."""
+    for i in range(0, len(ids), PAGE):
+        supabase.table("job_sightings").update({"job_id": job_id}).in_("id", ids[i : i + PAGE]).execute()
 
 
 def _move_bookmarks(keep_id: str, remove_id: str) -> None:

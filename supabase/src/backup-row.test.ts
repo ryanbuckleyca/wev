@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isGeneratedBackupColumn, sanitizeBackupRow } from "./backup-row";
+import {
+  isGeneratedBackupColumn,
+  RESTORE_INSERT_ORDER,
+  sanitizeBackupRow,
+  TABLE_UPSERT_CONFLICT,
+} from "./backup-row";
 
 describe("sanitizeBackupRow", () => {
   it("strips generated search_* columns that staging restore cannot INSERT", () => {
@@ -62,5 +67,29 @@ describe("sanitizeBackupRow", () => {
       name: "Crisis Centre of BC",
       alternative_names: [],
     });
+  });
+});
+
+describe("job_sightings restore", () => {
+  it("restores sightings after jobs, matched on the link", () => {
+    const order: readonly string[] = RESTORE_INSERT_ORDER;
+    assert.ok(order.includes("job_sightings"));
+    assert.ok(order.indexOf("job_sightings") > order.indexOf("jobs"));
+    assert.equal(TABLE_UPSERT_CONFLICT.job_sightings, "listing_url");
+  });
+
+  it("leaves out the generated sighting id but keeps it for other tables", () => {
+    const row = {
+      id: 7,
+      job_id: "job-1",
+      source_id: "src-1",
+      listing_url: "https://board.example/jobs/1",
+      date_posted: "2026-12-01",
+      first_seen: "2026-12-01T00:00:00Z",
+    };
+    const { id: _id, ...withoutId } = row;
+    assert.deepEqual(sanitizeBackupRow(row, "job_sightings"), withoutId);
+    assert.deepEqual(sanitizeBackupRow(row, "jobs"), row);
+    assert.deepEqual(sanitizeBackupRow(row), row);
   });
 });

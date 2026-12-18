@@ -22,12 +22,23 @@ export function isGeneratedBackupColumn(column: string): boolean {
   return GENERATED_COLUMN_PATTERNS.some((pattern) => pattern.test(column));
 }
 
+/**
+ * Columns left out when restoring a table, so the database fills them in.
+ * job_sightings.id is GENERATED ALWAYS (an explicit value is rejected); rows
+ * are matched on listing_url instead.
+ */
+export const RESTORE_OMIT_COLUMNS: Record<string, readonly string[]> = {
+  job_sightings: ["id"],
+};
+
 export function sanitizeBackupRow(
   row: Record<string, unknown>,
+  table?: string,
 ): Record<string, unknown> {
+  const omit = (table && RESTORE_OMIT_COLUMNS[table]) || [];
   const clean: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(row)) {
-    if (!isGeneratedBackupColumn(key)) {
+    if (!isGeneratedBackupColumn(key) && !omit.includes(key)) {
       clean[key] = value;
     }
   }
@@ -49,6 +60,9 @@ export const TABLE_CLEAR_COLUMN: Record<string, string> = {
 /** Primary key / conflict target for upsert during restore. */
 export const TABLE_UPSERT_CONFLICT: Record<string, string> = {
   esco_skills: "concept_uri",
+  // Restoring jobs already adds each job's current link (jobs trigger); the
+  // backup row then fills in its board, date and first_seen.
+  job_sightings: "listing_url",
   jobs: "id",
   organizations: "id",
   profiles: "id",
@@ -74,6 +88,9 @@ export const RESTORE_INSERT_ORDER = [
   "user_roles",
   "profiles",
   "jobs",
+  // After jobs: each sighting points at a job. Clearing jobs removes the old
+  // sightings (on delete cascade), so it needs no entry in RESTORE_CLEAR_ORDER.
+  "job_sightings",
   "scrape_runs",
 ] as const;
 
