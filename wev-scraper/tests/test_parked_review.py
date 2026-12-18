@@ -206,13 +206,15 @@ def test_retrying_stops_while_the_service_is_still_down():
         patch.object(cu, "_load_parked_org_rows", side_effect=[[BUSY, busy2], [BUSY, busy2]]),
         patch.object(cu, "_prompt_parked_org", side_effect=["later", "later"]) as prompt,
         patch.object(cu, "_set_parked_reason", return_value=True),
-        patch.object(cu, "_reload_org", side_effect=[BUSY, BUSY]),
+        # Enough reads for both retries, so only the stop can keep it to one.
+        patch.object(cu, "_reload_org", side_effect=lambda oid: {**BUSY, "id": oid}),
         patch.object(cu, "process_unprocessed_organizations",
                      return_value=OrgPassResult(0, 0, 1, ("llm_error",))) as assess,
     ):
-        cu.review_parked_organizations(interactive=True)
+        lines = cu.review_parked_organizations(interactive=True)
 
     assert assess.call_count == 1
+    assert not any(line.startswith("Could not retry") for line in lines)
     assert prompt.call_count == 2
 
 

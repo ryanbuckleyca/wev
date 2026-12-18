@@ -1431,8 +1431,6 @@ def _correct_parked_place(row: Dict[str, Any], city: str, province: str) -> str:
     if result.success:
         return f"Set {name} to {location} and filled in the profile."
     reason = result.parked_reasons[0] if result.parked_reasons else "unknown"
-    if outcome is not None:
-        outcome["reason"] = reason
     detail = _PARKED_PLAIN.get(reason, reason)
     return f"Set {name} to {location}. Assessment is still waiting: {detail}"
 
@@ -1469,6 +1467,8 @@ def _retry_parked_org(row: Dict[str, Any], outcome: Dict[str, Any] | None = None
     if result.success:
         return f"Filled in {label}.{added} It is off the list."
     reason = result.parked_reasons[0] if result.parked_reasons else "unknown"
+    if outcome is not None:
+        outcome["reason"] = reason
     detail = _PARKED_PLAIN.get(reason, reason)
     missing = (
         f" Still missing: {', '.join(still_missing)}."
