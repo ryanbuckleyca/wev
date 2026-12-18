@@ -290,7 +290,7 @@ async function restoreTable(supabase: SupabaseClient, table: string) {
   }
 
   const sanitizedData = backupData.map((row: Record<string, unknown>) =>
-    sanitizeBackupRow(row),
+    sanitizeBackupRow(row, table),
   );
 
   const batchSize = 50;

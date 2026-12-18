@@ -121,13 +121,35 @@ def test_apply_counts_a_copy_that_moved_during_removal_as_skipped(tmp_path):
 def test_remove_moves_sightings_back_when_the_delete_hits_nothing():
     client = MagicMock()
     table = client.table.return_value
-    table.select.return_value.eq.return_value.execute.return_value.data = [{"id": 7}]
+    table.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
+        {"id": 7}
+    ]
     delete = table.delete.return_value.eq.return_value.eq.return_value.eq.return_value
     delete.execute.return_value.data = []
     with patch.object(remove_reposts, "supabase", client):
         ok = remove_reposts._remove("b", {"id": "a", "listing_url": "https://example.org/a", "date_posted": "2026-09-04"})
     assert ok is False
     assert [c.args[0] for c in table.update.call_args_list] == [{"job_id": "b"}, {"job_id": "a"}]
+
+
+def test_remove_moves_every_page_of_sightings():
+    """A copy with more sightings than one request returns still has them all moved."""
+    client = MagicMock()
+    table = client.table.return_value
+    page = table.select.return_value.eq.return_value.order.return_value.limit.return_value
+    first = list(range(1, remove_reposts.PAGE + 1))
+    page.execute.return_value.data = [{"id": i} for i in first]
+    page.gt.return_value.execute.return_value.data = [{"id": remove_reposts.PAGE + 1}]
+    table.delete.return_value.eq.return_value.eq.return_value.eq.return_value.execute.return_value.data = [{"id": "a"}]
+    with patch.object(remove_reposts, "supabase", client), patch.object(remove_reposts, "_move_bookmarks"):
+        ok = remove_reposts._remove("b", {"id": "a", "listing_url": "https://example.org/a", "date_posted": "2026-09-04"})
+    assert ok is True
+    page.gt.assert_called_once_with("id", remove_reposts.PAGE)
+    moved = [i for c in table.update.return_value.in_.call_args_list for i in c.args[1]]
+    assert moved == first + [remove_reposts.PAGE + 1]
+    assert all(c.args[0] == {"job_id": "b"} for c in table.update.call_args_list)
+    # Both batches are sent, not just built: unsent ones would go with the copy.
+    assert table.update.return_value.in_.return_value.execute.call_count == 2
 
 
 def _bookmarks_client(on_copy, on_kept):

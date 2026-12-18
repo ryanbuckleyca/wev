@@ -687,8 +687,12 @@ def save_job(job, source_id, *, resolver=None):
         try:
             _add_sighting(near, job, source_id)
         except Exception as e:
-            scraper_log(f"Could not record the link for job {near.get('id')}: {e}")
-        scraper_log(f"Near-duplicate of existing job {near.get('id')} ({near_url}), link recorded: {short_url}")
+            scraper_log(
+                f"Near-duplicate of existing job {near.get('id')} ({near_url}); "
+                f"could not record the link {short_url}: {e}"
+            )
+        else:
+            scraper_log(f"Near-duplicate of existing job {near.get('id')} ({near_url}), link recorded: {short_url}")
         return "skipped", None
 
     scraper_log(f"Inserting new job: {short_url}")
