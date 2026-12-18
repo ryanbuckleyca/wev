@@ -15,8 +15,6 @@ from pathlib import Path
 
 from dataset import Dataset
 from measures.extraction_accuracy import (
-    FIELD_REVIEWS,
-    SKILL_REVIEWS,
     Share,
     field_accuracy,
     sample_size,
@@ -24,7 +22,7 @@ from measures.extraction_accuracy import (
 )
 
 # Fields this report uses, in the order the report uses them:
-# (field, where the value comes from, field_check name or None)
+# (field, where the value comes from, checks/fields name or None)
 SOURCES = [
     ("Skills", "AI model, reading the posting", None),
     ("Posting is in the SSE", "AI model, reading the posting", "posting SSE"),
@@ -89,8 +87,8 @@ Principles", "Raison d'être"), its own term is recorded with the text:""")
 def run(data: Dataset) -> None:
     descriptions = {j["id"]: j.get("description") or "" for j in data.all_jobs}
     skills = skill_accuracy(descriptions, data.translations)
-    skill_drawn, skill_done = sample_size(SKILL_REVIEWS)
-    field_drawn, _ = sample_size(FIELD_REVIEWS)
+    skill_drawn, skill_done = sample_size("skills")
+    field_drawn, _ = sample_size("basics")
     posting_done, employer_done, tally = field_accuracy()
 
     print("\n\n" + "=" * 80)
@@ -136,7 +134,7 @@ there; nothing else about how a posting was read is kept yet.
     print(f"""
 HOW ACCURATE ARE THE SKILLS?
 {skill_done} postings from a random sample of {skill_drawn} have been checked by hand so far
-(wev-data/skill_check). Two questions matter:
+(wev-data/checks/jobs, the skills block). Two questions matter:
   • Are the skills the model listed real? (precision)
   • Of the real skills in a posting, how many did it find? (recall)
 """)
@@ -178,11 +176,11 @@ HOW ACCURATE ARE THE SKILLS?
 
     print("HOW ACCURATE ARE THE OTHER FIELDS?")
     print("-" * 80)
-    print(f"""A hand check of {field_drawn} postings is under way (wev-data/field_check). It has
+    print(f"""A hand check of {field_drawn} postings is under way (wev-data/checks/jobs and checks/orgs). It has
 two parts: fields a person can judge from the posting itself, and fields about
 the employer, which the model took from the employer's website and which a
 person has to check on that website. Confirmed so far: {posting_done} postings for the
-first part, {employer_done} for the second. Until a field is measured, treat it as
+first part, {employer_done} employers for the second. Until a field is measured, treat it as
 unverified.
 """)
     for field, _, check_name in SOURCES[1:5]:

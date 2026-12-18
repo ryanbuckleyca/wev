@@ -32,13 +32,16 @@ def test_a_rebuilt_file_keeps_verdicts_on_unchanged_answers_and_the_notes(tmp_pa
     monkeypatch.setattr("scripts.check_employers.ORG_DIR", tmp_path)
     prev = _rec(description_fr="Ancien texte.")
     _org_file(prev, {})
-    path = tmp_path / "1.md"
+    assert (tmp_path / "1-todo_1.md").exists()  # a new file starts as 1-todo_
+    path = tmp_path / "3-done_1.md"  # as checks/tools/status.py renames it once reviewed
+    (tmp_path / "1-todo_1.md").rename(path)
     old = (path.read_text().replace("- ?: social economy", "- ok: social economy")
            .replace("- ?: description (fr)", "- wrong: description (fr)").replace("reviewed: no", "reviewed: yes")
            + "\n## Notes\n\n- my note\n")
     path.write_text(old)
 
     _org_file(_rec(), {}, prev)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["3-done_1.md"]  # rebuilt in place
     text = path.read_text()
     assert "- ok: social economy (unchanged)" in text
     assert "- ?: description (fr)" in text  # the answer changed
@@ -145,3 +148,15 @@ def test_named_employers_resume_with_again_and_are_forced_without():
     done = {10, 36}
     assert _named_to_check([10, 36, 423], done, "2026-12-16") == [423]
     assert _named_to_check([10, 36, 423], done, None) == [10, 36, 423]
+
+
+def test_scores_read_prefixed_employer_files(tmp_path, monkeypatch):
+    from scripts.check_employers import _read_verdicts
+    monkeypatch.setattr("scripts.check_employers.ORG_DIR", tmp_path)
+    import review_files
+
+    review_files.write_block(tmp_path / "3-done_1.md", "check", "# X\n\nid: 1\nreviewed: yes\n\n## Your verdicts\n\n- ok: sector\n")
+    review_files.write_block(tmp_path / "1-todo_2.md", "check", "# Y\n\nid: 2\nreviewed: no\n")
+    review_files.write_block(tmp_path / "3-done_3.md", "membership", "# Z\n\nid: 3\nreviewed: yes\n")  # not this check
+    verdicts = _read_verdicts()
+    assert list(verdicts) == [1] and "ok" in verdicts[1].values()

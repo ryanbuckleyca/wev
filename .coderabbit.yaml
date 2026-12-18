@@ -4,10 +4,9 @@ reviews:
   # data for people to read, not code; leaving them out keeps PRs that add
   # them under the 100-file review limit.
   path_filters:
-    - "!wev-data/skill_check/postings/**"
-    - "!wev-data/skill_check/runs/**"
-    - "!wev-data/employer_check/orgs/**"
-    - "!wev-data/field_check/postings/**"
+    - "!wev-data/checks/jobs/**"
+    - "!wev-data/checks/orgs/**"
+    - "!wev-data/checks/tools/skills/runs/**"
   # Don't review PRs automatically; trigger manually with "@coderabbitai review".
   auto_review:
     enabled: false

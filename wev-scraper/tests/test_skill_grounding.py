@@ -1,7 +1,7 @@
 """Quote-checked skill extraction (utils/skill_grounding.py).
 
 The examples come from postings in the skill-accuracy check
-(wev-data/skill_check), where the model invented skills.
+(wev-data/checks/skills), where the model invented skills.
 """
 
 from utils.skill_grounding import grounded_skills, quote_in_posting, skill_matches_quote

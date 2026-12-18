@@ -18,5 +18,5 @@ matplotlib
 pandas-stubs
 # The tests in tests/ (run with ../.venv/bin/python -m pytest tests).
 pytest
-# field_check/build.py --local reads the local Supabase database.
+# checks/tools/fields/build.py --local reads the local Supabase database.
 psycopg[binary]
