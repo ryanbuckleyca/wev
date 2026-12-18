@@ -3,6 +3,34 @@
 Decisions about how employers are classified that keep coming up, with the
 reasons, so they aren't reopened without new evidence. Newest first.
 
+## Fossil-fuel employers are not "Environment & Circular Economy" (2026-12-18)
+
+**Decision.** Fossil oil, natural gas, bitumen, synthetic crude and coal
+producers, and firms whose core work serves their extraction, processing or
+transport (oilfield field services, measurement and regulatory compliance for
+producing oil and gas sites, pipelines), get `other-nec`, never
+`environment-circular-economy`, even when a job posting or a side program
+mentions carbon capture, emissions or environmental compliance. Two limits:
+renewable natural gas, biogas and renewable hydrogen are not fossil fuels; and
+cleanup after extraction (orphan well decommissioning, site reclamation,
+contaminated-site remediation) stays Environment when it is the core work.
+
+**Why.** The sector's own scope note excludes "fossil fuel extraction or
+non-renewable utilities", and no other sector fits: Production, Construction &
+Transportation also excludes non-democratic heavy industry. It is `other-nec`
+rather than no sector because an empty sector is picked up again by
+`scripts/backfill_org_sectors.py`, whose prompt could put it back in
+Environment; `other-nec` is a decided placement nothing re-sorts. The assessor
+had filed Canadian Natural, an oil sands producer, under Environment because of
+a carbon-capture job title, and Blue Chip MRC and Field Services (compliance
+work on oil and gas sites) because a priority rule sends environmental
+consultancies there; the exclusion sat only in the sector list.
+
+**How the code applies it.** A priority rule in the organization assessor's
+prompt (`_SECTOR_PRIORITY_RULES`, `utils/organization_assessment.py`) states
+it, ahead of the consultancy rule, which now defers to it. It is a prompt rule:
+the model can still miss it, so a person correcting a stray case is expected.
+
 ## No "board-governed non-profit" governance type (2026-12-14)
 
 **Decision.** We do not add a governance type for non-profits run by a board
