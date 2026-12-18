@@ -1431,12 +1431,18 @@ def _correct_parked_place(row: Dict[str, Any], city: str, province: str) -> str:
     if result.success:
         return f"Set {name} to {location} and filled in the profile."
     reason = result.parked_reasons[0] if result.parked_reasons else "unknown"
+    if outcome is not None:
+        outcome["reason"] = reason
     detail = _PARKED_PLAIN.get(reason, reason)
     return f"Set {name} to {location}. Assessment is still waiting: {detail}"
 
 
-def _retry_parked_org(row: Dict[str, Any]) -> str:
-    """Clear the flag and assess this organization once, in this run."""
+def _retry_parked_org(row: Dict[str, Any], outcome: Dict[str, Any] | None = None) -> str:
+    """Clear the flag and assess this organization once, in this run.
+
+    ``outcome``, when given, gets ``reason``: why the retry was parked again
+    (None when it was filled, or could not be tried).
+    """
     name = row.get("name") or "(unnamed)"
     if not _set_parked_reason(row, None):
         return f"Could not retry {name}. It stays listed."
@@ -1731,9 +1737,51 @@ def _prompt_parked_org(row: Dict[str, Any]) -> str:
             print("  Please type r, i, q, or press Enter.")
 
 
+# Parked because the AI service had a bad moment (busy, an empty or unreadable
+# reply), not because the organization is hard to assess: the review assesses
+# these once more by itself and asks a person only about what is still missing.
+_RETRY_BY_ITSELF = frozenset({"llm_error", "empty_response", "parse_failed"})
+
+
+def _retry_service_failures(rows: List[dict]) -> tuple[List[str], List[dict]]:
+    """Assess once more, without asking, the rows parked by an AI service failure.
+
+    Returns (what happened to each, the rows still listed afterwards). One try
+    per run: a row that fails again stays listed for a person, with what is
+    still missing. At most one catch-up batch (CATCH_UP_ORG_LIMIT) is tried,
+    and none after a retry fails the same way again: the service is still
+    down, so the rest would fail too. Rows not tried are tried next run.
+    """
+    retry = [row for row in rows if row.get("assessment_skip_reason") in _RETRY_BY_ITSELF]
+    if not retry:
+        return [], rows
+    limit = org_batch_limit()
+    if limit > 0:
+        retry = retry[:limit]
+    _log(
+        f"Assessing {len(retry)} organization(s) again by themselves: "
+        "the AI service failed on them last time."
+    )
+    lines: List[str] = []
+    for row in retry:
+        outcome: Dict[str, Any] = {}
+        try:
+            line = _retry_parked_org(row, outcome)
+        except Exception as exc:  # noqa: BLE001 - one org must not stop the others
+            line = f"Could not retry {row.get('name') or '(unnamed)'} ({exc}). It stays listed."
+        print(f"  → {line}")
+        lines.append(line)
+        if outcome.get("reason") in _RETRY_BY_ITSELF:
+            _log("  The AI service is still failing; the rest are left for a person or the next run.")
+            break
+    return lines, _load_parked_org_rows()
+
+
 def review_parked_organizations(*, interactive: bool) -> List[str]:
     """List organizations the scraper has stopped assessing, and choose when a terminal is attached.
 
+    Those parked by an AI service failure are first assessed once more without
+    asking (_retry_service_failures); only what is still parked is listed.
     ``r`` clears the flag and assesses that organization once in this run.
     ``i`` writes ``ignored`` so later runs leave it off the list.
     Enter leaves the flag in place for the next scrape.
@@ -1741,8 +1789,11 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
     rows = _load_parked_org_rows()
     if not rows:
         return []
+    retried, rows = _retry_service_failures(rows)
+    if not rows:
+        return retried
     if not interactive:
-        lines = [
+        lines = retried + [
             "Organizations the scraper will not assess again until you choose:"
         ]
         for row in rows:
@@ -1764,7 +1815,7 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
         "can be filled in.\nThe jobs are already saved and nothing is deleted — this only "
         "affects the organization profile.\nSkip any you are unsure about; they come back next scrape."
     )
-    lines: List[str] = []
+    lines: List[str] = list(retried)
     for row in rows:
         name = row.get("name") or "(unnamed)"
         action = _prompt_parked_org(row)

@@ -142,3 +142,93 @@ def test_non_sse_and_ignored_organizations_are_not_listed():
         unassessed,
     ]
     assert [r["id"] for r in cu._listed_parked_rows(rows)] == [3, 4]
+
+
+BUSY = {**UNIFIRST, "id": 3, "name": "Canadian Natural", "assessment_skip_reason": "llm_error"}
+
+
+def test_service_failures_are_retried_without_asking(capsys):
+    # Parked because the AI service failed: assessed again by itself, and once
+    # filled it is off the list, so nobody is asked about it.
+    with (
+        patch.object(cu, "_load_parked_org_rows", side_effect=[[BUSY], []]),
+        patch.object(cu, "_prompt_parked_org") as prompt,
+        patch.object(cu, "_set_parked_reason", return_value=True),
+        patch.object(cu, "_reload_org", side_effect=[BUSY, {**COMPLETE, "name": "Canadian Natural"}]),
+        patch.object(cu, "process_unprocessed_organizations",
+                     return_value=OrgPassResult(1, 0, 0)),
+    ):
+        lines = cu.review_parked_organizations(interactive=True)
+
+    prompt.assert_not_called()
+    assert lines == [lines[0]] and lines[0].startswith("Filled in Canadian Natural.")
+    assert "again by themselves" in capsys.readouterr().out
+
+
+def test_a_service_failure_that_fails_again_is_asked_about_once():
+    # One try per run: still parked afterwards, it is listed for a person
+    # (with what is missing) and not retried again by itself.
+    with (
+        patch.object(cu, "_load_parked_org_rows", side_effect=[[BUSY, ARTELIA], [BUSY, ARTELIA]]),
+        patch.object(cu, "_prompt_parked_org", side_effect=["later", "later"]) as prompt,
+        patch.object(cu, "_set_parked_reason", return_value=True),
+        patch.object(cu, "_reload_org", side_effect=[BUSY, BUSY]),
+        patch.object(cu, "process_unprocessed_organizations",
+                     return_value=OrgPassResult(0, 0, 1, ("llm_error",))) as assess,
+    ):
+        lines = cu.review_parked_organizations(interactive=True)
+
+    assert assess.call_count == 1  # Artelia ("exception") is not retried by itself
+    assert prompt.call_count == 2
+    assert lines[0].startswith("Tried Canadian Natural again.")
+    assert "Left Artelia for the next scrape." in lines
+
+
+def test_service_failures_are_retried_when_no_terminal_is_attached_too():
+    with (
+        patch.object(cu, "_load_parked_org_rows", side_effect=[[BUSY], []]),
+        patch.object(cu, "_set_parked_reason", return_value=True),
+        patch.object(cu, "_reload_org", side_effect=[BUSY, {**COMPLETE, "name": "Canadian Natural"}]),
+        patch.object(cu, "process_unprocessed_organizations",
+                     return_value=OrgPassResult(1, 0, 0)),
+    ):
+        lines = cu.review_parked_organizations(interactive=False)
+
+    assert len(lines) == 1 and lines[0].startswith("Filled in Canadian Natural.")
+
+
+
+def test_retrying_stops_while_the_service_is_still_down():
+    # The first retry fails the same way: the second is not tried, and both
+    # are left for the person.
+    busy2 = {**BUSY, "id": 4, "name": "Blue Chip MRC"}
+    with (
+        patch.object(cu, "_load_parked_org_rows", side_effect=[[BUSY, busy2], [BUSY, busy2]]),
+        patch.object(cu, "_prompt_parked_org", side_effect=["later", "later"]) as prompt,
+        patch.object(cu, "_set_parked_reason", return_value=True),
+        patch.object(cu, "_reload_org", side_effect=[BUSY, BUSY]),
+        patch.object(cu, "process_unprocessed_organizations",
+                     return_value=OrgPassResult(0, 0, 1, ("llm_error",))) as assess,
+    ):
+        cu.review_parked_organizations(interactive=True)
+
+    assert assess.call_count == 1
+    assert prompt.call_count == 2
+
+
+def test_retrying_by_itself_is_capped_at_one_batch(monkeypatch):
+    monkeypatch.setenv("CATCH_UP_ORG_LIMIT", "1")
+    busy2 = {**BUSY, "id": 4, "name": "Blue Chip MRC"}
+    with (
+        patch.object(cu, "_load_parked_org_rows", side_effect=[[BUSY, busy2], [busy2]]),
+        patch.object(cu, "_prompt_parked_org", side_effect=["later"]),
+        patch.object(cu, "_set_parked_reason", return_value=True),
+        patch.object(cu, "_reload_org", side_effect=[BUSY, {**COMPLETE, "name": "Canadian Natural"}]),
+        patch.object(cu, "process_unprocessed_organizations",
+                     return_value=OrgPassResult(1, 0, 0)) as assess,
+    ):
+        lines = cu.review_parked_organizations(interactive=True)
+
+    assert assess.call_count == 1
+    assert lines[0].startswith("Filled in Canadian Natural.")
+    assert "Left Blue Chip MRC for the next scrape." in lines
