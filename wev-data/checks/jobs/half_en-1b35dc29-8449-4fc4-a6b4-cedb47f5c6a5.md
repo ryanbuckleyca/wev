@@ -11,6 +11,7 @@ details reviewed: no
 skills reviewed: yes
 
 <!-- block: basics -->
+
 # Basics: language, summary, work type, SSE
 
 ```text
@@ -52,6 +53,7 @@ work type: finance committee meets online monthly, board meets onsite in North V
 ```
 
 <!-- block: details -->
+
 # Details: qualifications, benefits, type, place, languages
 
 ```text
@@ -100,6 +102,7 @@ check. A wrong kind is "wrong".
 ## Notes
 
 <!-- block: skills -->
+
 # Skills
 
 ## Skills the model listed
@@ -143,6 +146,7 @@ wrong: 'CPA' - credential, not a skill (decided 2026-12-15: licences and certifi
 ```
 
 <!-- posting -->
+
 # Posting
 
 ```text

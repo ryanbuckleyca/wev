@@ -9,6 +9,7 @@ details reviewed: no
 skills reviewed: no
 
 <!-- block: details -->
+
 # Details: qualifications, benefits, type, place, languages
 
 ```text
@@ -63,6 +64,7 @@ check. A wrong kind is "wrong".
 ## Notes
 
 <!-- block: skills -->
+
 # Skills
 
 ## Skills the model listed
@@ -101,6 +103,7 @@ wrong: 'méthodes d'intervention' - too vague, duplicates intervention jeunesse
 ```
 
 <!-- posting -->
+
 # Posting
 
 ```text

@@ -9,6 +9,7 @@ details reviewed: no
 skills reviewed: no
 
 <!-- block: details -->
+
 # Details: qualifications, benefits, type, place, languages
 
 ```text
@@ -58,6 +59,7 @@ check. A wrong kind is "wrong".
 ## Notes
 
 <!-- block: skills -->
+
 # Skills
 
 ## Skills the model listed
@@ -90,6 +92,7 @@ wrong: 'littérature jeunesse' - posting asks to like children's books, not a sk
 ```
 
 <!-- posting -->
+
 # Posting
 
 ```text

@@ -121,7 +121,9 @@ def parse(text: str) -> Doc:
         elif kv := _KV.match(line):
             doc.header[kv.group(1)] = kv.group(2)
     for name, chunk in zip(parts[1::2], parts[2::2], strict=True):
-        # Drop the block's own "# heading" line; the body is the rest.
+        # Drop the block's own "# heading" line; the body is the rest. (The
+        # Markdown formatter puts a blank line after the marker.)
+        chunk = chunk.lstrip("\n")
         doc.blocks[name] = chunk.split("\n", 1)[1].strip() if chunk.startswith("# ") else chunk.strip()
     return doc
 
@@ -133,9 +135,9 @@ def render(doc: Doc) -> str:
     out += [""] + [f"{n} reviewed: {doc.flags.get(n, 'no')}" for n in order] + [""]
     for name in order:
         heading = BLOCKS[name].heading if name in BLOCKS else name
-        out += [f"<!-- block: {name} -->", f"# {heading}", "", doc.blocks[name], ""]
+        out += [f"<!-- block: {name} -->", "", f"# {heading}", "", doc.blocks[name], ""]
     if doc.posting is not None:
-        out += ["<!-- posting -->", "# Posting", "", "```text", doc.posting, "```"]
+        out += ["<!-- posting -->", "", "# Posting", "", "```text", doc.posting, "```"]
     return "\n".join(out).rstrip("\n") + "\n"
 
 

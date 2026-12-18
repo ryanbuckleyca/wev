@@ -20,20 +20,22 @@ Run `.venv/bin/python wev-data/checks/tools/status.py` (from the repo root)
 after a session: it renames each file by its status and updates these tables.
 
 <!-- status:start -->
-| Files | To do | Half done | Done |
-| --- | --- | --- | --- |
-| Jobs (`jobs/`) | 34 | 16 | 0 |
-| Employers (`orgs/`) | 33 | 3 | 11 |
 
-| Check (block) | Left | Reviewed | Time left (about) |
-| --- | --- | --- | --- |
-| Jobs: basics | 0 | 10 | – |
-| Jobs: details | 50 | 0 | 2.5 h |
-| Jobs: skills | 34 | 16 | 2.8 h |
-| Employers: profile as stored | 0 | 10 | – |
-| Employers: profile re-read | 6 | 10 | 36 min |
-| Employers: membership | 30 | 0 | 2.0 h |
-| Membership list (assessor's doubts) | 0 | 0 | – |
+| Files               | To do | Half done | Done |
+| ------------------- | ----- | --------- | ---- |
+| Jobs (`jobs/`)      | 34    | 16        | 0    |
+| Employers (`orgs/`) | 33    | 3         | 11   |
+
+| Check (block)                       | Left | Reviewed | Time left (about) |
+| ----------------------------------- | ---- | -------- | ----------------- |
+| Jobs: basics                        | 0    | 10       | –                 |
+| Jobs: details                       | 50   | 0        | 2.5 h             |
+| Jobs: skills                        | 34   | 16       | 2.8 h             |
+| Employers: profile as stored        | 0    | 10       | –                 |
+| Employers: profile re-read          | 6    | 10       | 36 min            |
+| Employers: membership               | 30   | 0        | 2.0 h             |
+| Membership list (assessor's doubts) | 0    | 0        | –                 |
+
 <!-- status:end -->
 
 ## How a file works

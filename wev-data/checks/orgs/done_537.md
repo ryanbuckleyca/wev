@@ -7,6 +7,7 @@ stored reviewed: yes
 check reviewed: yes
 
 <!-- block: stored -->
+
 # Profile as stored, judged from what the model read
 
 ```text
@@ -183,6 +184,7 @@ mission/org description: site confirms shelter and support for women (and childr
 ```
 
 <!-- block: check -->
+
 # Profile re-read by the current code, judged from the website
 
 ```text

@@ -9,6 +9,7 @@ details reviewed: no
 skills reviewed: yes
 
 <!-- block: details -->
+
 # Details: qualifications, benefits, type, place, languages
 
 ```text
@@ -57,6 +58,7 @@ check. A wrong kind is "wrong".
 ## Notes
 
 <!-- block: skills -->
+
 # Skills
 
 ## Skills the model listed
@@ -96,6 +98,7 @@ your notes, not counted (trait or generic: not a skill): communication, organiza
 ```
 
 <!-- posting -->
+
 # Posting
 
 ```text

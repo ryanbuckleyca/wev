@@ -7,6 +7,7 @@ stored reviewed: yes
 check reviewed: yes
 
 <!-- block: stored -->
+
 # Profile as stored, judged from what the model read
 
 ```text
@@ -210,6 +211,7 @@ values found wrong: confirmed by a person; Shoresh's values. NABORS calls its va
 ```
 
 <!-- block: check -->
+
 # Profile re-read by the current code, judged from the website
 
 ```text

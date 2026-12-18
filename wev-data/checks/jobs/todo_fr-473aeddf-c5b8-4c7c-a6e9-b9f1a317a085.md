@@ -9,6 +9,7 @@ details reviewed: no
 skills reviewed: no
 
 <!-- block: details -->
+
 # Details: qualifications, benefits, type, place, languages
 
 ```text
@@ -61,6 +62,7 @@ check. A wrong kind is "wrong".
 ## Notes
 
 <!-- block: skills -->
+
 # Skills
 
 ## Skills the model listed
@@ -98,6 +100,7 @@ ok: 'développement de carrière' - borderline; named as a degree field, but CV 
 ```
 
 <!-- posting -->
+
 # Posting
 
 ```text

@@ -11,6 +11,7 @@ details reviewed: no
 skills reviewed: yes
 
 <!-- block: basics -->
+
 # Basics: language, summary, work type, SSE
 
 ```text
@@ -55,6 +56,7 @@ work type: posting says work remotely from a home base in BC as part of a distri
 ```
 
 <!-- block: details -->
+
 # Details: qualifications, benefits, type, place, languages
 
 ```text
@@ -118,6 +120,7 @@ check. A wrong kind is "wrong".
 ## Notes
 
 <!-- block: skills -->
+
 # Skills
 
 ## Skills the model listed
@@ -186,6 +189,7 @@ added from the 'including' lists under people leadership, program management and
 ```
 
 <!-- posting -->
+
 # Posting
 
 ```text

@@ -9,6 +9,7 @@ details reviewed: no
 skills reviewed: no
 
 <!-- block: details -->
+
 # Details: qualifications, benefits, type, place, languages
 
 ```text
@@ -72,6 +73,7 @@ check. A wrong kind is "wrong".
 ## Notes
 
 <!-- block: skills -->
+
 # Skills
 
 ## Skills the model listed
@@ -111,6 +113,7 @@ wrong: 'tax clinic coordination' - role provides direct support during tax clini
 ```
 
 <!-- posting -->
+
 # Posting
 
 ```text

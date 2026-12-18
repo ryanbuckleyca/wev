@@ -7,6 +7,7 @@ province: QC
 membership reviewed: no
 
 <!-- block: membership -->
+
 # Membership: can people beyond the board join and vote?
 
 ```text

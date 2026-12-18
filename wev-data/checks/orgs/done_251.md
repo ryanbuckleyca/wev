@@ -7,6 +7,7 @@ stored reviewed: yes
 check reviewed: yes
 
 <!-- block: stored -->
+
 # Profile as stored, judged from what the model read
 
 ```text
@@ -182,6 +183,7 @@ org description wrong: 'Coastal First Nations' is a different organization; CCIR
 ```
 
 <!-- block: check -->
+
 # Profile re-read by the current code, judged from the website
 
 ```text
