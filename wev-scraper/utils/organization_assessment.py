@@ -310,10 +310,24 @@ Priority for public_language (en | fr | bilingual | null):
 
 _SECTOR_PRIORITY_RULES = """SECTOR PRIORITY (when multiple sectors could fit):
 - Score the organization's primary activity / service line, not a secondary theme.
+- Fossil fuels are never environment-circular-economy (its scope excludes fossil
+  fuel extraction and non-renewable utilities). Producers of fossil oil, natural
+  gas, bitumen, synthetic crude or coal, and firms whose core line serves their
+  extraction, processing or transport (oilfield / well-site field services,
+  measurement and regulatory compliance for producing oil and gas sites,
+  pipelines) → other-nec (the decided placement: not
+  production-construction-transportation), even when a job posting or a
+  secondary program mentions carbon capture, emissions, or environmental
+  compliance.
+  Not fossil fuels: renewable natural gas, biogas and renewable hydrogen.
+  Cleanup after extraction stays environment-circular-economy when it is the
+  core line: orphan / abandoned well decommissioning, site reclamation, and
+  contaminated-site remediation.
 - Private environmental / water / geoscience / engineering consultancies
   (including multi-discipline firms whose core line is environmental science,
   water resources, remediation, or environmental engineering) →
-  environment-circular-economy (not community-development-philanthropy-volunteering).
+  environment-circular-economy (not community-development-philanthropy-volunteering),
+  unless their core line serves fossil-fuel extraction (rule above).
 - Broad multi-cause, regional, or community foundations (e.g., Centraide, United Way, community foundations) →
   community-development-philanthropy-volunteering. Auxiliary foundations dedicated to supporting a specific
   institutional service or single cause domain (e.g., hospital foundations, university endowments, arts foundations,
