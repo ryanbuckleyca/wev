@@ -364,7 +364,9 @@ def _parse_args(argv=None):
             "organizations, then each parked organization with the job posting "
             "it came from. Skips the batch organization and job passes; "
             "choosing retry or correct-place on a parked org can still assess "
-            "that one organization and call the model."
+            "that one organization and call the model. Organizations parked "
+            "because the AI service failed are first assessed once more by "
+            "themselves (at most CATCH_UP_ORG_LIMIT)."
         ),
     )
     return parser.parse_args(argv)
