@@ -111,3 +111,21 @@ def test_a_confirmed_salary_is_never_re_read():
     confirmed = {**_job("$16.74/hour plus 4% vacation pay", "HOUR", 400, 1674),
                  "compensation_meta": {"notes": "confirmed by a person: hand-corrected"}}
     assert reread_pay.plan_changes([confirmed]) == ([], [], [])
+
+
+def test_apply_skips_a_posting_a_person_confirmed_since_the_plan(tmp_path):
+    """Confirming changes only the note: an older plan must not write over it."""
+    changes, _, _ = reread_pay.plan_changes([_job("$16.74/hour plus 4% vacation pay", "HOUR", 400, 1674)])
+    client, calls = _fake_update([{"id": "job-1"}])
+    with patch.object(reread_pay, "supabase", client):
+        reread_pay.apply_plan(_plan_file(tmp_path, changes))
+    assert ("is", "compensation_meta->>notes", "null") in calls
+
+
+def test_apply_skips_a_plan_made_without_the_note(tmp_path):
+    changes, _, _ = reread_pay.plan_changes([_job("$16.74/hour plus 4% vacation pay", "HOUR", 400, 1674)])
+    del changes[0]["old_notes"]
+    client, _ = _fake_update([{"id": "job-1"}])
+    with patch.object(reread_pay, "supabase", client):
+        assert reread_pay.apply_plan(_plan_file(tmp_path, changes)) == 1
+    client.table.return_value.update.assert_not_called()

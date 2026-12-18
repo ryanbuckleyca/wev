@@ -108,6 +108,9 @@ def plan_changes(jobs: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
             "is_sse": job.get("is_sse"),
             "wage": job["wage"],
             "old": old,
+            # The stored note too: a person's confirmation changes only the
+            # note, and must stop an older plan from writing over it.
+            "old_notes": (job.get("compensation_meta") or {}).get("notes"),
             "new": new,
             "meta": _build_compensation_meta(extraction, job["wage"]),
         }
@@ -190,7 +193,7 @@ def _settled_meta(entry: dict) -> dict:
 def apply_plan(path: Path) -> int:
     """Write a saved plan: plain changes, and the to-confirm ones marked confirmed.
 
-    Each update only lands if wage text and pay are unchanged since the plan.
+    Each update only lands if wage text, pay and its note are unchanged since the plan.
     """
     plan = json.loads(path.read_text())
     unconfirmed = [c for c in plan.get("to_confirm", []) if c.get("confirmed") is not True]
@@ -202,9 +205,13 @@ def apply_plan(path: Path) -> int:
             print(f"  skipped {c['id']} ({c['wage'][:40]}): {problem}")
             skipped += 1
             continue
+        if "old_notes" not in c:
+            print(f"  skipped {c['id']} ({c['wage'][:40]}): plan made by an older version; make a new plan")
+            skipped += 1
+            continue
         query = supabase.table("jobs").update({**c["new"], "compensation_meta": _settled_meta(c)})
         query = query.eq("id", c["id"]).eq("wage", c["wage"])
-        for field, value in c["old"].items():
+        for field, value in {**c["old"], "compensation_meta->>notes": c["old_notes"]}.items():
             query = query.is_(field, "null") if value is None else query.eq(field, value)
         try:
             rows = query.execute().data

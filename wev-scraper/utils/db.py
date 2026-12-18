@@ -229,7 +229,7 @@ _NEAR_DUPE_DATE_WINDOW_DAYS = 21
 _REPOST_COLUMNS = (
     "id, job_title, listing_url, date_posted, description, employment_type, "
     "municipality, province, location, unit_text, min_value, max_value, source_id, "
-    "close_date, posting_rounds"
+    "close_date, posting_rounds, wage"
 )
 _REPOST_MAX_PAGES = 3
 # Text at least this alike is the same posting edited, not a different job.
@@ -275,13 +275,13 @@ def _find_same_job(job, *, organization_id=None):
     else:
         return None, False
 
-    # The same pay: as read, or as saved (a held guess has none until a
-    # person confirms it, and then it has the confirmed figures).
-    extraction = extract_and_guard(job["wage"]) if job.get("wage") else None
-    pays = {
-        (e.unit_text, e.min_value, e.max_value)
-        for e in ((extraction, pay_to_save(extraction)) if extraction else ())
-    } or {(None, None, None)}
+    # The same pay: the same wage text (whatever figures are stored: held,
+    # confirmed or corrected by a person), or the same figures as read.
+    # Two different held guesses ("$78-$80,000", "$90-$95,000") both store
+    # no figures, so a held row matches on its wage text only.
+    wage = " ".join((job.get("wage") or "").split())
+    extraction = extract_and_guard(job["wage"]) if wage else None
+    pay = (extraction.unit_text, extraction.min_value, extraction.max_value) if extraction else (None, None, None)
     text = description_normalized(job.get("description"))
     url = (job.get("listing_url") or "").strip().rstrip("/")
 
@@ -297,7 +297,8 @@ def _find_same_job(job, *, organization_id=None):
             here, there = (str(x.get("province") or "").strip().upper() for x in (job, row))
             if here and there and here != there:
                 return None
-        if (row.get("unit_text"), row.get("min_value"), row.get("max_value")) not in pays:
+        same_wage = bool(wage) and " ".join((row.get("wage") or "").split()) == wage
+        if not same_wage and (row.get("unit_text"), row.get("min_value"), row.get("max_value")) != pay:
             return None
         if material_role_conflict(job, row):
             return None

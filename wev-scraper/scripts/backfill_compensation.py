@@ -181,7 +181,8 @@ def run_backfill(batch_size: int = DEFAULT_BATCH_SIZE, dry_run: bool = False, ba
                     "max_value": extraction.max_value,
                     "hours_per_week": extraction.hours_per_week,
                     "compensation_meta": meta,
-                }).eq("id", job_id).execute()
+                # Still unread when written: never over pay read (or confirmed) meanwhile.
+                }).eq("id", job_id).is_("compensation_meta", "null").execute()
 
             processed += 1
 

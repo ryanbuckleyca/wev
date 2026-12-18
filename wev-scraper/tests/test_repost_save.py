@@ -162,8 +162,21 @@ def test_save_job_reports_an_error_when_the_row_moved(_find_existing, _env):
 def test_a_guessed_salary_matches_whether_held_or_confirmed():
     """"$78-$80,000" is held (no figures) until confirmed: both are the same job."""
     guess = "$78-$80,000"
-    held = {**_row(), "unit_text": None, "min_value": None}
-    confirmed = {**_row(), "unit_text": "YEAR", "min_value": 7_800_000, "max_value": 8_000_000}
+    held = {**_row(), "unit_text": None, "min_value": None, "wage": guess}
+    confirmed = {**_row(), "unit_text": "YEAR", "min_value": 7_800_000, "max_value": 8_000_000, "wage": guess}
     for row in (held, confirmed):
         with patch.object(db, "supabase", _client([row])):
             assert db._find_same_job(_job(wage=guess), organization_id="o1")[0]["id"] == "old"
+
+
+def test_two_different_held_salaries_are_not_the_same_pay():
+    held = {**_row(), "unit_text": None, "min_value": None, "wage": "$78-$80,000"}
+    with patch.object(db, "supabase", _client([held])):
+        assert db._find_same_job(_job(wage="$90-$95,000"), organization_id="o1") == (None, False)
+
+
+def test_a_salary_a_person_corrected_matches_on_its_wage_text():
+    corrected = {**_row(), "unit_text": "YEAR", "min_value": 7_900_000, "max_value": 8_000_000,
+                 "wage": "$78-$80,000"}
+    with patch.object(db, "supabase", _client([corrected])):
+        assert db._find_same_job(_job(wage="$78-$80,000"), organization_id="o1")[0]["id"] == "old"
