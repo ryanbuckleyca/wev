@@ -3,12 +3,14 @@
 
 Each employer is assessed the way production does it (flash, falling back to
 flash-lite), from a fresh web search. Nothing is written to the database: the
-answers go to ``wev-data/checks/employers/``, one file per employer for you to
-judge (``ok``, ``wrong`` or ``unsure`` per field), next to what is stored now.
+answers go to the "check" block of each employer's file in
+``wev-data/checks/orgs/``, for you to judge (``ok``, ``wrong`` or ``unsure`` per
+field), next to what is stored now. Results and the summary are kept in
+``wev-data/checks/tools/employers/``.
 
-The sample is the employers of the postings in ``wev-data/checks/fields`` (your
-verdicts on the stored answers are shown too), then the employers of the other
-``wev-data/checks/skills`` postings.
+The sample is the employers of the jobs whose basics are in a review file
+(your verdicts on the stored answers, the "stored" block, are shown too), then
+the employers of the other jobs with a skills block.
 
     # production (reads only)
     venv/bin/python -m scripts.check_employers --prod --limit 15
@@ -42,9 +44,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "wev-scraper"))
+sys.path.insert(0, str(ROOT / "wev-data" / "checks" / "tools"))
 
 # The database is chosen from --prod alone, before any DB client loads.
 DB_TARGET = "prod" if "--prod" in sys.argv[1:] else "local"
+
+import review_files  # noqa: E402
 
 from settings import ensure_env_loaded  # noqa: E402
 
@@ -56,10 +61,14 @@ if DB_TARGET == "prod":
 os.environ["USE_PROD_DB"] = "1" if DB_TARGET == "prod" else "0"
 
 DATA = ROOT / "wev-data"
-OUT = DATA / "checks" / "employers"
+OUT = DATA / "checks" / "tools" / "employers"
 RESULTS = OUT / "results.jsonl"
-ORG_DIR = OUT / "orgs"
 SUMMARY = OUT / "summary.md"
+# One review file per employer (and per job), with a block per check; this
+# script fills the "check" block. See wev-data/checks/tools/review_files.py.
+ORG_DIR = review_files.ORGS
+JOB_DIR = review_files.JOBS
+BLOCK = "check"
 
 VALUE_FIELDS = ["values_raw", "values_list"]
 # Fields with one right answer.
@@ -104,41 +113,33 @@ def _sector_names() -> dict[str, str]:
     return {s["id"]: s.get("label_en") or s["id"] for s in data.get("sectors", [])}
 
 
-# Review files carry a status prefix (todo_/half_/done_, set by
-# wev-data/checks/status.py); the employer id comes after it.
-_STATUS_PREFIX = re.compile(r"^(?:todo|half|done)_")
-
-
 def _org_path(org_id: int) -> Path:
     """The employer's review file, whatever its status prefix (a new one is todo_)."""
-    for status in ("", "todo_", "half_", "done_"):
-        path = ORG_DIR / f"{status}{org_id}.md"
-        if path.exists():
-            return path
-    return ORG_DIR / f"todo_{org_id}.md"
+    return review_files.path_for(ORG_DIR, str(org_id))
 
 
-def _job_ids(folder: Path) -> list[str]:
-    return [p.stem.split("-", 1)[1] for p in sorted(folder.glob("*.md")) if "-" in p.stem]
+def _job_ids(block: str) -> list[str]:
+    """Ids of the jobs whose review file has this block (file keys are "<language>-<id>")."""
+    keys = (review_files.key_of(p) for p in review_files.with_block(JOB_DIR, block))
+    return [k.split("-", 1)[1] for k in keys if "-" in k]
 
 
-def _human_verdicts(job_id: str) -> dict[str, str]:
-    """Your verdicts on the stored employer answers, from the field-check file."""
-    for path in (DATA / "checks" / "fields" / "postings").glob(f"*-{job_id}.md"):
-        out: dict[str, str] = {}
-        for line in path.read_text(encoding="utf-8").splitlines():
-            m = re.match(r"^- (ok|wrong|unsure|\?): ([a-zA-Z ]+?): ", line)
-            if m and m.group(2) in HUMAN_FIELDS:
-                out[HUMAN_FIELDS[m.group(2)]] = m.group(1)
-        return out
-    return {}
+def _human_verdicts(org_id: int) -> dict[str, str]:
+    """Your verdicts on the stored employer answers (the employer's "stored" block)."""
+    text = review_files.read_block(review_files.find(ORG_DIR, str(org_id)), "stored") or ""
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        m = re.match(r"^- (ok|wrong|unsure|\?): ([a-zA-Z ]+?): ", line)
+        if m and m.group(2) in HUMAN_FIELDS:
+            out[HUMAN_FIELDS[m.group(2)]] = m.group(1)
+    return out
 
 
 def _sample(limit: int, done: set[int]) -> list[tuple[dict, dict[str, str]]]:
     from utils.db import supabase
 
-    reviewed = _job_ids(DATA / "checks" / "fields" / "postings")
-    others = [j for j in _job_ids(DATA / "checks" / "skills" / "postings") if j not in reviewed]
+    reviewed = _job_ids("basics")
+    others = [j for j in _job_ids("skills") if j not in reviewed]
     jobs: dict[str, int] = {}
     ids = reviewed + others
     for i in range(0, len(ids), 50):
@@ -152,7 +153,7 @@ def _sample(limit: int, done: set[int]) -> list[tuple[dict, dict[str, str]]]:
         if oid is None or oid in seen or oid in done:
             continue
         seen.add(oid)
-        picked.append((oid, _human_verdicts(job_id) if job_id in reviewed else {}))
+        picked.append((oid, _human_verdicts(oid) if job_id in reviewed else {}))
         if len(picked) >= limit:
             break
     if not picked:
@@ -409,23 +410,22 @@ def _org_file(rec: dict, sectors: dict[str, str], prev: dict | None = None) -> N
     """Write the employer's review file; an existing one is rebuilt, keeping what still applies."""
     path = _org_path(rec["id"])
     text = _org_text(rec, sectors, prev)
-    if path.exists():
-        old_text = path.read_text(encoding="utf-8")
+    old_text = review_files.read_block(path, BLOCK)
+    if old_text is not None:
         before = (prev or {}).get("answer") or {}
         old = _file_verdicts(old_text)
         kept = {f: v for f, v in old.items() if prev and before.get(f) == rec["answer"].get(f)}
         reset = sorted(set(old) - set(kept), key=JUDGED_FIELDS.index)
         text = _rebuilt(old_text, text, kept, reset, f"checked again {rec['date']}")
-    ORG_DIR.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    review_files.write_block(path, BLOCK, text)
 
 
 def _read_verdicts() -> dict[int, dict[str, str]]:
     out: dict[int, dict[str, str]] = {}
-    for path in ORG_DIR.glob("*.md"):
-        text = path.read_text(encoding="utf-8")
+    for path in review_files.with_block(ORG_DIR, BLOCK):
+        text = review_files.read_block(path, BLOCK) or ""
         if re.search(r"^reviewed: yes", text, re.M):
-            out[int(_STATUS_PREFIX.sub("", path.stem))] = _file_verdicts(text)
+            out[int(review_files.key_of(path))] = _file_verdicts(text)
     return out
 
 
@@ -443,7 +443,7 @@ def _summary(records: list[dict]) -> str:
     verdicts = _read_verdicts()
     lines += ["## How often the new answer is right (employers you've reviewed)", ""]
     if not verdicts:
-        lines.append("None reviewed yet: set `reviewed: yes` in a file under `orgs/`.")
+        lines.append("None reviewed yet: set `check reviewed: yes` in a file under `wev-data/checks/orgs/`.")
     else:
         lines += ["| Field | ok | wrong | unsure | right |", "| --- | --- | --- | --- | --- |"]
         for f in JUDGED_FIELDS:

@@ -6,20 +6,21 @@ its board (Quebec Loi sur l'économie sociale, art. 3). The assessor records
 what it found on the employer's own pages as ``membership=open|closed|
 unconfirmed`` in ``sse_details.flags`` (see ``verify_membership``). This script
 reads the employers (nothing is written to the database) and writes a review
-list to ``wev-data/checks/membership/``:
+list to ``wev-data/checks/membership_list.md``, with its tables in
+``wev-data/checks/tools/membership/``:
 
-    review.md      employers to check by hand, with a verdict line for each
+    membership_list.md  employers to check by hand, with a verdict line for each
     all.csv        every GOV_4 employer and its membership state
     verdicts.json  every verdict written so far, including employers no
                    longer on the list (they come back with it if they return)
 
-A local run writes to ``checks/membership/local/`` so its verdicts (keyed by
+A local run writes everything to ``checks/tools/membership/local/`` so its verdicts (keyed by
 organization id) never mix with production's.
 
     # production (reads only)
     venv/bin/python -m scripts.membership_review --prod
 
-Verdicts you write in review.md are kept when the list is rebuilt.
+Verdicts you write in membership_list.md are kept when the list is rebuilt.
 """
 
 from __future__ import annotations
@@ -50,8 +51,8 @@ if DB_TARGET == "prod":
 os.environ["USE_PROD_DB"] = "1" if DB_TARGET == "prod" else "0"
 
 # Verdicts are keyed by organization id, which differs between databases.
-OUT = ROOT / "wev-data" / "checks" / "membership" / ("" if DB_TARGET == "prod" else "local")
-REVIEW = OUT / "review.md"
+OUT = ROOT / "wev-data" / "checks" / "tools" / "membership" / ("" if DB_TARGET == "prod" else "local")
+REVIEW = OUT.parents[1] / "membership_list.md" if DB_TARGET == "prod" else OUT / "review.md"
 TABLE = OUT / "all.csv"
 ARCHIVE = OUT / "verdicts.json"
 
@@ -169,7 +170,7 @@ def build_review(rows: list[dict], verdicts: dict[int, tuple[str, str]]) -> str:
         "and put the page you used after it, e.g. \"- open: membership: https://...\".",
         "```",
         "",
-        "Employers not yet checked by the assessor are listed in all.csv; they get a",
+        "Employers not yet checked by the assessor are listed in checks/tools/membership/all.csv; they get a",
         "membership state when they are next assessed.",
     ]
     for state, title, explain in SECTIONS:

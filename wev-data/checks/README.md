@@ -1,67 +1,106 @@
 # Checks: what the AI got right, judged by a person
 
-Every answer the AI fills in for a posting or an employer has a check here.
-You read what it answered next to what it read, and mark each answer. The
-scores tell us which prompts or rules to fix next, and your marks become the
-answer key every later change is tested against.
+Every answer the AI fills in for a job or an employer is checked here by a
+person. You read what it answered next to what it read, and mark each answer.
+The scores tell us which prompts or rules to fix next, and your marks become
+the answer key every later change is tested against.
+
+```text
+checks/
+  README.md            this page, with the progress table
+  jobs/                one file per job: basics, details, skills, then the posting
+  orgs/                one file per employer: profile as stored, profile re-read, membership
+  membership_list.md   employers the assessor could not confirm (one list)
+  tools/               the scripts that build and score the files (you never need to open these)
+```
 
 ## Where things stand
 
-Run `.venv/bin/python wev-data/checks/status.py` (from the repo root) after a
-session: it renames each file by its status and updates this table.
+Run `.venv/bin/python wev-data/checks/tools/status.py` (from the repo root)
+after a session: it renames each file by its status and updates these tables.
 
 <!-- status:start -->
-| Check | To do | Half done | Done | Time left (about) |
-| --- | --- | --- | --- | --- |
-| Skills | 34 | 0 | 16 | 2.8 h |
-| Posting details | 50 | 0 | 0 | 2.5 h |
-| Fields | 0 | 0 | 10 | – |
-| Employers | 6 | 0 | 10 | 36 min |
-| Membership sample | 30 | 0 | 0 | 2.0 h |
-| Membership (assessor's list) | 0 | 0 | 0 | – |
+| Files | To do | Half done | Done |
+| --- | --- | --- | --- |
+| Jobs (`jobs/`) | 34 | 16 | 0 |
+| Employers (`orgs/`) | 33 | 3 | 11 |
+
+| Check (block) | Left | Reviewed | Time left (about) |
+| --- | --- | --- | --- |
+| Jobs: basics | 0 | 10 | – |
+| Jobs: details | 50 | 0 | 2.5 h |
+| Jobs: skills | 34 | 16 | 2.8 h |
+| Employers: profile as stored | 0 | 10 | – |
+| Employers: profile re-read | 6 | 10 | 36 min |
+| Employers: membership | 30 | 0 | 2.0 h |
+| Membership list (assessor's doubts) | 0 | 0 | – |
 <!-- status:end -->
 
-File names start with their status, so sorting a folder by name puts the
-work left at the top:
+## How a file works
 
-- `todo_` not reviewed yet (verdicts already in the file are the model's or my
+Each file holds one block per check, so you read a posting (or open an
+employer's website) once and judge everything about it together. The top of
+the file says which blocks are done:
+
+```text
+# Cook – Coop La Mauve
+id: …
+language: fr
+link: …
+
+basics reviewed: yes
+details reviewed: no
+skills reviewed: no
+```
+
+In each block, replace every `?` with a verdict (the block's guide says which),
+add what the model missed, then set that block's line to `yes`. You can do one
+block across many files, then the next: each score counts only the blocks
+marked `yes`.
+
+File names start with their status, so sorting a folder by name puts the work
+left at the top:
+
+- `todo_` no block reviewed yet (verdicts already in it are the model's or my
   suggestions: check them)
-- `half_` one of the file's two parts is reviewed (field check only)
-- `done_` every part is marked `reviewed: yes`
+- `half_` some blocks reviewed
+- `done_` every block reviewed
 
-You never rename a file yourself: set `reviewed: yes` in it, then run
+You never rename a file yourself: set the `reviewed` lines, then run
 `status.py`.
 
-## The checks
+## The blocks
 
-| Folder                       | What you judge                                                                                           | Judged against                                          | Score with                                       |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------ |
-| [skills/](skills/README.md)  | each skill the model listed, and the ones it missed                                                      | the posting text                                        | `skills/score.py`                                |
-| [details/](details/build.py) | qualifications, benefits, employment type, place, languages the job needs                                | the posting text                                        | `details/score.py`                               |
-| [fields/](fields/README.md)  | language, summary, work type, SSE; the employer's name, sector, governance, mission, description, values | the posting, and what the model read about the employer | `fields/score.py`                                |
-| `employers/`                 | the employer answers again, from the current code                                                        | the employer's own website                              | `wev-scraper`: `scripts.check_employers --score` |
-| `membership/orgs/`           | can people beyond the board join and vote? (a sample of member-governed employers)                       | the employer's own website                              | `membership/score.py`                            |
-| `membership/review.md`       | employers the assessor could not confirm                                                                 | the employer's own website                              | (the list itself)                                |
+| File     | Block      | What you judge                                                                                                              | Judged against                          | Score with (in `tools/`)                         |
+| -------- | ---------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------ |
+| job      | basics     | language, summary, work type, SSE                                                                                           | the posting                             | `fields/score.py`                                |
+| job      | details    | qualifications, benefits, employment type, place; the languages the job needs (your own answer, until the model reads them) | the posting                             | `details/score.py`                               |
+| job      | skills     | each skill the model listed, and the ones it missed                                                                         | the posting                             | `skills/score.py`                                |
+| employer | stored     | the stored name, SSE, sector, governance, mission, description, values                                                      | what the model read, shown in the block | `fields/score.py`                                |
+| employer | check      | the same answers, re-read by the current code                                                                               | the employer's website                  | `wev-scraper`: `scripts.check_employers --score` |
+| employer | membership | can people beyond the board join and vote?                                                                                  | the employer's website                  | `membership/score.py`                            |
 
-The skills, details and fields checks use the same 50 postings (25 English, 25
-French), so after the first one you already know each posting.
+The 50 job files are the same 50 postings (25 English, 25 French) for every
+job block. `membership_list.md` is the assessor's own list of doubts, worked
+as one page.
 
 ## Where to start (most useful first)
 
-1. **Skills, French** (20 left). The French numbers rest on 5 postings; at
-   least 15 more make them trustworthy.
-2. **Membership sample** (30). Nobody has checked whether the 1,742
+1. **Skills, French.** The French numbers rest on 5 postings; at least 15
+   more make them trustworthy.
+2. **Membership** (30 employers). Nobody has checked whether the 1,742
    "member-governed" employers really are; this tells us how often the label
    is right. About 4 minutes each, on the employer's website.
-3. **Posting details** (50). Qualifications and benefits have never been
-   measured. About 3 minutes each; you know the postings from the skills check.
-4. **Employers** (6 left, then more). Descriptions were right 3 times in 10:
-   the weakest answer we have. To check more employers (it calls the model,
-   writes nothing to the database):
+3. **Details** (50 jobs). Qualifications and benefits have never been
+   measured. About 3 minutes each, in job files you already know from the
+   skills block.
+4. **Profile re-read** (6 left, then more). Descriptions were right 3 times
+   in 10: the weakest answer we have. To check more employers (it calls the
+   model, writes nothing to the database):
    `cd wev-scraper && venv/bin/python -m scripts.check_employers --prod --limit 30`
 
-About 25–30 reviewed files per check is where a score stops moving by 10 points
-with each mistake.
+About 25–30 reviewed blocks per check is where a score stops moving by 10
+points with each mistake.
 
 ## Confirm lists (decisions, not measurements)
 
@@ -74,6 +113,8 @@ written. They live in `wev-scraper/reviews/` (kept on this computer only):
 
 ## Adding a check
 
-Name review files with `review_files.new_path` (they start as `todo_`), find
-them with `review_files.find` (any status), and add the folder to `CHECKS` in
-`status.py`.
+Add a block to `JOB_BLOCKS` or `ORG_BLOCKS` in `tools/review_files.py`. Have the
+check's script write its own file text with `write_block(path_for(JOBS, key),
+"<block>", text)` and read it back with `read_block`: the text is shaped as if
+the check had a file of its own (title, header, `reviewed:` line, sections,
+posting), and the other blocks are left alone.

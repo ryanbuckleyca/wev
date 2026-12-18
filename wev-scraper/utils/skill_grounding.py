@@ -8,7 +8,7 @@ skills. This module checks each skill against the posting.
 Not used by the scraper: production keeps every skill with its quote and flags
 the ones whose quote is not found (utils/skill_quotes.py). The report
 (wev-data/scraper_checks.py) and the skill check's experiments
-(wev-data/checks/skills/run_extraction.py) use the stricter rule below.
+(wev-data/checks/tools/skills/run_extraction.py) use the stricter rule below.
 
 Plain skill labels (the default prompt): a skill is kept only if at least one
 of its words appears in the posting. Words are compared on their first four

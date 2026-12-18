@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from checks.tools.review_files import write_block  # noqa: E402
 from measures import extraction_accuracy  # noqa: E402
 
 REVIEW = """# A posting
@@ -28,8 +29,8 @@ reviewed: yes
 
 
 def _accuracy(tmp_path, monkeypatch, saved_text, backup_text=None):
-    (tmp_path / "p.md").write_text(REVIEW.format(id="p1", text=saved_text))
-    monkeypatch.setattr(extraction_accuracy, "SKILL_REVIEWS", tmp_path)
+    write_block(tmp_path / "todo_en-p1.md", "skills", REVIEW.format(id="p1", text=saved_text))
+    monkeypatch.setattr(extraction_accuracy, "JOBS", tmp_path)
     descriptions = {"p1": backup_text} if backup_text is not None else {}
     return extraction_accuracy.skill_accuracy(descriptions)["en"]
 

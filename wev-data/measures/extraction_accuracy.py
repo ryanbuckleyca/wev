@@ -1,12 +1,13 @@
 """How accurate the AI-filled fields are, from the hand-reviewed samples.
 
-Two review folders feed this:
+The review files in checks/jobs and checks/orgs feed this, one block per check:
 
-    checks/skills/postings   skills, judged one by one (ok, translated, wrong,
-                           generic) plus the skills the model missed
-    checks/fields/postings   every other AI-filled field (ok, wrong, unsure)
+    skills (jobs)    skills, judged one by one (ok, translated, wrong,
+                     generic) plus the skills the model missed
+    basics (jobs)    language, summary, work type, SSE (ok, wrong, unsure)
+    stored (orgs)    the employer's stored answers (ok, wrong, unsure)
 
-Only files a person marked "reviewed: yes" count. Drafts never do.
+Only blocks a person marked "<block> reviewed: yes" count. Drafts never do.
 
 For skills, two numbers per language:
 
@@ -32,13 +33,9 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from pathlib import Path
 
+from checks.tools.review_files import JOBS, ORGS, read_block, with_block
 from scraper_checks import grounded_skills
-
-HERE = Path(__file__).resolve().parents[1]
-SKILL_REVIEWS = HERE / "checks" / "skills" / "postings"
-FIELD_REVIEWS = HERE / "checks" / "fields" / "postings"
 
 
 @dataclass
@@ -99,8 +96,8 @@ def _posting_text(text: str) -> str:
     return match.group(1).strip() if match else ""
 
 
-def _reviewed(path: Path) -> bool:
-    return re.search(r"^reviewed: yes$", _header(path.read_text()), re.M) is not None
+def _reviewed(text: str) -> bool:
+    return re.search(r"^reviewed: yes$", _header(text), re.M) is not None
 
 
 def skill_accuracy(
@@ -113,10 +110,10 @@ def skill_accuracy(
     `translations` gives a skill's other-language wordings, as the report uses.
     """
     result: dict[str, SkillAccuracy] = defaultdict(SkillAccuracy)
-    for path in sorted(SKILL_REVIEWS.glob("*.md")):
-        if not _reviewed(path):
+    for path in with_block(JOBS, "skills"):
+        text = read_block(path, "skills") or ""
+        if not _reviewed(text):
             continue
-        text = path.read_text()
         header = _header(text)
         posting_id = re.search(r"^id: (.*)$", header, re.M)
         language = re.search(r"^language: (.*)$", header, re.M)
@@ -176,35 +173,27 @@ def skill_accuracy(
 
 
 def field_accuracy() -> tuple[int, int, dict[str, Counter]]:
-    """Verdict counts per field from checks/fields postings a person confirmed.
+    """Verdict counts per field from the field check's blocks a person confirmed.
 
-    Each file has two parts, confirmed separately: fields judged from the
-    posting ("reviewed: yes") and fields about the employer, judged from its
-    website ("employer reviewed: yes"). Returns (postings with the posting part
-    confirmed, postings with the employer part confirmed, field -> Counter).
+    Two blocks, confirmed separately: fields judged from the posting (each
+    job's "basics") and the employer's stored answers, judged against what the
+    model read (each employer's "stored"). Returns (jobs with basics confirmed,
+    employers with stored answers confirmed, field -> Counter).
     """
     tally: dict[str, Counter] = defaultdict(Counter)
-    posting_done = employer_done = 0
-    for path in sorted(FIELD_REVIEWS.glob("*.md")):
-        text = path.read_text()
-        header = _header(text)
-        parts = {
-            "From the posting": re.search(r"^reviewed: yes$", header, re.M),
-            "About the employer": re.search(r"^employer reviewed: yes$", header, re.M),
-        }
-        posting_done += bool(parts["From the posting"])
-        employer_done += bool(parts["About the employer"])
-        for title, confirmed in parts.items():
-            if not confirmed:
+    done = {"basics": 0, "stored": 0}
+    for block, folder, title in (("basics", JOBS, "From the posting"), ("stored", ORGS, "About the employer")):
+        for path in with_block(folder, block):
+            text = read_block(path, block) or ""
+            if not _reviewed(text):
                 continue
-            for verdict, name in re.findall(
-                r"^- (ok|wrong|unsure): ([^:]+):", _section(text, title), re.M
-            ):
+            done[block] += 1
+            for verdict, name in re.findall(r"^- (ok|wrong|unsure): ([^:]+):", _section(text, title), re.M):
                 tally[name.strip()][verdict] += 1
-    return posting_done, employer_done, dict(tally)
+    return done["basics"], done["stored"], dict(tally)
 
 
-def sample_size(folder: Path) -> tuple[int, int]:
-    """(postings in a review folder, postings a person has reviewed)."""
-    files = list(folder.glob("*.md"))
-    return len(files), sum(1 for p in files if _reviewed(p))
+def sample_size(block: str) -> tuple[int, int]:
+    """(job files with this check's block, how many a person has reviewed)."""
+    texts = [read_block(p, block) or "" for p in with_block(JOBS, block)]
+    return len(texts), sum(1 for t in texts if _reviewed(t))

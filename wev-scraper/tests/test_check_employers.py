@@ -33,7 +33,7 @@ def test_a_rebuilt_file_keeps_verdicts_on_unchanged_answers_and_the_notes(tmp_pa
     prev = _rec(description_fr="Ancien texte.")
     _org_file(prev, {})
     assert (tmp_path / "todo_1.md").exists()  # a new file starts as todo_
-    path = tmp_path / "done_1.md"  # as checks/status.py renames it once reviewed
+    path = tmp_path / "done_1.md"  # as checks/tools/status.py renames it once reviewed
     (tmp_path / "todo_1.md").rename(path)
     old = (path.read_text().replace("- ?: social economy", "- ok: social economy")
            .replace("- ?: description (fr)", "- wrong: description (fr)").replace("reviewed: no", "reviewed: yes")
@@ -153,7 +153,10 @@ def test_named_employers_resume_with_again_and_are_forced_without():
 def test_scores_read_prefixed_employer_files(tmp_path, monkeypatch):
     from scripts.check_employers import _read_verdicts
     monkeypatch.setattr("scripts.check_employers.ORG_DIR", tmp_path)
-    (tmp_path / "done_1.md").write_text("# X\n\nid: 1\nreviewed: yes\n\n## Your verdicts\n\n- ok: sector\n")
-    (tmp_path / "todo_2.md").write_text("# Y\n\nid: 2\nreviewed: no\n")
+    import review_files
+
+    review_files.write_block(tmp_path / "done_1.md", "check", "# X\n\nid: 1\nreviewed: yes\n\n## Your verdicts\n\n- ok: sector\n")
+    review_files.write_block(tmp_path / "todo_2.md", "check", "# Y\n\nid: 2\nreviewed: no\n")
+    review_files.write_block(tmp_path / "done_3.md", "membership", "# Z\n\nid: 3\nreviewed: yes\n")  # not this check
     verdicts = _read_verdicts()
     assert list(verdicts) == [1] and "ok" in verdicts[1].values()

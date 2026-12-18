@@ -22,7 +22,7 @@ def extraction(monkeypatch):
     monkeypatch.setitem(sys.modules, "llm.cooldown", cooldown)
     monkeypatch.setattr(sys, "path", list(sys.path))  # the module adds the scraper's path
     spec = importlib.util.spec_from_file_location(
-        "run_extraction_under_test", HERE / "checks" / "skills" / "run_extraction.py"
+        "run_extraction_under_test", HERE / "checks" / "tools" / "skills" / "run_extraction.py"
     )
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -79,10 +79,11 @@ def test_batches_do_not_depend_on_status_prefixes(extraction, tmp_path, monkeypa
 
     backup = tmp_path / "jobs.json"
     backup.write_text(json.dumps([{"id": f"j{i}"} for i in range(6)]))
-    folder = tmp_path / "postings"
-    folder.mkdir()
+    from checks.tools import review_files
+
+    folder = tmp_path / "jobs"
     for i in range(6):
-        (folder / f"todo_en-j{i}.md").write_text(f"id: j{i}\n")
+        review_files.write_block(folder / f"todo_en-j{i}.md", "skills", f"# t\n\nid: j{i}\nreviewed: no\n\n## Skills the model listed\n")
     monkeypatch.setattr(extraction, "JOBS", backup)
     monkeypatch.setattr(extraction, "POSTINGS", folder)
     before = [j["id"] for j in extraction.sample_jobs()]

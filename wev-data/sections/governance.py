@@ -150,7 +150,7 @@ assessor records what the organization's own pages show:
     print(
         f"\nSo the GOV_4 figures above count {affected:,} postings at non-profits whose"
         "\nmember governance is not confirmed. Read GOV_4 as \"non-profit, membership"
-        "\nnot yet verified\" until wev-data/checks/membership/review.md is worked"
+        "\nnot yet verified\" until wev-data/checks/membership_list.md is worked"
         "\nthrough; some of these may turn out not to be SSE under the Quebec test."
         "\nThere is deliberately no \"board-governed non-profit\" type: a board that picks"
         "\nits own members fails the democratic-governance test our governance sources"
