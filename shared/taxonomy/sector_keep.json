@@ -1,0 +1,15 @@
+{
+  "_about": "Organizations whose sector a person decided. scripts/resort_org_sectors.py never proposes moving them; it lists them separately when the model disagrees. Add an entry when you overrule a re-sort.",
+  "2030": {
+    "name": "Bellwoods Centres for Community Living Inc.",
+    "sector": "housing-collective-real-estate",
+    "decided": "2026-12-16",
+    "why": "Kept in Housing after reviewing the shelter re-sort (taxonomy v2.5 RULE_07)."
+  },
+  "2203": {
+    "name": "Journey Home Community",
+    "sector": "housing-collective-real-estate",
+    "decided": "2026-12-16",
+    "why": "Kept in Housing after reviewing the shelter re-sort (taxonomy v2.5 RULE_07)."
+  }
+}
