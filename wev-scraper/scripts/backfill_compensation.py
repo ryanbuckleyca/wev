@@ -22,7 +22,7 @@ from dotenv import find_dotenv, load_dotenv
 load_dotenv(find_dotenv())
 
 # load_dotenv() must run before importing utils.db, which reads env vars at module load time.
-from lib.compensation import extract_and_guard  # noqa: E402
+from lib.compensation import extract_and_guard, pay_to_save  # noqa: E402
 from utils.db import supabase  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -128,7 +128,7 @@ def run_backfill(batch_size: int = DEFAULT_BATCH_SIZE, dry_run: bool = False, ba
             wage = row.get("wage")
 
             try:
-                extraction = extract_and_guard(wage or "")
+                extraction = pay_to_save(extract_and_guard(wage or ""))  # a guess waits for a person
             except Exception as exc:
                 logger.error("Extraction failed for id=%s: %s", job_id, exc)
                 errors += 1

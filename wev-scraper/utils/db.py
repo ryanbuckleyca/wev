@@ -3,7 +3,7 @@ from functools import lru_cache
 
 from supabase import Client, create_client
 
-from lib.compensation import extract_and_guard
+from lib.compensation import CONFIRMED_PREFIX, extract_and_guard, pay_to_save
 from settings import get_supabase_settings
 from utils.env import is_truthy_env
 from utils.location_parser import looks_like_us_location
@@ -124,7 +124,8 @@ def _job_row(job, source_id, *, organization_id=None):
     wage_text = job.get("wage")
     if wage_text:
         try:
-            extraction = extract_and_guard(wage_text)
+            # A guessed salary is held (no figures) until a person confirms it.
+            extraction = pay_to_save(extract_and_guard(wage_text))
             meta = {
                 "confidence": extraction.confidence,
                 "raw": wage_text,
@@ -171,7 +172,8 @@ def _extract_response_data(response):
 # job_title/description are loaded so override updates can preserve them when
 # a scrape returns empty or placeholder values (see preserve_core_fields_on_empty_scrape).
 _EXISTING_JOB_COLUMNS = (
-    "id, listing_url, job_title, description, summary, sse_rating, sse_details, is_sse, skills_raw"
+    "id, listing_url, job_title, description, summary, sse_rating, sse_details, is_sse, skills_raw,"
+    " wage, compensation_meta"
 )
 
 
@@ -273,12 +275,13 @@ def _find_same_job(job, *, organization_id=None):
     else:
         return None, False
 
+    # The same pay: as read, or as saved (a held guess has none until a
+    # person confirms it, and then it has the confirmed figures).
     extraction = extract_and_guard(job["wage"]) if job.get("wage") else None
-    pay = (
-        (extraction.unit_text, extraction.min_value, extraction.max_value)
-        if extraction
-        else (None, None, None)
-    )
+    pays = {
+        (e.unit_text, e.min_value, e.max_value)
+        for e in ((extraction, pay_to_save(extraction)) if extraction else ())
+    } or {(None, None, None)}
     text = description_normalized(job.get("description"))
     url = (job.get("listing_url") or "").strip().rstrip("/")
 
@@ -294,7 +297,7 @@ def _find_same_job(job, *, organization_id=None):
             here, there = (str(x.get("province") or "").strip().upper() for x in (job, row))
             if here and there and here != there:
                 return None
-        if (row.get("unit_text"), row.get("min_value"), row.get("max_value")) != pay:
+        if (row.get("unit_text"), row.get("min_value"), row.get("max_value")) not in pays:
             return None
         if material_role_conflict(job, row):
             return None
@@ -494,6 +497,11 @@ def _build_update_row(job, source_id, existing_data, *, organization_id=None):
     # title/description with empty or placeholder scrape output on override.
     from utils.job_quality import preserve_core_fields_on_empty_scrape
     row = preserve_core_fields_on_empty_scrape(row, existing_data)
+    # Pay a person confirmed stays while the wage text is the same.
+    notes = (existing_data.get("compensation_meta") or {}).get("notes") or ""
+    if notes.startswith(CONFIRMED_PREFIX) and existing_data.get("wage") == row.get("wage"):
+        for column in ("unit_text", "min_value", "max_value", "hours_per_week", "compensation_meta"):
+            row.pop(column, None)
     # A re-scrape that found no date keeps the stored one.
     for column in ("date_posted", "close_date"):
         if row.get(column) is None:

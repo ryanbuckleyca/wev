@@ -157,3 +157,13 @@ def test_save_job_reports_an_error_when_the_row_moved(_find_existing, _env):
          patch("utils.job_quality.review_hold_reason", return_value=None), \
          patch("utils.job_quality.insert_completeness_issues", return_value=[]):
         assert db.save_job(_job(), "board-2") == ("error", None)
+
+
+def test_a_guessed_salary_matches_whether_held_or_confirmed():
+    """"$78-$80,000" is held (no figures) until confirmed: both are the same job."""
+    guess = "$78-$80,000"
+    held = {**_row(), "unit_text": None, "min_value": None}
+    confirmed = {**_row(), "unit_text": "YEAR", "min_value": 7_800_000, "max_value": 8_000_000}
+    for row in (held, confirmed):
+        with patch.object(db, "supabase", _client([row])):
+            assert db._find_same_job(_job(wage=guess), organization_id="o1")[0]["id"] == "old"

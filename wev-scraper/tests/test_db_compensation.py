@@ -282,3 +282,41 @@ def test_new_posting_text_means_language_requirements_are_read_again(mock_extrac
         {"id": "job-1", "description": "A great job."},
     )
     assert changed["language_required"] is None
+
+
+def test_job_row_holds_a_guessed_salary_until_confirmed():
+    """A guess is saved with no figures, the wage text and the note kept."""
+    from utils.db import _job_row
+    row = _job_row(_base_job(wage="$78-$80,000"), "src-1")
+
+    assert (row["unit_text"], row["min_value"], row["max_value"]) == (None, None, None)
+    assert row["wage"] == "$78-$80,000"
+    assert row["compensation_meta"]["notes"].startswith("to confirm: ")
+
+
+def test_job_row_keeps_a_plainly_read_salary():
+    from utils.db import _job_row
+    row = _job_row(_base_job(wage="$45,000 - $55,000 per year"), "src-1")
+
+    assert (row["unit_text"], row["min_value"], row["max_value"]) == ("YEAR", 4_500_000, 5_500_000)
+
+
+def _confirmed(wage):
+    return {
+        "id": "job-1", "job_title": "Software Engineer", "wage": wage,
+        "compensation_meta": {"notes": "confirmed by a person: read 78 as 78,000"},
+    }
+
+
+def test_rescrape_keeps_pay_a_person_confirmed():
+    """Re-scraping the same wage text must not hold back a confirmed salary again."""
+    from utils.db import _build_update_row
+    row = _build_update_row(_base_job(wage="$78-$80,000"), "src-1", _confirmed("$78-$80,000"))
+    for column in ("unit_text", "min_value", "max_value", "hours_per_week", "compensation_meta"):
+        assert column not in row
+
+
+def test_rescrape_rereads_pay_when_the_wage_text_changed():
+    from utils.db import _build_update_row
+    row = _build_update_row(_base_job(wage="$82,000 per year"), "src-1", _confirmed("$78-$80,000"))
+    assert (row["unit_text"], row["min_value"]) == ("YEAR", 8_200_000)
