@@ -96,3 +96,24 @@ def test_demote_org_job_sse():
 
     select_execute.side_effect = RuntimeError("db down")
     assert demote_org_job_sse(supabase, 7) == 0
+
+
+def test_demote_org_job_sse_changes_nothing_when_tags_cannot_be_cleared(capsys):
+    """A failed job_skills delete leaves the jobs SSE, so the next assessment
+    retries; demoting anyway would strand their tag rows."""
+    select_execute = MagicMock(return_value=MagicMock(data=[{"id": "a"}]))
+    select = MagicMock(
+        return_value=MagicMock(eq=MagicMock(return_value=MagicMock(
+            eq=MagicMock(return_value=MagicMock(execute=select_execute))))))
+    update = MagicMock()
+    delete_in = MagicMock(return_value=MagicMock(execute=MagicMock(side_effect=RuntimeError("db down"))))
+    delete = MagicMock(return_value=MagicMock(in_=delete_in))
+
+    supabase = MagicMock()
+    supabase.table.side_effect = lambda name: (
+        MagicMock(delete=delete) if name == "job_skills" else MagicMock(select=select, update=update)
+    )
+
+    assert demote_org_job_sse(supabase, 7) == 0
+    update.assert_not_called()
+    assert "non-SSE org 7" in capsys.readouterr().out
