@@ -2,7 +2,7 @@
 """Reprocess organizations based on model tracking status, or by id.
 
 ``--org-id 147,205`` re-assesses exactly those organizations, e.g. the
-employers in wev-data/field_check, so their fields get saved evidence.
+employers in wev-data/checks/fields, so their fields get saved evidence.
 """
 
 import json

@@ -181,6 +181,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      job_sightings: {
+        Row: {
+          date_posted: string | null;
+          first_seen: string;
+          id: number;
+          job_id: string;
+          listing_url: string;
+          source_id: string | null;
+        };
+        Insert: {
+          date_posted?: string | null;
+          first_seen?: string;
+          id?: never;
+          job_id: string;
+          listing_url: string;
+          source_id?: string | null;
+        };
+        Update: {
+          date_posted?: string | null;
+          first_seen?: string;
+          id?: never;
+          job_id?: string;
+          listing_url?: string;
+          source_id?: string | null;
+        };
+        Relationships: [];
+      };
       job_skill_phrases: {
         Row: {
           context_text: string | null;
@@ -302,9 +329,11 @@ export type Database = {
           municipality: string | null;
           organization: string;
           organization_id: number | null;
+          posting_rounds: number;
           province: string | null;
           qualifications: Json | null;
           scraped_at: string;
+          updated_at: string;
           search_municipality: string | null;
           search_province: string | null;
           skill_details: Json | null;
@@ -352,9 +381,11 @@ export type Database = {
           municipality?: string | null;
           organization: string;
           organization_id?: number | null;
+          posting_rounds?: number;
           province?: string | null;
           qualifications?: Json | null;
           scraped_at?: string;
+          updated_at?: string;
           search_municipality?: string | null;
           search_province?: string | null;
           skill_details?: Json | null;
@@ -402,9 +433,11 @@ export type Database = {
           municipality?: string | null;
           organization?: string;
           organization_id?: number | null;
+          posting_rounds?: number;
           province?: string | null;
           qualifications?: Json | null;
           scraped_at?: string;
+          updated_at?: string;
           search_municipality?: string | null;
           search_province?: string | null;
           skill_details?: Json | null;
@@ -871,6 +904,7 @@ export type Database = {
           org_values_rated: Json | null;
           organization: string | null;
           organization_id: number | null;
+          posting_rounds: number | null;
           province: string | null;
           qualifications: Json | null;
           scraped_at: string | null;

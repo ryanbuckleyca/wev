@@ -59,23 +59,56 @@ def test_save_job_returns_tuple_on_insert(mock_sb, mock_row, mock_find, mock_nea
 @patch("utils.db._find_existing_job", return_value=None)
 @patch("utils.db._job_row", return_value={"job_title": "Test Job"})
 @patch("utils.db.supabase")
-def test_save_job_skips_confident_near_duplicate(mock_sb, mock_row, mock_find, mock_near, mock_env):
-    """Cover save job skips confident near duplicate."""
+def test_save_job_records_a_near_duplicate_link_only(mock_sb, mock_row, mock_find, mock_near, mock_env):
+    """A near-duplicate short of the same-job rule: the row is left alone, only its link recorded."""
+    job = _make_job()
     mock_near.return_value = {
         "id": "existing-near",
         "listing_url": "https://ecoworks.eco.ca/jobs/111",
+        "date_posted": "2026-02-20",
+        "description": job["description"],
     }
+    tables = {}
+    mock_sb.table.side_effect = lambda name: tables.setdefault(name, MagicMock(name=name))
     from utils.db import save_job
 
-    job = _make_job()
     status, job_id = save_job(job, "source-id")
     assert status == "skipped"
     assert job_id is None
-    mock_sb.table.return_value.insert.assert_not_called()
-    # organization_id comes from resolver (None without one); source_id is fixed.
+    for table in tables.values():
+        table.insert.assert_not_called()
+        table.update.assert_not_called()
+    upsert = tables["job_sightings"].upsert
+    upsert.assert_called_once()
+    row = upsert.call_args.args[0]
+    assert row["job_id"] == "existing-near"
+    assert row["listing_url"] == job["listing_url"]
+    assert row["source_id"] == "source-id"
+    assert upsert.call_args.kwargs["on_conflict"] == "listing_url"
+    upsert.return_value.execute.assert_called_once()
     mock_near.assert_called_once_with(
         job, organization_id=ANY, source_id="source-id"
     )
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_confident_near_duplicate")
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_near_duplicate_link_is_logged_as_recorded_only_when_saved(mock_sb, mock_row, mock_find, mock_near, mock_env):
+    """A failed sighting write is logged as a failure, never as "link recorded"."""
+    job = _make_job()
+    mock_near.return_value = {"id": "existing-near", "listing_url": "https://ecoworks.eco.ca/jobs/111"}
+    from utils.db import save_job
+
+    for fails in (True, False):
+        with patch("utils.db._add_sighting", side_effect=RuntimeError("db blip") if fails else None), \
+             patch("utils.db.scraper_log") as log:
+            assert save_job(job, "source-id") == ("skipped", None)
+        lines = " ".join(c.args[0] for c in log.call_args_list)
+        assert ("link recorded" in lines) is not fails
+        assert ("could not record the link" in lines) is fails
 
 
 @patch("utils.db.is_truthy_env", return_value=False)

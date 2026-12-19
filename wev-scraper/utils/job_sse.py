@@ -113,8 +113,10 @@ def demote_org_job_sse(supabase: Any, organization_id: Any) -> int:
     jobs do not keep embeddings that the SSE-gated tagger will no longer refresh.
 
     Clears the junction first so matching cannot use stale ``job_skills`` while
-    demotion is in flight. If junction cleanup fails after demotion, ``skills``
-    is set to null so the non-SSE tagger path retries both stores.
+    demotion is in flight. If that fails, nothing is changed and a warning is
+    logged: the jobs keep ``is_sse=true`` until the org is assessed again (an
+    admin Retry). Demoting anyway would leave their ``job_skills`` rows with
+    nothing coming back for them: this only selects ``is_sse=true`` jobs.
 
     Returns the number of rows updated (best-effort; 0 on empty/failure).
     """
@@ -137,22 +139,21 @@ def demote_org_job_sse(supabase: Any, organization_id: Any) -> int:
     if not job_ids:
         return 0
 
-    junction_ok = True
     try:
         supabase.table("job_skills").delete().in_("job_id", job_ids).execute()
-    except Exception:
-        junction_ok = False
+    except Exception as e:
+        from utils.log import scraper_log
+
+        scraper_log(
+            f"⚠️  Could not clear skill tags for {len(job_ids)} job(s) of non-SSE org "
+            f"{organization_id}; left them SSE (retry the org to demote them): {e}"
+        )
+        return 0
 
     try:
         resp = (
             supabase.table("jobs")
-            .update(
-                {
-                    "is_sse": False,
-                    # Null skills when junction wipe failed → durable tagger retry.
-                    "skills": [] if junction_ok else None,
-                }
-            )
+            .update({"is_sse": False, "skills": []})
             .eq("organization_id", organization_id)
             .eq("is_sse", True)
             .execute()

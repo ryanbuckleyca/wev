@@ -1,0 +1,11 @@
+{
+  "_comment": "Hand corrections for skill_canon.py. 'merge' groups phrases that must end up as one skill. 'split' lists phrase pairs that must never be merged, which also breaks them apart when a shared similarity would otherwise chain them together. 'name' picks a skill's name by hand: the key is any wording in the skill, the value is the name to show. Without it a skill is named after its most common wording, which can be a brand even when the skill covers other products.",
+  "merge": [["excel", "spreadsheets", "google sheets", "tableurs"]],
+  "split": [
+    ["canva", "canvas"],
+    ["microsoft office", "google office suite"]
+  ],
+  "name": {
+    "excel": "spreadsheets"
+  }
+}

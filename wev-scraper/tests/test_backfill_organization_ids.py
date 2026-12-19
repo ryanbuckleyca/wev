@@ -263,7 +263,7 @@ class TestPhase2SSEBackfill:
             [],
         ]
         assessor_mock = MagicMock()
-        assessor_mock.assess_and_build_update.return_value = self._ASSESS_RETURN
+        assessor_mock.assess_for_update.return_value = (self._ASSESS_RETURN, {"search_text": "read"})
 
         with patch("utils.organization_repository.OrganizationRepository", return_value=repo_mock), \
              patch("utils.organization_assessment.OrganizationAssessor", return_value=assessor_mock):
@@ -272,16 +272,19 @@ class TestPhase2SSEBackfill:
 
         assert summary["phase2_classified"] == 2
         assert summary["phase2_errors"] == 0
-        assert assessor_mock.assess_and_build_update.call_count == 2
+        assert assessor_mock.assess_for_update.call_count == 2
         assert repo_mock.update_org.call_count == 2
         repo_mock.update_org.assert_any_call(1, **self._ASSESS_RETURN)
         repo_mock.update_org.assert_any_call(2, **self._ASSESS_RETURN)
+        assert repo_mock.save_assessment_evidence.call_count == 2
+        org_id, evidence, _ = repo_mock.save_assessment_evidence.call_args_list[0].args
+        assert (org_id, evidence) == (1, {"search_text": "read"})
 
     def test_dry_run_does_not_update_db(self):
         repo_mock = MagicMock()
         repo_mock.fetch_unrated_orgs.side_effect = [[_make_unrated_org(1)], []]
         assessor_mock = MagicMock()
-        assessor_mock.assess_and_build_update.return_value = self._ASSESS_RETURN
+        assessor_mock.assess_for_update.return_value = (self._ASSESS_RETURN, {"search_text": "read"})
 
         with patch("utils.organization_repository.OrganizationRepository", return_value=repo_mock), \
              patch("utils.organization_assessment.OrganizationAssessor", return_value=assessor_mock):
@@ -291,6 +294,7 @@ class TestPhase2SSEBackfill:
         assert summary["phase2_classified"] == 1
         assert summary["dry_run"] is True
         repo_mock.update_org.assert_not_called()
+        repo_mock.save_assessment_evidence.assert_not_called()
 
     def test_per_org_isolation_exception_does_not_abort_batch(self):
         repo_mock = MagicMock()
@@ -299,9 +303,9 @@ class TestPhase2SSEBackfill:
             [],
         ]
         assessor_mock = MagicMock()
-        assessor_mock.assess_and_build_update.side_effect = [
+        assessor_mock.assess_for_update.side_effect = [
             Exception("boom"),
-            self._ASSESS_RETURN,
+            (self._ASSESS_RETURN, None),
             Exception("boom2"),
         ]
 
@@ -321,7 +325,7 @@ class TestPhase2SSEBackfill:
             [],
         ]
         assessor_mock = MagicMock()
-        assessor_mock.assess_and_build_update.return_value = None
+        assessor_mock.assess_for_update.return_value = (None, None)
 
         with patch("utils.organization_repository.OrganizationRepository", return_value=repo_mock), \
              patch("utils.organization_assessment.OrganizationAssessor", return_value=assessor_mock):
@@ -351,15 +355,15 @@ def test_script_processes_only_unrated_orgs(unrated_orgs):
     repo_mock.fetch_unrated_orgs.side_effect = [unrated_orgs, []]
     
     assessor_mock = MagicMock()
-    assessor_mock.assess_and_build_update.return_value = {
+    assessor_mock.assess_for_update.return_value = ({
         "sse_rating": "no", "is_sse": False, "sse_details": {"confidence": 0.5},
-    }
+    }, None)
 
     with patch("utils.organization_repository.OrganizationRepository", return_value=repo_mock), \
          patch("utils.organization_assessment.OrganizationAssessor", return_value=assessor_mock):
         from scripts.backfill_organization_ids import run_sse_backfill
         summary = run_sse_backfill(batch_size=100)
 
-    assert assessor_mock.assess_and_build_update.call_count == len(unrated_orgs)
+    assert assessor_mock.assess_for_update.call_count == len(unrated_orgs)
     assert summary["phase2_classified"] == len(unrated_orgs)
     assert summary["phase2_errors"] == 0

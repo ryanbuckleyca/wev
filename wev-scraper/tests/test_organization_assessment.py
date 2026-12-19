@@ -3067,3 +3067,19 @@ def test_the_values_term_is_stored_with_the_row():
     fields = _result_to_db_fields(result)
     assert fields["sse_details"]["values_described_as"] == "what we stand for"
     assert _answer(fields)["values_described_as"] == "what we stand for"
+
+
+def test_prompt_keeps_fossil_fuel_employers_out_of_the_environment_sector():
+    # Canadian Natural (oil sands) and an oilfield compliance firm were filed under
+    # environment-circular-economy because a posting mentioned carbon capture.
+    prompt = _build_assessment_prompt("Canadian Natural", "Calgary", "AB", "Reservoir Engineer")
+    rules = prompt[prompt.index("SECTOR PRIORITY"):]
+    assert "Fossil fuels are never environment-circular-economy" in rules
+    assert "other-nec" in rules[: rules.index("Private environmental")]
+    # The fossil rule comes before the consultancy rule it limits.
+    assert rules.index("Fossil fuels") < rules.index("Private environmental")
+    assert "unless their core line serves fossil-fuel extraction" in rules
+    # Not caught: renewable gas, and cleanup after extraction as the core line.
+    assert "Not fossil fuels: renewable natural gas, biogas and renewable hydrogen" in rules
+    assert "orphan / abandoned well decommissioning" in rules
+    assert "Cleanup after extraction stays environment-circular-economy" in rules

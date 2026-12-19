@@ -288,3 +288,162 @@ class TestMinMaxSwap:
         assert result.max_value == 7_500_000
         assert result.raw_note is not None
         assert "min_max_swapped" in result.raw_note
+
+
+# ---------------------------------------------------------------------------
+# Misreads found in production wage text (Dec 2026)
+# ---------------------------------------------------------------------------
+
+def _cents(dollars):
+    return None if dollars is None else round(dollars * 100)
+
+
+@pytest.mark.parametrize(
+    "wage, unit, low, high",
+    [
+        # Shorthand thousands in a range
+        ("$78-$80,000", "YEAR", 78_000, 80_000),
+        ("$70-75000", "YEAR", 70_000, 75_000),
+        ("$70-90,000/year + benefits", "YEAR", 70_000, 90_000),
+        ("$60,689 to $75,", "YEAR", 60_689, 75_000),
+        ("$52,000 - $56,", "YEAR", 52_000, 56_000),
+        # "k"
+        ("$86k - $120k", "YEAR", 86_000, 120_000),
+        ("90-95K", "YEAR", 90_000, 95_000),
+        ("95k et 125k", "YEAR", 95_000, 125_000),
+        ("60K", "YEAR", 60_000, None),
+        # A space after the thousands comma
+        ("52, 000 $ - 63, 500 CAD", "YEAR", 52_000, 63_500),
+        # Percentages, pay-scale steps and hours are not pay
+        ("$16.74/hour plus 4% vacation pay", "HOUR", 16.74, None),
+        ("$30.00 per hour plus 12% in lieu of benefits", "HOUR", 30, None),
+        ("Bachelor - Hourly, Step 1:$28.12 –– Step 4: $33.09", "HOUR", 28.12, 33.09),
+        ("Step 1 $70,358.09 – Step 8 $80,819.33", "YEAR", 70_358.09, 80_819.33),
+        ("entre 101 000 $ et 127 000 $ (classe 9) CAD / Year", "YEAR", 101_000, 127_000),
+        ("$35.00 CAD per hour for a maximum of 15 hours per week", "HOUR", 35, None),
+        ("$48.53 per hour, starting at 20 hours per month.", "HOUR", 48.53, None),
+        ("$27.20/hour, 35 hours per week", "HOUR", 27.20, None),
+        ("$26.50 an hour min 30 hours per week", "HOUR", 26.50, None),
+        # Three-decimal rates
+        ("$26.074-$28.007", "HOUR", 26.07, 28.01),
+        # Amounts after a benefits label are not pay
+        ("Salaries: $121.6k - $150k Paid benefits: $ 29.4k – $ 40.3k", "YEAR", 121_600, 150_000),
+        # Two units stated: keep the one named first
+        ("$30 per hour, equivalent to $62,400 annually", "HOUR", 30, None),
+        # The keyword is wrong when no amount can be in that unit
+        ("$89067.00 - $104023.00 CAD hourly", "YEAR", 89_067, 104_023),
+        ("$4600.00 CAD hourly", "MONTH", 4_600, None),
+        ("$101.00 - $107.00 CAD annually", "YEAR", 101_000, 107_000),
+    ],
+)
+def test_misread_wage_text_is_read_correctly(wage, unit, low, high):
+    result = extract_and_guard(wage)
+    assert (result.unit_text, result.min_value, result.max_value) == (unit, _cents(low), _cents(high))
+
+
+@pytest.mark.parametrize(
+    "wage, unit, low, high",
+    [
+        ("25,53 $/heure", "HOUR", 25.53, None),
+        ("67 000$ à 80 000$", "YEAR", 67_000, 80_000),
+        ("$8.00 - $65.00 CAD hourly", "HOUR", 8, 65),
+        ("$180-$250", "HOUR", 180, 250),
+        ("$300,000 to $350,000", "YEAR", 300_000, 350_000),
+        # A pay-scale word right before the amount is not a step number.
+        ("Grade 55,000-65,000/year", "YEAR", 55_000, 65_000),
+        ("Salary band 55,000 - 65,000 per year", "YEAR", 55_000, 65_000),
+        ("Entry level 45,000 - 50,000", "YEAR", 45_000, 50_000),
+        ("Niveau 45 000 $ à 52 000 $", "YEAR", 45_000, 52_000),
+        ("Classe 67 000 $ à 80 000 $", "YEAR", 67_000, 80_000),
+        ("Tier 52,000", "YEAR", 52_000, None),
+        ("classe 9, 25,53 $/heure", "HOUR", 25.53, None),
+    ],
+)
+def test_wage_text_that_was_read_correctly_is_unchanged(wage, unit, low, high):
+    result = extract_and_guard(wage)
+    assert (result.unit_text, result.min_value, result.max_value) == (unit, _cents(low), _cents(high))
+
+
+@pytest.mark.parametrize(
+    "wage",
+    ["$78-$80,000", "$89067.00 - $104023.00 CAD hourly", "$101.00 - $107.00 CAD annually",
+     "$30 per hour, equivalent to $62,400 annually"],
+)
+def test_an_interpreted_wage_is_marked_to_confirm(wage):
+    result = extract_and_guard(wage)
+    assert result.confidence == 0.5
+    assert result.raw_note.startswith("to confirm: ")
+
+
+@pytest.mark.parametrize(
+    "wage",
+    ["$16.74/hour plus 4% vacation pay", "67 000$ à 80 000$ par année",
+     "68, 000 $ - 75, 000 $ CAD / Year", "$72,594 - $94,371 per annum"],
+)
+def test_a_plainly_read_wage_is_not_marked(wage):
+    result = extract_and_guard(wage)
+    assert result.confidence == 0.9
+    assert result.raw_note is None
+
+
+@pytest.mark.parametrize("wage", ["0 CAD / Year", "Selon l'échelle salariale / par année"])
+def test_a_unit_without_an_amount_is_no_pay(wage):
+    result = extract_and_guard(wage)
+    assert (result.unit_text, result.min_value, result.max_value) == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("wage", "unit", "low", "high", "hours"),
+    [
+        # An hourly rate with its yearly equivalent is not shorthand thousands.
+        ("$30/hour ($58,500 annually)", "HOUR", 3000, None, None),
+        ("$35/hour, $65,000 per year", "HOUR", 3500, None, None),
+        ("$28/hr (approximately $52,000/yr)", "HOUR", 2800, None, None),
+        # Durations and hour ranges are not pay.
+        ("$2,500 per month for 4 months", "MONTH", 250_000, None, None),
+        ("$60,000-$65,000 + 4 weeks vacation", "YEAR", 6_000_000, 6_500_000, None),
+        ("$20.00 - $22.00 per hour, 30-35 hours/week", "HOUR", 2000, 2200, 35),
+        ("$17.50/hour, 20-25 hours per week", "HOUR", 1750, None, 25),
+        ("$65,000, 37.5 hours/week", "YEAR", 6_500_000, None, 38),
+        ("70,200 $ - 73,125 $ (pour 4 jours par semaine) CAD / Year", "YEAR", 7_020_000, 7_312_500, None),
+        # Pay after a benefits label, when none comes before it.
+        ("Benefits: yes. $50,000", "YEAR", 5_000_000, None, None),
+    ],
+)
+def test_review_cases(wage, unit, low, high, hours):
+    result = extract_and_guard(wage)
+    assert (result.unit_text, result.min_value, result.max_value, result.hours_per_week) == (unit, low, high, hours)
+
+
+def test_a_unit_from_the_amount_alone_is_not_marked_to_confirm():
+    """Most postings ("26,78$", "67 000 $") name no unit: the size says it, as before."""
+    result = extract_and_guard("67 000 $")
+    assert (result.unit_text, result.confidence, result.raw_note) == ("YEAR", 0.5, None)
+
+
+@pytest.mark.parametrize(
+    "wage, unit, low, high",
+    [
+        # Head counts, FTE, contract lengths and posting numbers are not pay.
+        ("$45,000 - $55,000 per year, 2 positions", "YEAR", 45_000, 55_000),
+        ("$50,000 - $60,000 annually (0.8 FTE)", "YEAR", 50_000, 60_000),
+        ("$3,000 per month, 6 month contract", "MONTH", 3_000, None),
+        ("$22 - $25/hour, 1 year contract", "HOUR", 22, 25),
+        ("Posting 2024-15: $50,000 - $60,000 annually", "YEAR", 50_000, 60_000),
+        # French hours per week don't make a shorthand range hourly.
+        ("$45-$55,000, 35 heures par semaine", "YEAR", 45_000, 55_000),
+    ],
+)
+def test_numbers_beside_the_pay_are_not_pay(wage, unit, low, high):
+    result = extract_and_guard(wage)
+    assert (result.unit_text, result.min_value, result.max_value) == (unit, _cents(low), _cents(high))
+
+
+def test_pay_to_save_holds_only_a_guess():
+    from lib.compensation import pay_to_save
+
+    held = pay_to_save(extract_and_guard("$78-$80,000"))
+    assert (held.unit_text, held.min_value, held.max_value) == (None, None, None)
+    assert held.raw_note.startswith("to confirm: ")
+    plain = extract_and_guard("$45,000 - $55,000 per year")
+    assert pay_to_save(plain) == plain

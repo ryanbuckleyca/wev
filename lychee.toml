@@ -58,6 +58,9 @@ exclude_path = [
   '(^|/)\.idea/',
   '(^|/)\.kiro/',
   '(^|/)\.windsurf/',
+  # Saved copies of job postings and employer pages: their links point at
+  # outside job ads that close, so a dead link there is expected.
+  '(^|/)wev-data/checks/(jobs|orgs)/',
   '(^|/)\.vscode/',
   '(^|/)\.trae/',
   '(^|/)\.agent/',

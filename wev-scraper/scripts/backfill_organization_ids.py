@@ -190,7 +190,7 @@ def run_sse_backfill(
     """
     from utils.db import supabase
     from utils.organization_assessment import OrganizationAssessor
-    from utils.organization_repository import OrganizationRepository
+    from utils.organization_repository import OrganizationRepository, fields_changed
 
     logger.info(
         "Starting Phase 2 (org assessment backfill) — batch_size=%d, batch_delay=%.1fs, dry_run=%s",
@@ -230,7 +230,7 @@ def run_sse_backfill(
         for org_row in rows:
             org_id = org_row["id"]
             try:
-                update = assessor.assess_and_build_update(org_row)
+                update, evidence = assessor.assess_for_update(org_row)
                 if update is None:
                     logger.warning(
                         "Phase 2: assess_and_build_update returned None for org_id=%s (%s)",
@@ -245,6 +245,8 @@ def run_sse_backfill(
 
                 if not dry_run:
                     repo.update_org(org_id, **update)
+                    # What the model read, for the fields written.
+                    repo.save_assessment_evidence(org_id, evidence, fields_changed(org_row, update))
 
                 total_classified += 1
 

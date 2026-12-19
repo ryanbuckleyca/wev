@@ -55,6 +55,9 @@ venv/
 __pycache__/
 *.pyc
 
+# Report embedding cache (regenerated from skills_raw)
+wev-data/.cache/
+
 # Linting cache
 .ruff_cache/
 

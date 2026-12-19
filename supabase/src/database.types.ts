@@ -82,8 +82,10 @@ export interface Database {
           min_value: number | null;
           municipality: string | null;
           organization: string;
+          posting_rounds: number;
           province: string | null;
           scraped_at: string;
+          updated_at: string;
           source_id: string;
           sse_details: Json | null;
           sse_rating: string | null;
@@ -117,8 +119,10 @@ export interface Database {
           min_value?: number | null;
           municipality?: string | null;
           organization: string;
+          posting_rounds?: number;
           province?: string | null;
           scraped_at?: string;
+          updated_at?: string;
           source_id: string;
           sse_details?: Json | null;
           sse_rating?: string | null;
@@ -131,6 +135,26 @@ export interface Database {
           work_type?: "hybrid" | "office" | "remote";
         };
         Update: Partial<Database["public"]["Tables"]["jobs"]["Insert"]>;
+        Relationships: [];
+      };
+      job_sightings: {
+        Row: {
+          date_posted: string | null;
+          first_seen: string;
+          id: number;
+          job_id: string;
+          listing_url: string;
+          source_id: string | null;
+        };
+        Insert: {
+          date_posted?: string | null;
+          first_seen?: string;
+          id?: never;
+          job_id: string;
+          listing_url: string;
+          source_id?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["job_sightings"]["Insert"]>;
         Relationships: [];
       };
       profiles: {
