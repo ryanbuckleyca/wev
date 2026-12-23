@@ -273,6 +273,8 @@ def test_ambiguous_choice_overrides_same_province_geocode_far_from_city():
     [
         ("Location: Calgary", "Calgary"),
         ("Location: Toronto", "Toronto"),
+        ("*** Location: Calgary ***", "Calgary"),
+        ("*** Lieu: Montréal ***", "Montréal"),
         ("Calgary, CA-AB, CA", "Calgary, AB"),
         ("Fort McMurray, CA-AB, CA", "Fort McMurray, AB"),
         ("Delta, CA-BC, CA", "Delta, BC"),

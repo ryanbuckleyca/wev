@@ -150,6 +150,7 @@ def normalize_messy_location(location: Optional[str]) -> str:
     """Fix common scraper artifacts before alias lookup / Geocodio.
 
     - Strip trailing ``+`` / junk commas and decorative ``*`` runs
+    - Drop a leading ``Location:`` / ``Lieu:`` / ``Emplacement:`` label
     - Unicode dashes → ASCII hyphen
     - Oracle job boards' ``Calgary, CA-AB, CA`` → ``Calgary, AB``
     - Collapse repeated city tokens (``CalgaryCalgary``, ``EloraEloraElora``)
@@ -158,10 +159,11 @@ def normalize_messy_location(location: Optional[str]) -> str:
     if not location:
         return ""
     text = str(location).strip()
+    # Stars can sit in front of a field label: "*** Location: Calgary ***".
+    text = text.replace("*", " ").strip()
     # Job boards often keep the field label in the scraped text: "Location: Calgary".
     text = re.sub(r"(?i)^(location|lieu|emplacement)\s*:\s*", "", text).strip()
     text = text.replace("\u2013", "-").replace("\u2014", "-").replace("\u2212", "-")
-    text = text.replace("*", " ")
     text = re.sub(r"(?i),\s*CA-([A-Z]{2})(?:\s*,\s*CA)?\s*$", r", \1", text)
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r"[+\s,]+$", "", text).strip()
