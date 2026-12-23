@@ -158,6 +158,8 @@ def normalize_messy_location(location: Optional[str]) -> str:
     if not location:
         return ""
     text = str(location).strip()
+    # Job boards often keep the field label in the scraped text: "Location: Calgary".
+    text = re.sub(r"(?i)^(location|lieu|emplacement)\s*:\s*", "", text).strip()
     text = text.replace("\u2013", "-").replace("\u2014", "-").replace("\u2212", "-")
     text = text.replace("*", " ")
     text = re.sub(r"(?i),\s*CA-([A-Z]{2})(?:\s*,\s*CA)?\s*$", r", \1", text)

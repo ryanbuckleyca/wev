@@ -271,6 +271,8 @@ def test_ambiguous_choice_overrides_same_province_geocode_far_from_city():
 @pytest.mark.parametrize(
     "location, expected",
     [
+        ("Location: Calgary", "Calgary"),
+        ("Location: Toronto", "Toronto"),
         ("Calgary, CA-AB, CA", "Calgary, AB"),
         ("Fort McMurray, CA-AB, CA", "Fort McMurray, AB"),
         ("Delta, CA-BC, CA", "Delta, BC"),
