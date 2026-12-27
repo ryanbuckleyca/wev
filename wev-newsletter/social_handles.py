@@ -1,0 +1,184 @@
+"""Find and cache the social profiles of organizations and artists.
+
+A wrong tag is worse than a missing one, so a profile is only accepted when its
+page title or handle matches the name, and a tie between two is left unresolved.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import datetime, timezone
+from urllib.parse import urlparse
+
+from llm.tavily_grounding import fetch_tavily_pages
+
+PLATFORMS = ("instagram", "linkedin", "facebook")
+_DOMAINS = {p: f"{p}.com" for p in PLATFORMS}
+
+_NOT_PROFILES = {
+    "instagram": {"p", "reel", "reels", "explore", "tv", "stories", "accounts"},
+    "facebook": {
+        "events", "groups", "watch", "share", "sharer", "photo", "photo.php",
+        "story.php", "profile.php", "pages", "people", "reel", "videos",
+        "hashtag", "marketplace", "public", "login",
+    },
+}
+_HANDLE_SUFFIXES = ("", "mtl", "montreal", "ca", "canada", "qc", "org")
+
+
+def compact(text: str) -> str:
+    """Lowercase letters and digits only, accents removed."""
+    plain = unicodedata.normalize("NFKD", text or "")
+    return "".join(c for c in plain.lower() if c.isalnum())
+
+
+def aliases(name: str, *, drop_article: bool = False) -> set[str]:
+    """The forms of a name a profile may use: "A / B", "Long Name (LN)"."""
+    parts = re.findall(r"\(([^)]+)\)", name)
+    bare = re.sub(r"\([^)]*\)", " ", name)
+    parts += [bare, *re.split(r"\s*[/|—–]\s*|\s+-\s+", bare)]
+    if drop_article:
+        parts += [re.sub(r"^\s*(the|le|la|les)\s+|^\s*l['’]", "", p, flags=re.I) for p in parts]
+    return {c for c in (compact(p) for p in parts) if len(c) >= 3}
+
+
+def profile_url(url: str, platform: str) -> tuple[str, str] | None:
+    """(canonical profile URL, handle), or None when *url* is not a profile."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    domain = _DOMAINS[platform]
+    if host != domain and not host.endswith("." + domain):
+        return None
+    path = [s for s in parsed.path.split("/") if s]
+    if not path:
+        return None
+    if platform == "linkedin":
+        if len(path) < 2 or path[0] not in ("company", "school", "showcase", "in"):
+            return None
+        return f"https://www.linkedin.com/{path[0]}/{path[1]}/", path[1]
+    if platform == "facebook" and path[0] == "p" and len(path) > 1:
+        return f"https://www.facebook.com/p/{path[1]}/", re.sub(r"-\d+$", "", path[1])
+    if path[0].lower() in _NOT_PROFILES[platform]:
+        return None
+    if len(path) > 1 and path[1] not in ("about", "posts", "photos", "videos", "reels", "tagged"):
+        return None
+    return f"https://www.{domain}/{path[0]}/", path[0]
+
+
+def _score(name: str, handle: str, page: dict, *, website: str | None, hints: list[str]) -> int:
+    """0 when the profile cannot be trusted; higher with more evidence."""
+    head = re.split(r"\(@|\||•|·|\s[-–—]\s|:\s", page.get("title") or "")[0]
+    text = f"{page.get('title', '')} {page.get('text', '')}"
+    host = (urlparse(website or "").hostname or "").removeprefix("www.")
+    context = 3 if host and host in text.lower() else 0
+    # Accents vary between sources: "Montreal" and "Montréal" are one place.
+    context += sum(1 for hint in hints if compact(hint) and compact(hint) in compact(text))
+
+    def matches(wanted: set[str]) -> int:
+        by_title = 2 if compact(head) in wanted else 0
+        by_handle = 2 if compact(handle) in {w + s for w in wanted for s in _HANDLE_SUFFIXES} else 0
+        return by_title + by_handle
+
+    full = aliases(name)
+    score = matches(full)
+    if score:
+        return score + context
+    # Without its article a name can be anyone's ("Interstices"), and so can a
+    # longer handle that starts with it: both need the context to agree.
+    longer = any(len(w) >= 10 and compact(handle).startswith(w) for w in full)
+    score = matches(aliases(name, drop_article=True)) or (2 if longer else 0)
+    return score + context if score and context else 0
+
+
+def pick_profile(
+    name: str,
+    platform: str,
+    pages: list[dict],
+    *,
+    is_artist: bool = False,
+    website: str | None = None,
+    hints: list[str] | None = None,
+) -> str | None:
+    """The single best matching profile URL among search results, else None."""
+    scores: dict[str, int] = {}
+    for page in pages:
+        found = profile_url(page.get("url") or "", platform)
+        if not found:
+            continue
+        url, handle = found
+        # A personal LinkedIn page is never an organization's.
+        if "linkedin.com/in/" in url and not is_artist:
+            continue
+        score = _score(name, handle, page, website=website, hints=hints or [])
+        if score > scores.get(url.lower(), 0):
+            scores[url.lower()] = score
+    if not scores:
+        return None
+    best = max(scores.values())
+    winners = [url for url, score in scores.items() if score == best]
+    return winners[0] if len(winners) == 1 else None
+
+
+def find_profiles(
+    name: str,
+    *,
+    context: str = "",
+    is_artist: bool = False,
+    website: str | None = None,
+    hints: list[str] | None = None,
+) -> dict[str, str | None]:
+    """Search Tavily: once across all three sites, then once per missing one.
+
+    Raises ``TavilySearchError`` on an outage, so it is not cached as a miss.
+    """
+    query = f'"{name}" {context}'.strip()
+
+    def search(platforms) -> list[dict]:
+        return fetch_tavily_pages(
+            query,
+            include_domains=[_DOMAINS[p] for p in platforms],
+            max_results=10,
+            max_page_chars=4000,
+        )
+
+    def pick(platform, pages):
+        return pick_profile(
+            name, platform, pages, is_artist=is_artist, website=website, hints=hints
+        )
+
+    pages = search(PLATFORMS)
+    found = {p: pick(p, pages) for p in PLATFORMS}
+    for platform in PLATFORMS:
+        if not found[platform]:
+            found[platform] = pick(platform, pages + search([platform]))
+    return found
+
+
+class HandleCache:
+    """The social_handles table, keyed by compacted name."""
+
+    def __init__(self, client) -> None:
+        self._client = client
+
+    def _table(self):
+        return self._client.table("social_handles")
+
+    def check(self) -> None:
+        """Fail before any credit is spent if the table is not there."""
+        self._table().select("id").limit(1).execute()
+
+    def get(self, name: str) -> dict | None:
+        rows = self._table().select("*").eq("name_key", compact(name)).execute().data
+        return rows[0] if rows else None
+
+    def save(self, name: str, **fields) -> dict:
+        row = {"name_key": compact(name), "name": name, **fields}
+        return self._table().upsert(row, on_conflict="name_key").execute().data[0]
+
+    def mark_tagged(self, names: list[str], platform: str) -> None:
+        if names:
+            now = datetime.now(timezone.utc).isoformat()
+            self._table().update({f"{platform}_tagged_at": now}).in_(
+                "name_key", [compact(n) for n in names]
+            ).execute()
