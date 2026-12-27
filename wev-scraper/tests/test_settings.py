@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from unittest.mock import patch
 
 import pytest
 
@@ -85,3 +86,49 @@ def test_staging_is_allowed(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://abc.supabase.co")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "k")
     assert settings.get_supabase_settings().url == "https://abc.supabase.co/"
+
+
+def test_get_geocodio_api_key_reads_from_shared_settings():
+    with patch.dict(os.environ, {"GEOCODIO_API_KEY": " test-key "}, clear=False):
+        assert settings.get_geocodio_api_key() == "test-key"
+
+
+def test_get_stripped_env_reads_from_shared_settings():
+    with patch.dict(os.environ, {"JINA_API_KEY": " test-key "}, clear=False):
+        assert settings.get_jina_api_key() == "test-key"
+
+
+def test_get_groq_api_key_strips_whitespace():
+    with patch.dict(os.environ, {"GROQ_API_KEY": " gsk_test "}, clear=False):
+        assert settings.get_groq_api_key() == "gsk_test"
+
+
+def test_utils_db_import_does_not_create_supabase_client(monkeypatch):
+    import importlib
+    from unittest.mock import MagicMock
+
+    import supabase as supabase_lib
+
+    import utils.db as db
+
+    calls: list[tuple[str, str]] = []
+
+    def fake_create_client(url: str, key: str):
+        calls.append((url, key))
+        client = MagicMock()
+        client.table = MagicMock()
+        return client
+
+    monkeypatch.setattr(supabase_lib, "create_client", fake_create_client)
+    monkeypatch.setattr(settings, "_ENV_LOADED", False)
+    monkeypatch.setenv("USE_PROD_DB", "0")
+    monkeypatch.setenv("SUPABASE_URL", "http://localhost:54321")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret-key")
+
+    db = importlib.reload(db)
+
+    assert calls == []
+
+    _ = db.supabase.table
+
+    assert calls == [("http://localhost:54321/", "test-secret-key")]

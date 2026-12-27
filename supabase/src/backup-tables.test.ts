@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
-import { publicTables, publicTablesFromSql } from "./backup-tables";
+import { publicTables, publicTablesFromSql, tableKey } from "./backup-tables";
 import { compareManifests } from "./local-dump";
 
 test("finds tables however the migration writes them", () => {
@@ -27,6 +27,15 @@ test("covers the tables earlier backups missed", () => {
   ]) {
     assert.ok(tables.includes(table), `${table} is missing`);
   }
+});
+
+test("publish tables are paged by their own keys", () => {
+  assert.deepEqual(tableKey("publish_changes"), [
+    "batch",
+    "table_name",
+    "row_key",
+  ]);
+  assert.deepEqual(tableKey("publish_state"), ["target", "table_name"]);
 });
 
 test("a restore check fails on changed, missing or absent tables", () => {

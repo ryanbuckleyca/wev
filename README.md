@@ -37,12 +37,12 @@ Local emails are intercepted by **Mailpit** at [http://localhost:54324](http://l
 
 The local database ("main") is the source of truth and holds everything. Prod is a published copy with only SSE organizations and their open jobs from the last 6 weeks, plus the sources and skills they use. IDs are the same in both.
 
-| Database          | Holds                     | Changed by                              |
-| ----------------- | ------------------------- | --------------------------------------- |
-| main (`wev`)      | every job and org         | scraping, processing, local admin pages |
-| test (`wev-test`) | sample data               | tests and `npm run dev`                 |
-| staging           | rehearsal copy            | `publish:staging`                       |
-| prod              | SSE orgs, recent SSE jobs, users | `publish:prod`; users sign up here |
+| Database          | Holds                            | Changed by                              |
+| ----------------- | -------------------------------- | --------------------------------------- |
+| main (`wev`)      | every job and org                | scraping, processing, local admin pages |
+| test (`wev-test`) | sample data                      | tests and `npm run dev`                 |
+| staging           | rehearsal copy                   | `publish:staging`                       |
+| prod              | SSE orgs, recent SSE jobs, users | `publish:prod`; users sign up here      |
 
 ```bash
 npm run scrape:prod     # scrape into main, back it up, then publish recent SSE jobs to prod
@@ -64,7 +64,7 @@ To edit in main, sign up once with `dev:full` running (the email arrives in [Mai
 - **To fix or delete something in prod**, change it in main (`dev:full`) and publish. Job and org editing is off in prod.
 - **Publishing is all or nothing.** If the result doesn't match main, prod is left as it was. Accounts and profiles are never touched.
 - **Safety stops:** publishing halts if someone edited prod directly, or if it would remove more than 5% of jobs or orgs (jobs that only closed or passed 6 weeks don't count). The message says how to continue.
-- **Schema changes:** `npm run migrate`, then `migrate:staging`, then `migrate:prod`, before publishing.
+- **Schema changes:** `npm run migrate`, then `migrate:staging`, then `migrate:prod`, before publishing and before deploying the site that needs them.
 - **Undo:** `npm run restore` puts main back to its newest backup; publish again to correct prod. See [supabase/backup.md](supabase/backup.md).
 
 ## Make targets

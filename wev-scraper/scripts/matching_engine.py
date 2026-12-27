@@ -14,7 +14,7 @@ from utils.prod_env import bootstrap_prod_from_argv, database_name
 bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
 print(f"Using {database_name()}")
 
-from utils.db import supabase
+from utils.db import supabase  # noqa: E402
 
 
 def _rpc_recalculate_matches_for_job(job_id: str) -> None:
