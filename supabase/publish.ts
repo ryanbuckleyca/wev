@@ -184,17 +184,22 @@ async function reportBookmarks(
 ) {
   // job_title is where a bookmark keeps the title of a removed job. Without that
   // column, removing jobs would lose the bookmarks.
-  const { data, error } = await db
-    .from("bookmarks")
-    .select("job_id, job_title");
+  const { error } = await db.from("bookmarks").select("job_title").limit(1);
   if (error?.code === "42703") {
     throw new Error(
       `Bookmarks there cannot keep expired jobs yet. Run: npm run migrate:${target}`,
     );
   }
   if (error) throw new Error(`bookmarks: ${error.message}`);
-  const removed = new Set(removedJobs);
-  const affected = data.filter((row) => removed.has(row.job_id)).length;
+  let affected = 0;
+  for (const ids of chunks(removedJobs, CHUNK)) {
+    const { count, error } = await db
+      .from("bookmarks")
+      .select("job_id", { count: "exact", head: true })
+      .in("job_id", ids);
+    if (error) throw new Error(`bookmarks: ${error.message}`);
+    affected += count ?? 0;
+  }
   console.log(`Bookmarks that become an expired listing: ${affected}`);
 }
 

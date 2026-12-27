@@ -42,7 +42,7 @@ async function main(): Promise<void> {
   prompt.close();
   if (answer !== "YES") throw new Error("Cancelled; nothing was changed");
 
-  const backup = spawnSync("npm", ["run", "backup:local"], {
+  const backup = spawnSync("npm", ["run", "backup:local", "--", "--no-prune"], {
     cwd: ROOT,
     stdio: "inherit",
   });
