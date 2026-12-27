@@ -309,10 +309,14 @@ NICE-TO-HAVES (strengthen Yes rating):
 
 AUTOMATIC NO FLAGS (triggers 'no' rating):
 - governance_subtype_code is EXCLUDED_NON_SSE (never SSE)
-- Government / public-sector employer (any level) — never SSE
+- Government / public-sector employer (any level, Indigenous governments and the
+  businesses they own included) — never SSE
   (Do NOT trigger from a city/town name in the org title alone — see place-name rule)
 - Political party / electoral organization — never SSE (EXCLUDED_NON_SSE, not
   government)
+- Oil, gas, bitumen or coal production, or pipeline / oilfield construction,
+  operation or maintenance sold as a regular line of business, under any
+  ownership (co-op, nonprofit or Nation-owned) → EXCLUDED_NON_SSE, rating "no"
 - Do NOT automatic-no citizens' advocacy / civic campaign nonprofits (they are
   GOV_4 Yes when must-haves hold — only parties/electoral orgs are out)
 - Conventional for-profit with only CSR / ESG / "we respect the environment" language
@@ -399,12 +403,13 @@ ORG_TYPE_RULES_RECAP = f"""GOVERNANCE RULES RECAP (full GOVERNANCE TAXONOMY abov
 - Pick one governance_subtype_code from this controlled set only (never invent):
   {_GOVERNANCE_SUBTYPE_CODES_RECAP}.
 - Government / public agency / municipality / crown corp / school board /
-  ministry-run hospital → EXCLUDED_NON_SSE and sse_rating "no". A place name in
-  the org name alone is not enough.
-- Conventional for-profit / private company / political party → EXCLUDED_NON_SSE
-  and sse_rating "no".
+  ministry-run hospital / Indigenous government, or a business one owns →
+  EXCLUDED_NON_SSE, "no". A place or Nation name alone is not enough;
+  independent Indigenous-led groups stay eligible.
+- For-profit / private company / political party; fossil-fuel producers and
+  pipeline / oilfield contractors, any ownership → EXCLUDED_NON_SSE, "no".
 - Independent registered-charity hospitals with their own board → a GOV_4 subtype,
-  never EXCLUDED_NON_SSE just because they receive public funding.
+  even when publicly funded.
 - SSE Yes requires a real SSE governance subtype — governance alone is not Yes."""
 
 BATCH_RATING_GUIDELINES = """Be strict with ratings. Return JSON array ONLY, no preamble.

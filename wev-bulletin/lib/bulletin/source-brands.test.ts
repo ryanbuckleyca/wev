@@ -4,6 +4,7 @@ import {
   canonicalizeSourceSelection,
   expandSourceFilterSelection,
   matchesSourceSelection,
+  shortSourceName,
   toSourceBrand,
 } from './source-brands';
 
@@ -30,6 +31,15 @@ describe('toSourceBrand', () => {
   it('leaves unrelated boards unchanged', () => {
     expect(toSourceBrand('CharityVillage')).toBe('CharityVillage');
     expect(toSourceBrand('GoodWork')).toBe('GoodWork');
+  });
+});
+
+describe('shortSourceName', () => {
+  it('uses the short scrape name, and the full name for a board it does not know', () => {
+    expect(shortSourceName('Headcount Labs')).toBe('headcount');
+    expect(shortSourceName('Ma Communauté (emplois)')).toBe('macb');
+    expect(shortSourceName('New Board')).toBe('New Board');
+    expect(shortSourceName(null)).toBeNull();
   });
 });
 

@@ -6,6 +6,12 @@ import pytest
 from scrape import ScraperOrchestrator, ScraperResults, initialize_runtime_env, main
 
 
+@pytest.fixture(autouse=True)
+def no_real_headcount_download():
+    with patch("scrape.run_headcount_canada_download", return_value=0):
+        yield
+
+
 def test_scraper_results_init():
     results = ScraperResults(is_dry_run=True, is_compare_only=False)
     assert results.is_dry_run is True
@@ -505,3 +511,17 @@ def test_main_refuses_production(mock_orch_class, mock_init, monkeypatch, argv):
         main()
     assert "publish:prod" in str(exc.value.code)
     mock_orch_class.assert_not_called()
+
+
+@patch("scrape.initialize_runtime_env")
+@patch("scrape.ScraperOrchestrator")
+@pytest.mark.parametrize(("argv", "downloads"), [([], 1), (["--dry-run"], 0), (["--env", "staging"], 0)])
+def test_main_updates_headcount_archive_on_local_scrapes(mock_orch_class, mock_init, monkeypatch, argv, downloads):
+    mock_orch_class.return_value.had_failures.return_value = False
+    with (
+        patch.dict("os.environ"),
+        patch("sys.argv", ["scrape.py", *argv]),
+        patch("scrape.run_headcount_canada_download", return_value=0) as download,
+    ):
+        main()
+    assert download.call_count == downloads

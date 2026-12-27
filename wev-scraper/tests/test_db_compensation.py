@@ -328,3 +328,20 @@ def test_rescrape_without_wage_text_keeps_the_stored_pay():
     row = _build_update_row(_base_job(wage=None), "src-1", _confirmed("$78-$80,000"))
     for column in ("wage", "unit_text", "min_value", "max_value", "hours_per_week", "compensation_meta"):
         assert column not in row
+
+
+def test_job_row_leaves_unmatched_skills_null():
+    """[] means "matched, no hits"; a job saved that way was never matched later."""
+    from utils.db import _job_row
+
+    job = {
+        "organization": "Org",
+        "job_title": "Title",
+        "location": "Toronto, ON",
+        "listing_url": "https://example.com/1",
+        "description": "Full posting.",
+        "employment_type": "full-time",
+        "wage": None,
+    }
+    assert _job_row(job, "source-1")["skills"] is None
+    assert _job_row({**job, "skills": ["uri-1"]}, "source-1")["skills"] == ["uri-1"]

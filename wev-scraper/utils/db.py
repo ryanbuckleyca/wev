@@ -109,7 +109,9 @@ def _job_row(job, source_id, *, organization_id=None):
         "sse_rating": job.get("sse_rating"),
         "sse_details": job.get("sse_details"),
         "is_sse": job.get("is_sse"),
-        "skills": job.get("skills") or [],
+        # NULL = not matched to ESCO yet. [] means matched with no hits, so a
+        # new job saved as [] is never matched if its run stops early.
+        "skills": job.get("skills") or None,
         # The language the posting is written in, read from its text; the
         # board's default only when the text is too short to tell.
         "language": _posting_language(job),

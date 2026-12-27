@@ -8,6 +8,8 @@ import {
   Bookmark1Outlined,
   ChevronDownSolid,
 } from '@lineiconshq/free-icons';
+import { Badge } from '@/components/ui/Badge';
+import { shortSourceName } from '@/lib/bulletin/source-brands';
 import { isCatalogueEditable } from '@/lib/catalogue';
 import { type JobPosting } from '@/lib/supabase';
 import { JOB_BOARD_TEST_IDS } from '@/lib/testing/job-board-contract';
@@ -44,6 +46,8 @@ export default function JobCardHeader({
   hasFooter,
   t,
 }: JobCardHeaderProps) {
+  const sourceLabel = isAdmin ? shortSourceName(job.source) : null;
+
   return (
     <div
       className={`flex items-center justify-between px-3 py-2 rounded-t-wev-card transition-all duration-300 bg-card ${
@@ -81,6 +85,15 @@ export default function JobCardHeader({
 
       {/* Right side: Bookmark + Collapse */}
       <div className="flex items-center gap-1.5 shrink-0">
+        {sourceLabel && (
+          <Badge
+            variant="outline"
+            className="px-2 font-medium text-muted-foreground"
+            title={t('jobCard.source', { name: job.source ?? '' })}
+          >
+            {sourceLabel}
+          </Badge>
+        )}
         <button
           onClick={onBookmarkToggle}
           data-testid={JOB_BOARD_TEST_IDS.bookmarkButton}

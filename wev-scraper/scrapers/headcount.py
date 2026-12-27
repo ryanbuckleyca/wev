@@ -134,7 +134,7 @@ class HeadcountLabsScraper(BaseApiScraper):
             "has_posting_url": "true",
             "limit": str(limit),
             "sort": "updated",
-            "include": "company",
+            "include": "company,source_data",
         }
         if cursor:
             params["cursor"] = cursor

@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import traceback
 from dataclasses import dataclass, field
@@ -715,6 +716,18 @@ def initialize_runtime_env(env: str):
             _log(f"⚠️ Warning: --env staging but {staging_env} not found.")
 
 
+def run_headcount_canada_download() -> int:
+    """Run the standalone Headcount Canada archive command.
+
+    Kept as a subprocess so the downloader can also be run on its own, and
+    so this call is easy to remove from scrape later.
+    """
+    script = Path(__file__).resolve().parent / "scripts" / "download_headcount_canada.py"
+    _log("▶ Running Headcount Canada archive download...")
+    completed = subprocess.run([sys.executable, str(script)], check=False)
+    return completed.returncode
+
+
 def main():
     args = parse_args()
     env = resolve_scrape_env(args)
@@ -749,6 +762,10 @@ def main():
         print("Error: use either --source <slug> or --apis, not both.", file=sys.stderr)
         sys.exit(2)
 
+    archive_failed = False
+    if env == "local" and not (args.dry_run or args.compare):
+        archive_failed = run_headcount_canada_download() != 0
+
     # 3. Orchestrate
     orchestrator = ScraperOrchestrator(
         dry_run=args.dry_run or args.compare,
@@ -758,7 +775,7 @@ def main():
     )
     orchestrator.run()
 
-    if orchestrator.had_failures():
+    if orchestrator.had_failures() or archive_failed:
         sys.exit(1)
 
 

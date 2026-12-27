@@ -590,6 +590,41 @@ def test_org_assessment_prompt_political_parties_are_other_not_government():
     assert "NOT political parties — parties are also EXCLUDED_NON_SSE" in prompt
 
 
+def test_org_assessment_prompt_excludes_fossil_fuel_work_under_any_ownership():
+    from utils.governance_taxonomy import format_governance_taxonomy_prompt
+    from utils.organization_assessment import _build_assessment_prompt
+    from utils.sse_prompts import ORG_TYPE_RULES_RECAP
+
+    gov = format_governance_taxonomy_prompt()
+    assert "FOSSIL FUELS (applies to every ownership form" in gov
+    # A benefits agreement or work against fossil fuels is not fossil-fuel work.
+    assert "signed a benefits agreement" in gov
+    assert "opposing or studying fossil fuels" in gov
+    assert "pipeline / oilfield contractors" in ORG_TYPE_RULES_RECAP
+    prompt = _build_assessment_prompt("Nation Resources LLP", "Barriere", "BC", "", "")
+    assert "pipeline / oilfield construction" in prompt
+
+
+def test_org_assessment_prompt_excludes_indigenous_governments_not_independent_groups():
+    from utils.governance_taxonomy import format_governance_taxonomy_prompt
+    from utils.organization_assessment import _build_assessment_prompt
+    from utils.sse_prompts import ORG_TYPE_RULES_RECAP
+
+    gov = format_governance_taxonomy_prompt()
+    assert "governments are EXCLUDED_NON_SSE" in gov
+    assert "so are businesses they own" in gov
+    assert "are NOT excluded for being governments" not in gov
+    # Independent Indigenous-led organizations stay eligible.
+    assert "NOT excluded: independent Indigenous-led non-profits" in gov
+    assert "independent Indigenous-led groups stay eligible" in ORG_TYPE_RULES_RECAP
+    assert "societies with member-elected boards (GOV_4_1_MEMBER_NPO), unless their" in gov
+    assert "British Columbia is EXCLUDED_NON_SSE" in gov
+    # The dictionary entry agrees with the rule.
+    assert "Not Indigenous governments or the businesses they own" in gov
+    prompt = _build_assessment_prompt("Stewardship Society", "Terrace", "BC", "", "")
+    assert "Indigenous governments and the" in prompt
+
+
 def test_org_assessment_prompt_keeps_citizens_advocacy_nonprofits():
     from utils.governance_taxonomy import format_governance_taxonomy_prompt
     from utils.organization_assessment import _build_assessment_prompt

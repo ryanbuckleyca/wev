@@ -47,6 +47,36 @@ export function toSourceBrand(sourceName: string | null | undefined): string | n
   return raw;
 }
 
+/** `sources.name` to `sources.slug`, the short name used by `npm run scrape:local -- --source`. */
+const SOURCE_SHORT_NAMES: Readonly<Record<string, string>> = {
+  'Ma Communauté (emplois)': 'macb',
+  'Ma Communauté (bénévolat)': 'mac',
+  'Eco Canada': 'ecocan',
+  'WorkInNonProfits Jobs': 'winpjobs',
+  'WorkInNonProfits Volunteer': 'winpvol',
+  GoodWork: 'goodwork',
+  'Work in Culture': 'workinculture',
+  CharityVillage: 'charityvillage',
+  COCo: 'coco',
+  'Centre for Social Innovation': 'csi',
+  Centraide: 'cent',
+  'Headcount Labs': 'headcount',
+  'Canadian Worker Co-op': 'cwc',
+  'Idealist Jobs': 'idealist',
+  'Idealist Internships': 'idealistintern',
+  'Apify (Canada Job Bank)': 'apify',
+  'SerpApi Google Jobs': 'serpapi',
+  'The Jobs API': 'thejobsapi',
+  TheirStack: 'theirstack',
+};
+
+/** Short source label for admins; a board not listed above keeps its full name. */
+export function shortSourceName(sourceName: string | null | undefined): string | null {
+  const raw = (sourceName || '').trim();
+  if (!raw) return null;
+  return SOURCE_SHORT_NAMES[raw] ?? raw;
+}
+
 /**
  * Expand selected filter values (brands and/or legacy raw names) into every
  * concrete `jobs.source` string that should match a PostgREST `.in('source', …)`.

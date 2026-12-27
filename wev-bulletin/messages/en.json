@@ -385,6 +385,7 @@
     "viewMatchDetails": "View match details",
     "removeSseConfirm": "Remove the SSE tag from \"{title}\" at {org}?",
     "markSseConfirm": "Mark \"{title}\" at {org} as a Solidarity Economy job?",
+    "source": "Found on {name}",
     "roleAtOrg": "{title} at {org}"
   },
   "buttons": {
