@@ -175,7 +175,7 @@ def _extract_response_data(response):
 # a scrape returns empty or placeholder values (see preserve_core_fields_on_empty_scrape).
 _EXISTING_JOB_COLUMNS = (
     "id, listing_url, job_title, description, summary, sse_rating, sse_details, is_sse, skills_raw,"
-    " wage, compensation_meta"
+    " skills, wage, compensation_meta"
 )
 
 
@@ -519,6 +519,7 @@ def _build_update_row(job, source_id, existing_data, *, organization_id=None):
             and len(posting_text(existing_data.get("description"))) < MIN_POSTING_CHARS
             and len(posting_text(row.get("description"))) >= MIN_POSTING_CHARS):
         row["skills_raw"] = None
+        row["skills"] = None
 
     # New posting text: the stored language requirements quoted the old text,
     # so they are read again (NULL = not read yet).

@@ -722,6 +722,9 @@ def run_headcount_canada_download() -> int:
     Kept as a subprocess so the downloader can also be run on its own, and
     so this call is easy to remove from scrape later.
     """
+    if not (os.environ.get("HEADCOUNTLABS_API_KEY") or "").strip():
+        _log("Skipping Headcount Canada archive download: HEADCOUNTLABS_API_KEY not set.")
+        return 0
     script = Path(__file__).resolve().parent / "scripts" / "download_headcount_canada.py"
     _log("▶ Running Headcount Canada archive download...")
     completed = subprocess.run([sys.executable, str(script)], check=False)
@@ -763,7 +766,8 @@ def main():
         sys.exit(2)
 
     archive_failed = False
-    if env == "local" and not (args.dry_run or args.compare):
+    full_scrape = not (args.slug or args.apis or args.dry_run or args.compare)
+    if env == "local" and full_scrape:
         archive_failed = run_headcount_canada_download() != 0
 
     # 3. Orchestrate

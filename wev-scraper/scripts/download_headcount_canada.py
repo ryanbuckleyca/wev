@@ -20,7 +20,8 @@ Run independently:
     wev-scraper/venv/bin/python -m scripts.download_headcount_canada --normalize-only
     wev-scraper/venv/bin/python -m scripts.download_headcount_canada --refresh-missing-source-data
 
-``npm run scrape:local`` also calls this command. Remove that call from
+A full ``npm run scrape:local`` (no ``--source`` or ``--apis``) also calls
+this command when HEADCOUNTLABS_API_KEY is set. Remove that call from
 ``scrape.py`` when the archive pull is no longer needed.
 """
 
@@ -39,7 +40,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Iterator
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import requests
 
@@ -133,11 +134,22 @@ def load_state(data_dir: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _tmp_path(path: Path) -> Path:
+    """Return the sibling temp path a file is written to before replace()."""
+    return path.with_suffix(path.suffix + ".tmp")
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write text to a temp file, then move it over path."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = _tmp_path(path)
+    tmp_path.write_text(text, encoding="utf-8")
+    tmp_path.replace(path)
+
+
 def save_state(data_dir: Path, state: dict[str, Any]) -> None:
     """Write archive state."""
-    path = state_path(data_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    write_text_atomic(state_path(data_dir), json.dumps(state, indent=2) + "\n")
 
 
 def _job_ids_from_text(text: str) -> set[str]:
@@ -310,9 +322,9 @@ def iter_baseline_sources(data_dir: Path) -> Iterator[Path]:
 
 def write_incomplete_job_ids(data_dir: Path, incomplete: set[str]) -> None:
     """Persist job_ids that still need a full Headcount record."""
-    path = incomplete_ids_path(data_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(f"{job_id}\n" for job_id in sorted(incomplete)), encoding="utf-8")
+    write_text_atomic(
+        incomplete_ids_path(data_dir), "".join(f"{job_id}\n" for job_id in sorted(incomplete))
+    )
 
 
 def load_incomplete_job_ids(data_dir: Path) -> set[str]:
@@ -333,9 +345,9 @@ def load_dropped_job_ids(data_dir: Path) -> set[str]:
 
 def write_dropped_job_ids(data_dir: Path, dropped: set[str]) -> None:
     """Persist job_ids dropped for unusable descriptions."""
-    path = dropped_ids_path(data_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(f"{job_id}\n" for job_id in sorted(dropped)), encoding="utf-8")
+    write_text_atomic(
+        dropped_ids_path(data_dir), "".join(f"{job_id}\n" for job_id in sorted(dropped))
+    )
 
 
 def _description_value(record: dict[str, Any]) -> str:
@@ -399,7 +411,7 @@ def normalize_baseline_archive(data_dir: Path) -> Path | None:
             sequence += 1
 
     jobs_dir(data_dir).mkdir(parents=True, exist_ok=True)
-    tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
+    tmp_path = _tmp_path(out_path)
     written: set[str] = set()
     sequence = 0
     with gzip.open(tmp_path, "wt", encoding="utf-8") as handle:
@@ -496,9 +508,7 @@ def job_ids_from_path(path: Path) -> set[str]:
 
 def write_known_job_ids(data_dir: Path, known: set[str]) -> None:
     """Persist the known job_id cache."""
-    path = known_ids_path(data_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(f"{job_id}\n" for job_id in sorted(known)), encoding="utf-8")
+    write_text_atomic(known_ids_path(data_dir), "".join(f"{job_id}\n" for job_id in sorted(known)))
 
 
 def first_seen_window(state: dict[str, Any]) -> tuple[str, str | None]:
@@ -530,13 +540,15 @@ def base_url() -> str:
     return (os.environ.get("HEADCOUNTLABS_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
 
 
-def request_headers() -> dict[str, str]:
-    """Bearer auth headers for Headcount requests."""
-    return {
-        "Authorization": f"Bearer {api_key()}",
+def request_headers(url: str) -> dict[str, str]:
+    """Request headers, with bearer auth only for the Headcount API host."""
+    headers = {
         "User-Agent": BROWSER_USER_AGENT,
         "Accept": "application/json",
     }
+    if urlsplit(url).netloc == urlsplit(base_url()).netloc:
+        headers["Authorization"] = f"Bearer {api_key()}"
+    return headers
 
 
 def _records_remaining(headers: Any) -> int | None:
@@ -550,6 +562,10 @@ def _records_remaining(headers: Any) -> int | None:
         return None
 
 
+class ExportUnavailableError(RuntimeError):
+    """The export endpoint refused the request, so list pagination is used instead."""
+
+
 class HeadcountClient:
     """Tiny Headcount Labs client for counts and bulk exports."""
 
@@ -560,13 +576,14 @@ class HeadcountClient:
     def _request(self, method: str, path: str, **kwargs) -> requests.Response:
         """Send one API request, retrying 429/503 with bounded backoff."""
         url = path if path.startswith("http") else f"{base_url()}{path}"
+        headers = request_headers(url)
         last_error: Exception | None = None
         for attempt in range(1, 5):
             try:
                 response = self.session.request(
                     method,
                     url,
-                    headers=request_headers(),
+                    headers=headers,
                     timeout=REQUEST_TIMEOUT,
                     **kwargs,
                 )
@@ -638,6 +655,10 @@ class HeadcountClient:
                 raise RuntimeError(
                     "Headcount already has an export running. Wait for it to finish, then retry."
                 )
+            if created.status_code in (403, 404):
+                raise ExportUnavailableError(
+                    f"Headcount export create failed: {created.status_code} {created.text}"
+                )
             if not created.ok:
                 raise RuntimeError(
                     f"Headcount export create failed: {created.status_code} {created.text}"
@@ -698,7 +719,7 @@ class HeadcountClient:
         dest_dir: Path,
         state: str | None = None,
     ) -> list[Path]:
-        """Page through GET /v1/jobs and write full records when export fails."""
+        """Page through GET /v1/jobs and write full records when export is unavailable."""
         dest_dir.mkdir(parents=True, exist_ok=True)
         out_path = dest_dir / "jobs-list.jsonl.gz"
         params: dict[str, str] = {
@@ -746,7 +767,11 @@ class HeadcountClient:
         dest_dir: Path,
         state: str | None = None,
     ) -> list[Path]:
-        """Export full job records, falling back to list pagination if export fails."""
+        """Export full job records, listing them instead when exports are unavailable.
+
+        Other export failures raise: the export may still finish and be charged,
+        so listing the same window could spend the allowance twice.
+        """
         try:
             return self.export_jobs(
                 first_seen_since=first_seen_since,
@@ -754,8 +779,8 @@ class HeadcountClient:
                 dest_dir=dest_dir,
                 state=state,
             )
-        except RuntimeError as exc:
-            _log(f"Headcount export failed ({exc}); listing full records instead")
+        except ExportUnavailableError as exc:
+            _log(f"Headcount export unavailable ({exc}); listing full records instead")
             return self.list_jobs(
                 first_seen_since=first_seen_since,
                 first_seen_until=first_seen_until,
@@ -782,7 +807,8 @@ def save_new_jobs(
     skipped = 0
     dropped_ids = dropped if dropped is not None else set()
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(out_path, "wt", encoding="utf-8") as handle:
+    tmp_path = _tmp_path(out_path)
+    with gzip.open(tmp_path, "wt", encoding="utf-8") as handle:
         seen_this_pull: set[str] = set()
         for record in records:
             job_id = str(record.get("job_id") or "").strip().lower()
@@ -802,15 +828,39 @@ def save_new_jobs(
             known.add(job_id)
             kept += 1
     if kept == 0:
-        out_path.unlink(missing_ok=True)
+        tmp_path.unlink(missing_ok=True)
+    else:
+        tmp_path.replace(out_path)
     return kept, skipped
+
+
+def copy_missing_source_data(record: dict[str, Any], refreshed: dict[str, Any]) -> bool:
+    """Copy posting source_data from a refreshed copy by posting_id. Return True if any."""
+    source_data = {
+        posting.get("posting_id"): posting["source_data"]
+        for posting in refreshed.get("postings") or []
+        if isinstance(posting, dict) and posting.get("posting_id") and posting.get("source_data")
+    }
+    copied = False
+    for posting in record.get("postings") or []:
+        if not isinstance(posting, dict) or posting.get("source_data"):
+            continue
+        value = source_data.get(posting.get("posting_id"))
+        if value:
+            posting["source_data"] = value
+            copied = True
+    return copied
 
 
 def merge_refreshed_jobs(
     data_dir: Path,
     records: Iterable[dict[str, Any]],
 ) -> tuple[int, int]:
-    """Replace archived jobs with a fuller refreshed copy. Return (updated, seen)."""
+    """Replace archived jobs with a fuller refreshed copy. Return (updated, seen).
+
+    A refreshed copy whose description is no longer usable never replaces a
+    usable one; only its posting source_data is copied over.
+    """
     refreshed: dict[str, dict[str, Any]] = {}
     for record in records:
         job_id = str(record.get("job_id") or "").strip().lower()
@@ -830,7 +880,16 @@ def merge_refreshed_jobs(
         for record in rows:
             job_id = str(record.get("job_id") or "").strip().lower()
             replacement = refreshed.get(job_id)
-            if replacement is not None and record_richness(replacement) > record_richness(record):
+            if replacement is None:
+                rewritten.append(record)
+            elif unusable_description_reason(replacement) and not unusable_description_reason(
+                record
+            ):
+                if copy_missing_source_data(record, replacement):
+                    updated += 1
+                    changed = True
+                rewritten.append(record)
+            elif record_richness(replacement) > record_richness(record):
                 rewritten.append(replacement)
                 updated += 1
                 changed = True
@@ -838,7 +897,7 @@ def merge_refreshed_jobs(
                 rewritten.append(record)
         if not changed:
             continue
-        tmp_path = path.with_suffix(path.suffix + ".tmp")
+        tmp_path = _tmp_path(path)
         with gzip.open(tmp_path, "wt", encoding="utf-8") as handle:
             for record in rewritten:
                 handle.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -909,7 +968,11 @@ def refresh_missing_source_data(
     dry_run: bool = False,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Re-fetch currently open jobs and merge source_data into archived records."""
+    """Re-fetch currently open jobs and merge source_data into archived records.
+
+    The refresh may cover only the most recent days, so it does not move the
+    normal pull's last_pull_started_at checkpoint.
+    """
     missing_before = jobs_missing_source_data(data_dir)
     count, remaining = client.count_jobs()
     _log(f"Headcount currently open Canada jobs: {count}")
@@ -977,8 +1040,6 @@ def refresh_missing_source_data(
             "missing_source_data_count": len(missing_after),
             "known_job_count": len(known - dropped_ids),
             "dropped_job_count": len(dropped_ids),
-            "last_pull_started_at": isoformat_z(now or utc_now()),
-            "last_pull_completed_at": isoformat_z(utc_now()),
         }
     )
     save_state(data_dir, state)

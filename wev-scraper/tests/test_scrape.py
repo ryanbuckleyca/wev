@@ -3,7 +3,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from scrape import ScraperOrchestrator, ScraperResults, initialize_runtime_env, main
+from scrape import (
+    ScraperOrchestrator,
+    ScraperResults,
+    initialize_runtime_env,
+    main,
+    run_headcount_canada_download,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -515,7 +521,16 @@ def test_main_refuses_production(mock_orch_class, mock_init, monkeypatch, argv):
 
 @patch("scrape.initialize_runtime_env")
 @patch("scrape.ScraperOrchestrator")
-@pytest.mark.parametrize(("argv", "downloads"), [([], 1), (["--dry-run"], 0), (["--env", "staging"], 0)])
+@pytest.mark.parametrize(
+    ("argv", "downloads"),
+    [
+        ([], 1),
+        (["--dry-run"], 0),
+        (["--env", "staging"], 0),
+        (["--source", "mac"], 0),
+        (["--apis"], 0),
+    ],
+)
 def test_main_updates_headcount_archive_on_local_scrapes(mock_orch_class, mock_init, monkeypatch, argv, downloads):
     mock_orch_class.return_value.had_failures.return_value = False
     with (
@@ -525,3 +540,21 @@ def test_main_updates_headcount_archive_on_local_scrapes(mock_orch_class, mock_i
     ):
         main()
     assert download.call_count == downloads
+
+
+@patch("scrape.initialize_runtime_env")
+@patch("scrape.ScraperOrchestrator")
+def test_main_without_headcount_key_skips_archive_and_succeeds(mock_orch_class, mock_init, monkeypatch):
+    """A contributor without a Headcount key still gets a passing full local scrape."""
+    monkeypatch.delenv("HEADCOUNTLABS_API_KEY", raising=False)
+    mock_orch_class.return_value.had_failures.return_value = False
+    with (
+        patch.dict("os.environ"),
+        patch("sys.argv", ["scrape.py"]),
+        patch("scrape.run_headcount_canada_download", side_effect=run_headcount_canada_download) as download,
+        patch("scrape.subprocess.run") as run,
+    ):
+        main()
+    download.assert_called_once()
+    run.assert_not_called()
+    mock_orch_class.return_value.run.assert_called_once()

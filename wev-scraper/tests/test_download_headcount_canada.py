@@ -9,10 +9,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 from scripts.download_headcount_canada import (
     BASELINE_FIRST_SEEN,
     EXPORT_INCLUDE,
     LIST_INCLUDE,
+    HeadcountClient,
     baseline_jobs_path,
     collect_known_job_ids,
     download_canada_jobs,
@@ -24,6 +27,7 @@ from scripts.download_headcount_canada import (
     normalize_baseline_archive,
     record_has_source_data,
     record_richness,
+    refresh_missing_source_data,
     save_new_jobs,
     unusable_description_reason,
 )
@@ -120,6 +124,60 @@ def test_merge_refreshed_jobs_fills_missing_source_data(tmp_path: Path):
     rows = _read_jsonl_gz(jobs_dir / "old.jsonl.gz")
     assert rows[0]["postings"][0]["source_data"]["employment_type"] == "Part Time"
     assert jobs_missing_source_data(tmp_path) == set()
+
+
+def test_merge_refreshed_jobs_keeps_usable_description(tmp_path: Path):
+    """A refreshed copy whose description failed only adds source_data to the archived job."""
+    jobs_dir = tmp_path / "headcount-canada" / "jobs"
+    job_id = "11111111-1111-4111-8111-111111111111"
+    _write_jsonl_gz(jobs_dir / "old.jsonl.gz", [_full_job(job_id)])
+    refreshed = _full_job(job_id, "Renamed")
+    refreshed["description"] = {"state": "extraction_failed"}
+    refreshed["postings"] = [
+        {"posting_id": "p1", "source_data": {"employment_type": "Part Time"}}
+    ]
+
+    updated, _seen = merge_refreshed_jobs(tmp_path, [refreshed])
+
+    assert updated == 1
+    rows = _read_jsonl_gz(jobs_dir / "old.jsonl.gz")
+    assert rows[0]["description"] == {"state": "known", "value": "Support community programs."}
+    assert rows[0]["title"]["value"] == "Nurse"
+    assert rows[0]["postings"][0]["source_data"]["employment_type"] == "Part Time"
+
+
+def test_refresh_does_not_move_the_pull_checkpoint(tmp_path: Path, monkeypatch):
+    """A refresh covers only recent days, so the next normal pull still starts at the old checkpoint."""
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "jc_live_.test")
+    job_id = "11111111-1111-4111-8111-111111111111"
+    _write_jsonl_gz(tmp_path / "headcount-canada" / "jobs" / "old.jsonl.gz", [_full_job(job_id)])
+    (tmp_path / "headcount-canada" / "state.json").write_text(
+        json.dumps({"last_pull_started_at": "2026-12-20T00:00:00Z"}), encoding="utf-8"
+    )
+    refreshed = _full_job(job_id)
+    refreshed["postings"] = [{"posting_id": "p1", "source_data": {"employment_type": "Full Time"}}]
+    client = MagicMock()
+    client.count_jobs.return_value = (1, 1)
+
+    def fake_fetch(*, dest_dir, **_kwargs):
+        target = dest_dir / "jobs-1.jsonl.gz"
+        _write_jsonl_gz(target, [refreshed])
+        return [target]
+
+    client.fetch_jobs.side_effect = fake_fetch
+
+    summary = refresh_missing_source_data(
+        data_dir=tmp_path,
+        client=client,
+        known={job_id},
+        dropped=set(),
+        now=datetime(2026, 12, 27, tzinfo=timezone.utc),
+    )
+
+    assert summary["updated"] == 1
+    state = json.loads((tmp_path / "headcount-canada" / "state.json").read_text())
+    assert state["last_pull_started_at"] == "2026-12-20T00:00:00Z"
+    assert first_seen_window(state) == ("2026-12-20T00:00:00Z", None)
 
 
 def test_first_seen_window_starts_at_nov_30_then_last_run():
@@ -297,6 +355,89 @@ def test_save_new_jobs_skips_known_ids(tmp_path: Path):
     assert skipped == 2
     rows = _read_jsonl_gz(out_path)
     assert [row["job_id"] for row in rows] == ["44444444-4444-4444-8444-444444444444"]
+
+
+def test_save_new_jobs_leaves_no_partial_file_when_interrupted(tmp_path: Path):
+    """An interrupted save must not leave a truncated jobs file under its real name."""
+    out_path = tmp_path / "20261225T075143Z-qc-full.jsonl.gz"
+
+    def records():
+        yield _full_job("11111111-1111-4111-8111-111111111111")
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        save_new_jobs(records(), known=set(), out_path=out_path)
+    assert not out_path.exists()
+
+
+def _response(status: int, payload: dict | None = None) -> MagicMock:
+    response = MagicMock()
+    response.status_code = status
+    response.ok = 200 <= status < 300
+    response.json.return_value = payload or {}
+    response.text = ""
+    response.headers = {}
+    response.iter_content.return_value = [b""]
+    return response
+
+
+_COMPLETED_EXPORT = {
+    "export_id": "exp-1",
+    "status": "completed",
+    "files": [{"n": 1, "url": "https://files.example-storage.com/exp-1/jobs-1.jsonl.gz"}],
+}
+
+
+@pytest.mark.parametrize(
+    ("responses", "message"),
+    [
+        ([_response(409)], "already has an export running"),
+        ([_response(500)], "export create failed"),
+        ([_response(201, _COMPLETED_EXPORT), _response(500)], "download failed"),
+    ],
+)
+def test_fetch_jobs_raises_instead_of_listing_after_export_failure(
+    tmp_path: Path, monkeypatch, responses, message
+):
+    """A running, failed, or charged export is retried next run, not listed again."""
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "jc_live_.test")
+    session = MagicMock()
+    session.request.side_effect = responses
+    client = HeadcountClient(session=session)
+    client.list_jobs = MagicMock()
+
+    with pytest.raises(RuntimeError, match=message):
+        client.fetch_jobs(first_seen_since=BASELINE_FIRST_SEEN, first_seen_until=None, dest_dir=tmp_path)
+    client.list_jobs.assert_not_called()
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_fetch_jobs_lists_when_export_is_unavailable(tmp_path: Path, monkeypatch, status):
+    """Keys without export access fall back to list pagination."""
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "jc_live_.test")
+    session = MagicMock()
+    session.request.return_value = _response(status)
+    client = HeadcountClient(session=session)
+    client.list_jobs = MagicMock(return_value=[tmp_path / "jobs-list.jsonl.gz"])
+
+    files = client.fetch_jobs(first_seen_since=BASELINE_FIRST_SEEN, first_seen_until=None, dest_dir=tmp_path)
+
+    assert files == [tmp_path / "jobs-list.jsonl.gz"]
+    client.list_jobs.assert_called_once()
+
+
+def test_api_key_is_sent_only_to_the_api_host(monkeypatch):
+    """Export file URLs can point at a storage host, which must not receive the key."""
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "jc_live_.test")
+    monkeypatch.delenv("HEADCOUNTLABS_BASE_URL", raising=False)
+    session = MagicMock()
+    session.request.return_value = _response(200)
+    client = HeadcountClient(session=session)
+
+    client._request("GET", "/v1/jobs/count")
+    assert session.request.call_args.kwargs["headers"]["Authorization"] == "Bearer jc_live_.test"
+    client._request("GET", "https://files.example-storage.com/exp-1/jobs-1.jsonl.gz")
+    assert "Authorization" not in session.request.call_args.kwargs["headers"]
 
 
 def test_download_skips_export_when_count_is_zero(tmp_path: Path, monkeypatch):
