@@ -26,3 +26,12 @@ def test_prod_flag_is_refused(module, monkeypatch):
     with patch.dict("os.environ"), pytest.raises(SystemExit) as stopped:
         runpy.run_module(module, run_name="__main__")
     assert PROD_IS_PUBLISHED in str(stopped.value.code)
+
+
+def test_database_name_without_credentials(monkeypatch):
+    import settings
+    from utils.prod_env import database_name
+
+    monkeypatch.setattr(settings, "_ENV_LOADED", True)
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    assert "SUPABASE_URL is not set" in database_name()
