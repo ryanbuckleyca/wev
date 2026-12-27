@@ -41,8 +41,9 @@ describe('applyBulletinAgeFilter', () => {
   });
 
   it('keeps a job open until its closing day ends in Vancouver', () => {
-    expect(bulletinToday(new Date('2026-12-28T07:59:00Z'))).toBe('2026-12-27');
-    expect(bulletinToday(new Date('2026-12-28T08:01:00Z'))).toBe('2026-12-28');
+    // A summer date: time-zone data disagrees on B.C. winters from 2026 on.
+    expect(bulletinToday(new Date('2026-07-15T06:59:00Z'))).toBe('2026-07-14');
+    expect(bulletinToday(new Date('2026-07-15T07:01:00Z'))).toBe('2026-07-15');
   });
 
   it('applies a second tighter cutoff for a postedWithin window', () => {

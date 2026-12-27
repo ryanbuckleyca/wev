@@ -82,7 +82,7 @@ function removeOldest(files: string[]): void {
   }
 }
 
-function backupLocal(): string {
+function backupLocal(prune = true): string {
   const file = path.join(LOCAL_DIR, `wev-${stamp()}.dump`);
   console.log("▶ Backing up the local database...");
   const manifest = dumpDatabase(MAIN_CONTAINER, file);
@@ -99,7 +99,7 @@ function backupLocal(): string {
     );
   }
   copyOffComputer([file, manifestPath(file)]);
-  removeOldest(listDumps(LOCAL_DIR));
+  if (prune) removeOldest(listDumps(LOCAL_DIR));
   return file;
 }
 
@@ -182,12 +182,14 @@ function checkLatest(): void {
 }
 
 async function main(): Promise<void> {
-  const target = process.argv.slice(2).find((arg) => arg !== "--") ?? "all";
+  const args = process.argv.slice(2);
+  const target = args.find((arg) => !arg.startsWith("--")) ?? "all";
   if (!["all", "local", "prod", "check"].includes(target)) {
     throw new Error("Usage: backup.ts [local | prod | check]");
   }
   if (target === "check") return checkLatest();
-  if (target !== "prod") backupLocal();
+  // restore passes --no-prune, so the dump it is about to load stays.
+  if (target !== "prod") backupLocal(!args.includes("--no-prune"));
   if (target !== "local") await backupProd();
 }
 
