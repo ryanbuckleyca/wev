@@ -35,10 +35,18 @@ export function parseEnvFlag(
     return value;
   }
 
-  if (args.includes("--staging")) return "staging";
-  if (args.includes("--prod")) return "prod";
-
-  return defaultEnv;
+  const legacy = args.includes("--staging")
+    ? "staging"
+    : args.includes("--prod")
+      ? "prod"
+      : null;
+  if (legacy && !allow.includes(legacy)) {
+    console.error(
+      `Error: --${legacy} is not allowed. Allowed: ${allow.join(", ")}`,
+    );
+    process.exit(1);
+  }
+  return legacy ?? defaultEnv;
 }
 
 /** Walk up from start until the monorepo root package (`name: wev`) is found. */

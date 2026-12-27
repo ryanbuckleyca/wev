@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 from typing import NoReturn
@@ -18,6 +19,8 @@ from settings import (
 def database_name() -> str:
     """The database this run uses, for printing before it changes anything."""
     ensure_env_loaded()
+    if not os.environ.get("SUPABASE_URL"):
+        return "no database yet (SUPABASE_URL is not set)"
     url = get_supabase_settings().url
     host = urlparse(url)
     if host.hostname not in ("localhost", "127.0.0.1"):
