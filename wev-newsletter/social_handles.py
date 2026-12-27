@@ -80,14 +80,16 @@ def _score(name: str, handle: str, page: dict, *, website: str | None, hints: li
         by_handle = 2 if compact(handle) in {w + s for w in wanted for s in _HANDLE_SUFFIXES} else 0
         return by_title + by_handle
 
-    full = aliases(name)
-    score = matches(full)
+    whole = compact(re.sub(r"\([^)]*\)", " ", name))
+    score = matches({whole}) if len(whole) >= 8 else 0
     if score:
         return score + context
-    # Without its article a name can be anyone's ("Interstices"), and so can a
-    # longer handle that starts with it: both need the context to agree.
+    # A short name, an acronym ("CAP") or one half of "A / B" can be anyone's,
+    # and so can a name without its article ("Interstices") or a longer handle
+    # that starts with it: all need the context to agree.
+    full = aliases(name)
     longer = any(len(w) >= 10 and compact(handle).startswith(w) for w in full)
-    score = matches(aliases(name, drop_article=True)) or (2 if longer else 0)
+    score = matches(full) or matches(aliases(name, drop_article=True)) or (2 if longer else 0)
     return score + context if score and context else 0
 
 

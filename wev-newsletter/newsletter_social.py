@@ -250,6 +250,7 @@ Avoid these, used in earlier issues: {" ".join(used_hashtags) or "none"}
 TITLE: {title}
 ARTICLE:
 {article[:20000]}"""
+    best = None
     for _ in range(2):
         raw = provider.complete(prompt)
         match = re.search(r"\{.*\}", raw or "", re.S)
@@ -262,9 +263,10 @@ ARTICLE:
             copy["verbatim"] = _plain(copy["quote"]) in _plain(article)
             if copy["verbatim"]:
                 return copy
-    if not copy.get("quote"):
+            best = copy
+    if best is None:
         sys.exit("The LLM did not return usable copy; run again.")
-    return copy
+    return best
 
 
 def choose_photo(photos: list[str], choice: int | None) -> str | None:
@@ -340,7 +342,7 @@ def set_handles(cache: HandleCache, name: str, pairs: list[str]) -> None:
         if not found:
             sys.exit(f"Not a {platform} profile link: {value}")
         fields[platform] = found[0]
-    cache.save(name, searched_at=datetime.now(timezone.utc).isoformat(), **fields)
+    cache.save(name, **fields)
     print(f"Saved {name}: {fields}")
 
 

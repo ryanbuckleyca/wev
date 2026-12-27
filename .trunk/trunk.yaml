@@ -39,6 +39,7 @@ lint:
     - linters: [bandit, pyright, checkov, hadolint, markdownlint]
       paths:
         - wev-scraper/**
+        - wev-newsletter/**
         - wev-ig/**
         - supabase/apply-migrations-direct.py
     - linters: [eslint]

@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 import newsletter_social
 from newsletter_social import LIMITS, Mention, build_post, choose_tags, parse_post
 from social_handles import compact, pick_profile, profile_url
@@ -92,6 +94,15 @@ def test_name_without_its_article_needs_context():
     assert pick_profile("Les Interstices", "linkedin", [other, real], hints=["Montreal"]) == real["url"]
 
 
+def test_acronym_needs_context():
+    name = "Community Action Partnership (CAP)"
+    page = {"url": "https://www.instagram.com/cap/", "title": "CAP (@cap)"}
+    website = "https://www.capmontreal.org/"
+    assert pick_profile(name, "instagram", [page], website=website) is None
+    page["text"] = "Visit capmontreal.org"
+    assert pick_profile(name, "instagram", [page], website=website) == page["url"]
+
+
 def test_only_earlier_issues_count_as_posted(tmp_path, monkeypatch):
     for slug, date in (("old", "2026-11-24"), ("current", "2026-12-08")):
         (tmp_path / slug).mkdir()
@@ -108,3 +119,44 @@ def test_only_earlier_issues_count_as_posted(tmp_path, monkeypatch):
     newsletter_social.mark_earlier_posted(Cache(), "2026-12-08")
     newsletter_social.mark_earlier_posted(Cache(), "2026-12-08")
     assert marked == ["old"]
+
+
+def test_write_copy_exits_when_no_reply_is_usable(monkeypatch):
+    class Provider:
+        def complete(self, prompt):
+            return "{not json}"
+
+    monkeypatch.setattr("llm.factory.get_fallback_llm_provider", Provider)
+    with pytest.raises(SystemExit, match="run again"):
+        newsletter_social.write_copy("Title", "Article.", [])
+
+
+def test_set_name_is_still_searched_for_other_platforms(monkeypatch):
+    class Cache:
+        row = None
+
+        def get(self, name):
+            return self.row
+
+        def save(self, name, **fields):
+            self.row = {**(self.row or {}), **fields}
+            return self.row
+
+    class Orgs:
+        def find_by_name(self, name):
+            return []
+
+    hand = "https://www.instagram.com/byhand/"
+    found = {
+        "instagram": "https://www.instagram.com/other/",
+        "linkedin": "https://www.linkedin.com/company/found/",
+        "facebook": None,
+    }
+    monkeypatch.setattr(newsletter_social, "find_profiles", lambda name, **kw: found)
+    cache = Cache()
+    newsletter_social.set_handles(cache, "Org", ["instagram=@byhand"])
+    assert "searched_at" not in cache.row
+    row = newsletter_social.resolve(Mention("Org", "jobs"), cache, Orgs(), refresh=False)
+    assert row["instagram"] == hand
+    assert row["linkedin"] == found["linkedin"]
+    assert row["searched_at"]
