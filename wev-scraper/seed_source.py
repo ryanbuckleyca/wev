@@ -26,8 +26,6 @@ def seed_source(slug: str, name: str, url: str):
     if insert_resp.data:
         row = insert_resp.data[0]
         print(f"✅ Inserted! ID: {row['id']}")
-        print("\nAdd this to PROD_SOURCE_CANONICAL_SLUG in registry.py:")
-        print(f'    "{row["id"]}": "{slug}",')
     else:
         print("❌ Insert failed:", insert_resp)
 
