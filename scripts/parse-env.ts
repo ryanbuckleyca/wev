@@ -3,14 +3,13 @@ import path from "node:path";
 import { config as loadEnv } from "dotenv";
 
 export type TargetEnv = "local" | "staging" | "prod";
-export type ScrapeEnv = TargetEnv | "publish";
 
 type ParseEnvOptions = {
   allow?: readonly string[];
   defaultEnv?: string;
 };
 
-/** Parse `--env <name>` with legacy `--staging` / `--prod` / `--publish` support. */
+/** Parse `--env <name>` with legacy `--staging` / `--prod` support. */
 export function parseEnvFlag(
   argv: string[],
   {
@@ -38,7 +37,6 @@ export function parseEnvFlag(
 
   if (args.includes("--staging")) return "staging";
   if (args.includes("--prod")) return "prod";
-  if (args.includes("--publish") && allow.includes("publish")) return "publish";
 
   return defaultEnv;
 }
@@ -86,7 +84,7 @@ export function loadEnvFiles(
   if (target === "staging") {
     loadEnv({ path: path.join(root, ".env.staging"), override: true });
   }
-  if (target === "prod" || target === "publish") {
+  if (target === "prod") {
     loadEnv({ path: path.join(root, ".env.production"), override: true });
   }
 }

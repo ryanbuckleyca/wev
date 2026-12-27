@@ -1,8 +1,8 @@
 """Write a person's keep/drop answers from a skills review file back to the jobs.
 
 Usage (from wev-scraper/):
-    venv/bin/python -m scripts.apply_skill_review reviews/skills/<run>.md [--prod] [--dry-run]
-    venv/bin/python -m scripts.apply_skill_review --list [--prod]
+    venv/bin/python -m scripts.apply_skill_review reviews/skills/<run>.md [--dry-run]
+    venv/bin/python -m scripts.apply_skill_review --list
 
 ``--list`` writes a new review file from the database: every skill with a quote
 that was not found in its posting and that nobody has kept yet. Use it when a
@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("review_file", type=Path, nargs="?")
     parser.add_argument("--list", action="store_true", help="Write a review file from the database")
-    parser.add_argument("--prod", action="store_true", help="Write to the production database")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument("--dry-run", action="store_true", help="Show the changes without writing")
     args = parser.parse_args(argv)
     if args.list:

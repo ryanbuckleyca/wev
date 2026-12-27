@@ -26,8 +26,8 @@ link is the one still live. Two steps, so a person sees everything first:
    either has changed since the plan (listing_url or date_posted).
 
 Usage (from wev-scraper/):
-    venv/bin/python -m scripts.remove_reposts --prod                     # plan (read-only)
-    venv/bin/python -m scripts.remove_reposts --prod \\
+    venv/bin/python -m scripts.remove_reposts                     # plan (read-only)
+    venv/bin/python -m scripts.remove_reposts \\
         --apply-plan reviews/reposts_<time>.json                         # delete
 """
 
@@ -53,8 +53,7 @@ def _writes(argv: list[str]) -> bool:
     return any(a == "--apply-plan" or a.startswith("--apply-plan=") for a in argv)
 
 
-# Ask before deleting in production however it was chosen: --prod, or
-# USE_PROD_DB=1 already set in the environment.
+# --prod and USE_PROD_DB=1 are refused: prod only changes through publish:prod.
 if _writes(sys.argv[1:]) and ("--prod" in sys.argv[1:] or is_truthy_env("USE_PROD_DB")):
     confirm_prod_run(full_prod=True)
 if "--prod" in sys.argv[1:]:
@@ -368,7 +367,7 @@ def apply_plan(path: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0], allow_abbrev=False)
-    parser.add_argument("--prod", action="store_true", help="Use the production database")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument("--apply-plan", type=Path, metavar="FILE", help="delete the copies in a saved plan")
     args = parser.parse_args(argv)
 

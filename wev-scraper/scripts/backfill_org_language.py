@@ -7,13 +7,13 @@ Confirmed bilingual website evidence upgrades a single-language name assessment.
 Usage:
     python scripts/backfill_org_language.py --dry-run --limit 20
 
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_language.py \\
-        --prod --dry-run --limit 20
+    python scripts/backfill_org_language.py \\
+        --dry-run --limit 20
 
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_language.py --prod
+    python scripts/backfill_org_language.py
 
     # Re-classify EVERY org, replacing values from earlier (pre-fix) scrapes
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_language.py --prod --overwrite
+    python scripts/backfill_org_language.py --overwrite
 
     # Diagnostic opt-outs
     python scripts/backfill_org_language.py --dry-run --no-fetch-web --no-llm
@@ -27,14 +27,10 @@ import sys
 import time
 from pathlib import Path
 
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    print("Using PRODUCTION database")
-else:
-    print("Using TEST database")
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+print(f"Using {database_name()}")
 
 from utils.db import PAGE_SIZE, supabase  # noqa: E402
 from utils.organization_language import (  # noqa: E402
@@ -179,7 +175,7 @@ if __name__ == "__main__":
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--prod", action="store_true", help="Use production database")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument("--dry-run", action="store_true", help="Print without writing")
     parser.add_argument("--limit", type=int, default=None, metavar="N")
     parser.add_argument("--after-id", type=int, default=0, help="Resume after this org id")

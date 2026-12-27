@@ -5,11 +5,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
-from settings import ensure_env_loaded, load_env_file
+from settings import load_env_file
 from utils.prod_env import (
-    apply_prod_overrides,
-    confirm_prod_run,
-    resolve_prod_env_path,
+    refuse_prod,
     resolve_staging_env_path,
 )
 
@@ -40,7 +38,7 @@ COMPARE_FIELDS = ["job_title", "organization", "location", "wage", "employment_t
 
 
 def list_sources() -> None:
-    """List sources from the active Supabase project (respects --staging / --prod / --publish)."""
+    """List sources from the active Supabase project (respects --staging)."""
     _log(f"Listing sources from {get_supabase_url()}")
     response = supabase.table("sources").select("name,slug").order("slug").execute()
     if not response.data:
@@ -628,20 +626,10 @@ class ScraperOrchestrator:
 
 
 def resolve_scrape_env(args) -> str:
-    """Resolve target env from --env or legacy flags."""
-    legacy: list[str] = []
-    if args.staging:
-        legacy.append("staging")
-    if args.prod:
-        legacy.append("prod")
-    if args.publish:
-        legacy.append("publish")
-    if len(legacy) > 1:
-        print("Error: only one of --staging, --prod, --publish may be set.", file=sys.stderr)
-        sys.exit(2)
-    if legacy:
-        return legacy[0]
-    return args.env
+    """Resolve target env from --env or legacy flags. Prod only gets published copies."""
+    if args.prod or args.publish:
+        refuse_prod()
+    return "staging" if args.staging else args.env
 
 
 def parse_args():
@@ -649,10 +637,10 @@ def parse_args():
     parser = argparse.ArgumentParser(
         description="WEV Scraper Orchestrator",
         epilog=(
-            "npm aliases: scrape:local, scrape:staging, scrape:prod, scrape:publish\n"
+            "npm aliases: scrape:local, scrape:staging\n"
             "(each runs: npm run scrape -- --env <name>)\n"
             "List slugs:  npm run scrape:list-sources\n"
-            "One source:  npm run scrape:prod -- --source mac\n"
+            "One source:  npm run scrape:local -- --source mac\n"
             "All APIs:    npm run scrape:local -- --apis\n"
             "One API:     npm run scrape:local -- --source serpapi"
         ),
@@ -660,7 +648,7 @@ def parse_args():
     )
     parser.add_argument(
         "--env",
-        choices=["local", "staging", "prod", "publish"],
+        choices=["local", "staging"],
         default="local",
         help="Target environment (default: local)",
     )
@@ -726,13 +714,6 @@ def initialize_runtime_env(env: str):
         else:
             _log(f"⚠️ Warning: --env staging but {staging_env} not found.")
 
-    if env in ("prod", "publish"):
-        prod_env = resolve_prod_env_path(script_dir / "scrape.py")
-        if not prod_env.exists():
-            _log(f"❌ {prod_env} not found — required for --env prod / publish.")
-            sys.exit(1)
-        apply_prod_overrides(prod_env, full_prod=(env == "prod"))
-
 
 def main():
     args = parse_args()
@@ -763,10 +744,6 @@ def main():
     if args.list_sources:
         list_sources()
         sys.exit(0)
-
-    if env in ("prod", "publish"):
-        os.environ["USE_PROD_DB"] = "1"
-        confirm_prod_run(full_prod=(env == "prod"))
 
     if args.slug and args.apis:
         print("Error: use either --source <slug> or --apis, not both.", file=sys.stderr)

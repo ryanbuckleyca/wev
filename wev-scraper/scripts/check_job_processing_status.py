@@ -44,12 +44,12 @@ def main():
     parser = argparse.ArgumentParser(description="Check job processing status")
     parser.add_argument(
         "--supabase-url",
-        default=os.getenv("SUPABASE_PROD_URL") or os.getenv("SUPABASE_URL"),
+        default=os.getenv("SUPABASE_URL"),
         help="Supabase project URL",
     )
     parser.add_argument(
         "--supabase-key",
-        default=os.getenv("SUPABASE_PROD_SECRET_KEY") or os.getenv("SUPABASE_SECRET_KEY"),
+        default=os.getenv("SUPABASE_SECRET_KEY"),
         help="Supabase secret key",
     )
     parser.add_argument(

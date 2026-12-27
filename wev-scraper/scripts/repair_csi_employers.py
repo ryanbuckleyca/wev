@@ -12,8 +12,8 @@ their stored employer is named anywhere in the posting text, for a person to
 check. Nothing is written without --apply.
 
 Usage (from wev-scraper/):
-    venv/bin/python -m scripts.repair_csi_employers [--prod]          # report only
-    venv/bin/python -m scripts.repair_csi_employers --prod --apply    # re-link
+    venv/bin/python -m scripts.repair_csi_employers          # report only
+    venv/bin/python -m scripts.repair_csi_employers --apply    # re-link
 
 With --apply each listed job gets its card's employer. The contract type is
 re-linked only when the card shows one: the redesigned cards do not, so it is
@@ -40,8 +40,7 @@ ensure_env_loaded()
 from utils.env import is_truthy_env  # noqa: E402
 from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run  # noqa: E402
 
-# Ask before writing to production however it was chosen: --prod, or
-# USE_PROD_DB=1 already set in the environment.
+# --prod and USE_PROD_DB=1 are refused: prod only changes through publish:prod.
 if "--apply" in sys.argv[1:] and ("--prod" in sys.argv[1:] or is_truthy_env("USE_PROD_DB")):
     confirm_prod_run(full_prod=True)
 if "--prod" in sys.argv[1:]:
@@ -254,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
         description=(__doc__ or "").split("\n", 1)[0],
         allow_abbrev=False,  # --app must not count as --apply: the YES prompt looks for "--apply"
     )
-    parser.add_argument("--prod", action="store_true", help="Use the production database")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument("--apply", action="store_true", help="Re-link the jobs (default: report only)")
     args = parser.parse_args(argv)
 
@@ -299,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nRe-linked {len(changed)} jobs ({ids_path}). Their SSE status and summary depend on the employer:")
     flag = " --prod" if args.prod else ""
     print(
-        f"  CONFIRM_PROD_RUN=YES venv/bin/python -m scripts.unified_post_processor{flag} --task all "
+        f"  venv/bin/python -m scripts.unified_post_processor{flag} --task all "
         f"--force-reextract-skills --job-id $(cat {ids_path})"
     )
     print(f"  venv/bin/python -m scripts.tag_esco_skills_vector{flag} --retag --job-ids $(cat {ids_path})")

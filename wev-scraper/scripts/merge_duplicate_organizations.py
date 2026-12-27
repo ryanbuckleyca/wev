@@ -14,12 +14,11 @@ Merge mechanics (when --apply-auto-merge and not --dry-run, bucket is auto-merge
 
 Usage:
     python -m scripts.merge_duplicate_organizations --dry-run
-    python -m scripts.merge_duplicate_organizations --prod --dry-run
-    python -m scripts.merge_duplicate_organizations --prod --dry-run --needs-review
-    python -m scripts.merge_duplicate_organizations --prod --dry-run --needs-review --interactive
-    python -m scripts.merge_duplicate_organizations --prod --dry-run --limit 5
-    python -m scripts.merge_duplicate_organizations --prod --dry-run --json /tmp/org-dupes.json
-    CONFIRM_PROD_RUN=YES python -m scripts.merge_duplicate_organizations --prod --apply-auto-merge
+    python -m scripts.merge_duplicate_organizations --dry-run --needs-review
+    python -m scripts.merge_duplicate_organizations --dry-run --needs-review --interactive
+    python -m scripts.merge_duplicate_organizations --dry-run --limit 5
+    python -m scripts.merge_duplicate_organizations --dry-run --json /tmp/org-dupes.json
+    python -m scripts.merge_duplicate_organizations --apply-auto-merge
 """
 
 from __future__ import annotations
@@ -33,22 +32,16 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
-# --prod must load .env.production and confirm before utils.db is imported.
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+# --prod is refused: prod only changes through npm run publish:prod.
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
 # Only the CLI announces the target. Imported mid-scrape this stays silent so an
 # import does not print to the scrape log; the DB target is already chosen.
 _RUN_AS_SCRIPT = __name__ == "__main__"
 
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    if _RUN_AS_SCRIPT:
-        print("Using PRODUCTION database")
-elif _RUN_AS_SCRIPT:
-    from utils.env import is_truthy_env
-
-    print("Using PRODUCTION database" if is_truthy_env("USE_PROD_DB") else "Using TEST database")
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+if _RUN_AS_SCRIPT:
+    print(f"Using {database_name()}")
 
 from utils.db import fetch_all_rows, supabase  # noqa: E402
 from utils.organization_cache import (  # noqa: E402
@@ -906,7 +899,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Classify/merge duplicate organizations by normalized name + website domain."
     )
-    parser.add_argument("--prod", action="store_true", help="Use production database.")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument(
         "--dry-run",
         action="store_true",

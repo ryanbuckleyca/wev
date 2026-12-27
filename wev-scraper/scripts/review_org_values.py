@@ -19,7 +19,7 @@ to a gold entry ("orgs" list) as:
     (--write-clear records an empty clear result as no_values, not auto_clear)
     id, name, website                        ->  copied as-is
 
-Local DB by default. Production needs --prod (same guard as other scripts).
+Uses main, the local database. --prod is refused (see utils/prod_env.py).
 
 Usage:
     ./venv/bin/python -m scripts.review_org_values --limit 20
@@ -27,7 +27,6 @@ Usage:
     ./venv/bin/python -m scripts.review_org_values --limit 20 --after-id 1500 # resume after an org id
     ./venv/bin/python -m scripts.review_org_values --limit 50 --all        # review clear cases too
     ./venv/bin/python -m scripts.review_org_values --limit 50 --write-clear # write clear cases without asking
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_values --prod --limit 20
 
 Keys while reviewing
 --------------------
