@@ -6,11 +6,9 @@ New postings like these are now held at scrape time (see
 that, so a person can check each link and decide what to remove.
 
 Usage:
-    python -m scripts.report_thin_postings [--prod] [--csv PATH]
+    python -m scripts.report_thin_postings [--csv PATH]
 
 Options:
-    --prod      Read production (loads ``.env.production``; requires
-                ``CONFIRM_PROD_RUN=YES`` or a typed YES).
     --csv PATH  Also write the list to a CSV file.
 """
 

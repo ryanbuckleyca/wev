@@ -21,6 +21,7 @@ import RadioFilterSection from './job-filters/RadioFilterSection';
 import type { JobFiltersProps } from './job-filters/types';
 import { useJobFiltersModel } from './job-filters/useJobFiltersModel';
 import { useBulletinFilterContext } from '@/contexts/BulletinFilterContext';
+import { isCatalogueEditable } from '@/lib/catalogue';
 import { JOB_BOARD_TEST_IDS } from '@/lib/testing/job-board-contract';
 
 export default function JobFilters(props: JobFiltersProps) {
@@ -56,7 +57,7 @@ export default function JobFilters(props: JobFiltersProps) {
   const tOrgs = useTranslations('organizations');
   const tSectors = useTranslations('taxonomy.sectors');
   const model = useJobFiltersModel(props);
-  const isAdmin = props.isAdmin ?? false;
+  const canShowNonSse = props.isAdmin && isCatalogueEditable();
 
   return (
     <div className="bg-card border border-border rounded-wev-card mb-4 overflow-hidden">
@@ -77,7 +78,7 @@ export default function JobFilters(props: JobFiltersProps) {
 
       <Collapsible id="job-filters-content" isOpen={filtersExpanded} className="p-6">
         <div className="flex flex-col gap-6">
-          {isAdmin && (
+          {canShowNonSse && (
             <div data-testid={JOB_BOARD_TEST_IDS.sseToggle}>
               <BooleanFilterRow
                 checked={showNonSse}

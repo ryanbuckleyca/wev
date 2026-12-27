@@ -62,12 +62,7 @@ export interface OrgAssessmentSnapshot {
  * Keep in sync with find_missing_org_fields in wev-scraper/utils/catch_up.py.
  */
 export type OrgMissingField =
-  | 'sector'
-  | 'governance'
-  | 'descriptionEn'
-  | 'descriptionFr'
-  | 'language'
-  | 'values';
+  'sector' | 'governance' | 'descriptionEn' | 'descriptionFr' | 'language' | 'values';
 
 /** Assessed fields in form / checklist order. */
 export const ORG_ASSESSMENT_FIELDS: readonly OrgMissingField[] = [

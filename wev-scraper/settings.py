@@ -6,13 +6,11 @@ Use load_env_file(path) to explicitly load an override file (e.g. .env.staging).
 
 from __future__ import annotations
 
-import ipaddress
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
 
-from dotenv import dotenv_values, find_dotenv, load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
 from utils.env import is_truthy_env
 
@@ -69,40 +67,11 @@ def load_env_file(env_file: str | Path) -> None:
     """Load a specific env file with override=True.
 
     Unlike ensure_env_loaded(), this always runs and is intended for
-    layering environment-specific overrides (staging, prod) on top of
+    layering environment-specific overrides (staging) on top of
     the base env. May be called multiple times with different files.
     """
     load_dotenv(env_file, override=True)
 
-
-# Keys that identify which Supabase target to use. `load_db_credentials_only`
-# reads only these from a target env file so local LLM/feature config in the
-# active env (`ENV_MODE=local`, `JINA_API_KEY`, `GROQ_API_KEY`, etc.) is left
-# intact when "publishing" results to a different DB.
-_SUPABASE_DB_KEYS: tuple[str, ...] = (
-    "SUPABASE_URL",
-    "SUPABASE_SECRET_KEY",
-    "SUPABASE_PROD_URL",
-    "SUPABASE_PROD_SECRET_KEY",
-    "SUPABASE_PROJECT_REF",
-)
-
-
-def load_db_credentials_only(env_file: str | Path) -> list[str]:
-    """Apply only Supabase DB credentials from env_file to os.environ.
-
-    Used by `scrape.py --publish` to swap the DB target while keeping the
-    rest of the active env (LLM keys, feature flags, ENV_MODE, etc.) untouched.
-    Returns the list of keys that were actually applied.
-    """
-    values = dotenv_values(env_file)
-    applied: list[str] = []
-    for key in _SUPABASE_DB_KEYS:
-        value = values.get(key)
-        if value is not None:
-            os.environ[key] = value
-            applied.append(key)
-    return applied
 
 def get_env(name: str, default: str | None = None) -> str | None:
     """Read a raw environment variable after ensuring env is loaded."""
@@ -136,56 +105,21 @@ def _strip_trailing_slash(value: str | None) -> str:
     return ((value or "").rstrip("/") + "/") if value else ""
 
 
-def _is_local_url(url: str) -> bool:
-    host = (urlparse(url).hostname or "").lower()
-    if host in ("localhost", "host.docker.internal") or host.endswith(".localhost"):
-        return True
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return ip.is_loopback or ip.is_unspecified
+PROD_PROJECT_REF = "teuvfoftdjfsnkkbnzps"
+PROD_IS_PUBLISHED = (
+    "Production is a published copy of the main local database, so scripts can't "
+    "use it directly. Run this without --prod, then: npm run publish:prod"
+)
 
 
 def get_supabase_settings() -> SupabaseSettings:
-    """Return the active Supabase credentials for the current runtime mode.
-
-    When USE_PROD_DB=1, prefer the SUPABASE_PROD_* prefixed credentials. If those
-    aren't set, fall back to SUPABASE_URL / SUPABASE_SECRET_KEY — this
-    supports the override-file pattern where `.env.production` is loaded with
-    override=True and rewrites the unprefixed names in place (see scrape.py).
-    """
-    raw_url = get_env("SUPABASE_URL")
-    prod_url = get_env("SUPABASE_PROD_URL")
-    raw_key = get_env("SUPABASE_SECRET_KEY")
-    prod_key = get_env("SUPABASE_PROD_SECRET_KEY")
-
-    use_prod = is_truthy_env("USE_PROD_DB")
-    if use_prod:
-        url = _strip_trailing_slash(prod_url or raw_url)
-        secret_key = prod_key or raw_key or ""
-    else:
-        url = _strip_trailing_slash(raw_url)
-        secret_key = raw_key or ""
-
-    if use_prod and url and _is_local_url(url):
-        # --prod that never loaded .env.production would otherwise run on the
-        # local database while saying it is production.
-        raise ValueError(
-            f"USE_PROD_DB=1 but the database URL is local ({url}). Load "
-            ".env.production (utils.prod_env.bootstrap_prod_from_argv) before "
-            "importing utils.db."
-        )
-
+    """Return the Supabase credentials: main (local) or staging, never production."""
+    url = _strip_trailing_slash(get_env("SUPABASE_URL"))
+    secret_key = get_env("SUPABASE_SECRET_KEY") or ""
+    if is_truthy_env("USE_PROD_DB") or PROD_PROJECT_REF in url:
+        raise ValueError(PROD_IS_PUBLISHED)
     if not url or not secret_key:
-        if use_prod:
-            raise ValueError(
-                "Production Supabase credentials not set. Provide either "
-                "SUPABASE_PROD_URL/SUPABASE_PROD_SECRET_KEY or override "
-                "SUPABASE_URL/SUPABASE_SECRET_KEY via .env.production."
-            )
         raise ValueError("SUPABASE_URL or SUPABASE_SECRET_KEY not set")
-
     return SupabaseSettings(url=url, secret_key=secret_key)
 
 

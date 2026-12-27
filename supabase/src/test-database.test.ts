@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { isTestDatabaseUrl } from "./test-database";
+import { assertSafeToWipe } from "./seeder";
+
+const MAIN = "http://localhost:54321";
+const TEST = "http://127.0.0.1:55321";
+const REMOTE = "https://abcd.supabase.co";
+
+const holdsData = async () => true;
+const isEmpty = async () => false;
+
+test("only the wev-test stack is a test database", () => {
+  assert.equal(isTestDatabaseUrl(TEST, {}), true);
+  assert.equal(isTestDatabaseUrl(MAIN, {}), false);
+  assert.equal(isTestDatabaseUrl(REMOTE, {}), false);
+});
+
+test("in CI the default local stack is a test database, a hosted one is not", () => {
+  assert.equal(isTestDatabaseUrl(MAIN, { CI: "true" }), true);
+  assert.equal(isTestDatabaseUrl(REMOTE, { CI: "true" }), false);
+});
+
+test("refuses to wipe the main local database when it holds data", async () => {
+  await assert.rejects(
+    assertSafeToWipe(MAIN, "localhost", holdsData, {}),
+    /Refusing to wipe/,
+  );
+});
+
+test("allows an empty main database and the test database", async () => {
+  await assertSafeToWipe(MAIN, "localhost", isEmpty, {});
+  await assertSafeToWipe(TEST, "localhost", holdsData, {});
+});
+
+test("a hosted database needs its own project ref", async () => {
+  await assert.rejects(
+    assertSafeToWipe(REMOTE, "localhost", isEmpty, {}),
+    /Refusing to seed/,
+  );
+  await assert.rejects(
+    assertSafeToWipe(REMOTE, "supabase", isEmpty, {}),
+    /Refusing to seed/,
+  );
+  await assertSafeToWipe(REMOTE, "abcd", holdsData, {});
+});

@@ -18,7 +18,7 @@ A local run writes everything to ``checks/tools/membership/local/`` so its verdi
 organization id) never mix with production's.
 
     # production (reads only)
-    venv/bin/python -m scripts.membership_review --prod
+    venv/bin/python -m scripts.membership_review
 
 Verdicts you write in membership_list.md are kept when the list is rebuilt.
 """
@@ -192,7 +192,7 @@ def build_review(rows: list[dict], verdicts: dict[int, tuple[str, str]]) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--prod", action="store_true", help="read production (default: local)")
+    ap.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     ap.parse_args()
     rows = []
     for org in load_member_governed():

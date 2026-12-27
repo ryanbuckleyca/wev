@@ -30,24 +30,24 @@ Usage:
     python scripts/backfill_org_websites.py --dry-run --limit 3
 
     # Re-assess minimal-fallback / unrated orgs only
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_websites.py \\
-        --prod --mode minimal --dry-run --limit 10
+    python scripts/backfill_org_websites.py \\
+        --mode minimal --dry-run --limit 10
 
     # Governance taxonomy backfill dry-run (first 5 orgs missing a subtype)
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_websites.py \\
-        --prod --mode governance --dry-run --limit 5
+    python scripts/backfill_org_websites.py \\
+        --mode governance --dry-run --limit 5
 
     # Full reassess dry-run (first 3); skips already-classified orgs
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_websites.py \\
-        --prod --mode full --dry-run --limit 3
+    python scripts/backfill_org_websites.py \\
+        --mode full --dry-run --limit 3
 
     # Full reassess; resume after timeout without redoing earlier ids
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_websites.py \\
-        --prod --mode full --after-id 120
+    python scripts/backfill_org_websites.py \\
+        --mode full --after-id 120
 
     # Re-do orgs assessed in the last hour (e.g. fix a bad batch)
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_websites.py \\
-        --prod --mode full --overwrite-recent-hours 1 --limit 10
+    python scripts/backfill_org_websites.py \\
+        --mode full --overwrite-recent-hours 1 --limit 10
 """
 
 from __future__ import annotations
@@ -60,14 +60,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    print("Using PRODUCTION database")
-else:
-    print("Using TEST database")
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+print(f"Using {database_name()}")
 
 from utils.db import supabase  # noqa: E402
 from utils.organization_assessment import OrganizationAssessor  # noqa: E402
@@ -562,7 +558,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Re-assess org websites and/or SSE/mission/values via grounded LLM."
     )
-    parser.add_argument("--prod", action="store_true", help="Use production database.")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument(
         "--mode",
         choices=("website", "minimal", "governance", "full"),

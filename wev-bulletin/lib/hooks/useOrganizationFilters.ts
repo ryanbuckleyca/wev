@@ -21,7 +21,7 @@ export interface OrganizationFilters {
   selectedLanguages: string[];
   selectedSectors: string[];
   selectedGovernanceCategories: string[];
-  /** Activity window: 'all' (default), '28d', or '90d'. */
+  /** Activity window: 'all' (default), '42d', or '90d'. */
   activityWindow: ActivityWindow;
 }
 
@@ -87,7 +87,7 @@ export function useOrganizationFilters(): OrganizationFilterControls {
   );
   const [activityWindow, setActivityWindow] = useQueryState(
     'activity',
-    parseAsStringEnum<ActivityWindow>(['all', '28d', '90d']).withDefault('all'),
+    parseAsStringEnum<ActivityWindow>(['all', '42d', '90d']).withDefault('all'),
   );
   const [currentPage, setCurrentPage] = useQueryState('page', parseAsInteger.withDefault(1));
   // Default to empty string - let the consuming component resolve the actual default based on auth state

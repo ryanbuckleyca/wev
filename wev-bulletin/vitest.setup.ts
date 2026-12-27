@@ -16,10 +16,10 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/toast', () => import('@/test-utils/toast-mock'));
 
 // Set up Supabase env vars for tests
-process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321';
 process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'test-key';
 // Required by supabase-server.ts (throws at module load if missing)
-process.env.SUPABASE_URL = 'https://test.supabase.co';
+process.env.SUPABASE_URL = 'http://localhost:54321';
 process.env.SUPABASE_SECRET_KEY = 'test-secret-key';
 
 process.env.VITEST = 'true';

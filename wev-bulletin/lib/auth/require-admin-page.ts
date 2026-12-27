@@ -2,14 +2,14 @@ import 'server-only';
 
 import { redirect } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
-import { requireAdminSession } from './require-admin';
+import { requireCatalogueEditor } from './require-admin';
 
 /**
- * Page-level admin gate. Unauthenticated users go to login; authenticated
- * non-admins are redirected to the locale home page.
+ * Gate for the admin (catalogue editing) pages. Unauthenticated users go to
+ * login; non-admins, and everyone on a hosted site, to the locale home page.
  */
 export async function requireAdminPage(locale: string): Promise<User> {
-  const result = await requireAdminSession();
+  const result = await requireCatalogueEditor();
   if (result.ok) return result.user;
 
   if (result.response.status === 403) {

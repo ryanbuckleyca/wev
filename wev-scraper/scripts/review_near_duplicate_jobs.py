@@ -10,10 +10,10 @@ dupes remain handled by cleanup_job_duplicates / scrape-time URL checks.
 Confident content clones are also auto-skipped at insert time in save_job.
 
 Usage:
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod --dry-run
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod --start 3
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod --days 45
+    ./venv/bin/python -m scripts.review_near_duplicate_jobs
+    ./venv/bin/python -m scripts.review_near_duplicate_jobs --dry-run
+    ./venv/bin/python -m scripts.review_near_duplicate_jobs --start 3
+    ./venv/bin/python -m scripts.review_near_duplicate_jobs --days 45
 
 Keys while reviewing
 --------------------
@@ -35,14 +35,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    print("Using PRODUCTION database")
-else:
-    print("Using TEST database")
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+print(f"Using {database_name()}")
 
 from utils.db import fetch_all_rows, supabase  # noqa: E402
 from utils.job_near_dupes import (  # noqa: E402
@@ -397,7 +393,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Interactively review near-duplicate jobs (similar title, close dates, different URLs)."
     )
-    parser.add_argument("--prod", action="store_true", help="Use production database.")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument(
         "--dry-run",
         action="store_true",

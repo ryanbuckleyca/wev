@@ -9,19 +9,19 @@ Orgs that still lack municipality/province after Geocodio (e.g. remote-only
 location strings) can be re-assessed with ``--reassess`` (Tavily-grounded HQ).
 
 Usage:
-    # Dry-run (local / test DB)
+    # Dry-run (main)
     python scripts/backfill_org_coordinates.py --dry-run --limit 10
 
     # Prod dry-run
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_coordinates.py \\
-        --prod --dry-run --limit 10
+    python scripts/backfill_org_coordinates.py \\
+        --dry-run --limit 10
 
     # Prod rewrite all incomplete geo from location
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_coordinates.py --prod
+    python scripts/backfill_org_coordinates.py
 
     # After geocode, re-assess remaining HQ-less orgs via Tavily
-    CONFIRM_PROD_RUN=YES python scripts/backfill_org_coordinates.py \\
-        --prod --reassess
+    python scripts/backfill_org_coordinates.py \\
+        --reassess
 """
 
 from __future__ import annotations
@@ -32,14 +32,10 @@ import sys
 import time
 from pathlib import Path
 
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    print("Using PRODUCTION database")
-else:
-    print("Using TEST database")
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+print(f"Using {database_name()}")
 
 from utils.db import PAGE_SIZE, supabase  # noqa: E402
 from utils.location_parser import (  # noqa: E402
@@ -390,7 +386,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--prod",
         action="store_true",
-        help="Use production database (.env.production)",
+        help="No longer available: use npm run publish:prod",
     )
     parser.add_argument(
         "--dry-run",

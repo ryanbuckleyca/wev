@@ -2,7 +2,7 @@
 
 Post-processing scripts for jobs already in the database.
 
-All scripts default to the **test database**. Pass `--prod` or set `USE_PROD_DB=1` to target production.
+All scripts use **main**, the local database that holds everything. None can write to prod: `--prod` is refused, and `npm run publish:prod` copies SSE jobs there.
 
 ---
 
@@ -20,7 +20,6 @@ python -m scripts.tag_esco_skills_vector --job-ids <uuid>  # specific jobs
 python -m scripts.tag_esco_skills_vector --backfill        # all untagged jobs
 python -m scripts.tag_esco_skills_vector --backfill --retag  # retag everything
 python -m scripts.tag_esco_skills_vector --dry-run
-python -m scripts.tag_esco_skills_vector --prod
 ```
 
 **Env flags:**
@@ -82,7 +81,7 @@ Re-parses location strings using LLM to populate `municipality`, `province`, and
 ```bash
 SHOULD_GEOCODE=1 python -m scripts.geocode_existing_jobs
 SHOULD_GEOCODE=1 python -m scripts.geocode_existing_jobs --limit 50
-SHOULD_GEOCODE=1 python -m scripts.geocode_existing_jobs --prod
+SHOULD_GEOCODE=1 python -m scripts.geocode_existing_jobs
 ```
 
 ---
@@ -132,10 +131,10 @@ When rows disagree on city (national org noise), you can look up HQ via the same
 Tavily-grounded assessor before merging.
 
 ```bash
-CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_domain_duplicates --prod
-CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_domain_duplicates --prod --dry-run
-CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_domain_duplicates --prod --start 12
-CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_domain_duplicates --prod --always-lookup-hq
+./venv/bin/python -m scripts.review_org_domain_duplicates
+./venv/bin/python -m scripts.review_org_domain_duplicates --dry-run
+./venv/bin/python -m scripts.review_org_domain_duplicates --start 12
+./venv/bin/python -m scripts.review_org_domain_duplicates --always-lookup-hq
 ```
 
 Keys: `1..N` keep that row, `h` / `h N` HQ lookup, `u N` / `u N field=value` edit a
@@ -156,16 +155,16 @@ Finds organizations that share a normalized name, buckets them into
 
 ```bash
 # Terminal dump of clusters that cannot auto-merge (review + skip)
-CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.merge_duplicate_organizations \
-  --prod --dry-run --needs-review
+./venv/bin/python -m scripts.merge_duplicate_organizations \
+  --dry-run --needs-review
 
 # Walk those clusters one at a time (Enter = next, q = quit)
-CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.merge_duplicate_organizations \
-  --prod --dry-run --interactive
+./venv/bin/python -m scripts.merge_duplicate_organizations \
+  --dry-run --interactive
 
 # Apply only the auto-merge bucket after review
-CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.merge_duplicate_organizations \
-  --prod --apply-auto-merge
+./venv/bin/python -m scripts.merge_duplicate_organizations \
+  --apply-auto-merge
 ```
 
 ---
@@ -185,9 +184,9 @@ multi-ID relists do not insert. This review tool still covers softer matches
 (retitles, cross-board rewrites) that need a human.
 
 ```bash
-CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod
-CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod --dry-run
-CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod --start 3
+./venv/bin/python -m scripts.review_near_duplicate_jobs
+./venv/bin/python -m scripts.review_near_duplicate_jobs --dry-run
+./venv/bin/python -m scripts.review_near_duplicate_jobs --start 3
 ```
 
 Keys: `1..N` keep that row, `k 1 2` keep several and delete the rest,
@@ -203,8 +202,6 @@ Finds duplicate jobs by `listing_url` and deletes all but the row with the most 
 ```bash
 python -m scripts.cleanup_job_duplicates --dry-run
 python -m scripts.cleanup_job_duplicates
-python -m scripts.cleanup_job_duplicates --prod --dry-run
-python -m scripts.cleanup_job_duplicates --prod
 ```
 
 ---
@@ -222,7 +219,6 @@ python -m scripts.cleanup_job_duplicates --prod
 | `SHOULD_TAG_SKILLS=1`        | Tag ESCO skills via vector embeddings      |
 | `SHOULD_RE_TAG_SKILLS=1`     | Retag jobs that already have skills        |
 | `SHOULD_OVERRIDE_EXISTING=1` | Overwrite existing jobs on scrape          |
-| `CONFIRM_PROD_RUN=YES`       | Skip interactive prompt for `--prod` in CI |
 
 ---
 
@@ -235,7 +231,6 @@ like these are held at scrape time and listed under "NEEDS MANUAL REVIEW" in the
 scrape summary instead of being saved.
 
 ```bash
-python -m scripts.report_thin_postings              # test database
+python -m scripts.report_thin_postings              # main
 python -m scripts.report_thin_postings --csv thin.csv
-python -m scripts.report_thin_postings --prod
 ```

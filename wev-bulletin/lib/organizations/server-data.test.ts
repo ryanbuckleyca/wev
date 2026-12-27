@@ -16,6 +16,7 @@ const { jobsQuery, organizationsQuery, mockFrom, mockRpc } = vi.hoisted(() => {
     const query: any = {
       eq: vi.fn(() => query),
       gte: vi.fn(() => query),
+      or: vi.fn(() => query),
       in: vi.fn(() => query),
       not: vi.fn(() => query),
       order: vi.fn(() => query),
@@ -76,6 +77,7 @@ function resetQuery(query: any) {
   query.select.mockClear().mockReturnValue(query);
   query.not.mockClear().mockReturnValue(query);
   query.gte.mockClear().mockReturnValue(query);
+  query.or.mockClear().mockReturnValue(query);
   query.in.mockClear().mockReturnValue(query);
   query.eq.mockClear().mockReturnValue(query);
   query.order.mockClear().mockReturnValue(query);
@@ -305,7 +307,10 @@ describe('organizations/server-data', () => {
 
     expect(mockFrom).toHaveBeenCalledWith('jobs');
     expect(jobsQuery.eq).toHaveBeenCalledWith('organization_id', 42);
-    expect(jobsQuery.gte).toHaveBeenCalledWith('date_posted', '2026-05-16T00:00:00.000Z');
+    expect(jobsQuery.gte).toHaveBeenCalledWith('date_posted', '2026-05-02T00:00:00.000Z');
+    expect(jobsQuery.or).toHaveBeenCalledWith(
+      expect.stringMatching(/^close_date\.is\.null,close_date\.gte\.\d{4}-\d{2}-\d{2}$/),
+    );
     expect(jobsQuery.order).toHaveBeenCalledWith('date_posted', {
       ascending: false,
       nullsFirst: false,
@@ -326,6 +331,7 @@ describe('organizations/server-data', () => {
 
     expect(jobsQuery.eq).toHaveBeenCalledWith('organization_id', 42);
     expect(jobsQuery.gte).not.toHaveBeenCalled();
+    expect(jobsQuery.or).not.toHaveBeenCalled();
   });
 
   it('applies a custom activityDays window', async () => {

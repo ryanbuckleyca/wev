@@ -13,14 +13,14 @@ The sample is the employers of the jobs whose basics are in a review file
 the employers of the other jobs with a skills block.
 
     # production (reads only)
-    venv/bin/python -m scripts.check_employers --prod --limit 15
+    venv/bin/python -m scripts.check_employers --limit 15
 
     # after a prompt or code change: check everything again (verdicts are kept
     # where the answer did not change); repeat with the same date to resume
-    venv/bin/python -m scripts.check_employers --prod --again 2026-12-16
+    venv/bin/python -m scripts.check_employers --again 2026-12-16
 
     # only some employers, e.g. to test a rule on past mistakes
-    venv/bin/python -m scripts.check_employers --prod --ids 10,36,423
+    venv/bin/python -m scripts.check_employers --ids 10,36,423
 
     # rebuild summary.md and count your verdicts, no model calls
     venv/bin/python -m scripts.check_employers --score
@@ -471,7 +471,7 @@ def _complete(rec: dict) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--prod", action="store_true", help="read employers from production (nothing is written there)")
+    ap.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     ap.add_argument("--limit", type=int, default=15, help="employers to check this run (default 15)")
     ap.add_argument("--score", action="store_true", help="only rebuild summary.md from saved results and your verdicts")
     ap.add_argument("--ids", type=lambda s: [int(x) for x in s.split(",") if x.strip()],

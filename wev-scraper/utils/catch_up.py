@@ -1898,7 +1898,7 @@ def maintain_organization_duplicates(*, interactive: bool) -> List[str]:
             lines.append(
                 "This run is not a terminal, so those pairs were not prompted. "
                 "Re-run the scraper in a terminal, or: "
-                "python -m scripts.merge_duplicate_organizations --prod --needs-review --interactive"
+                "python -m scripts.merge_duplicate_organizations --needs-review --interactive"
             )
     return lines
 

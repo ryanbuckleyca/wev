@@ -498,71 +498,10 @@ def test_main_vpn_does_not_force_headed_mode(mock_orch_class, mock_init, monkeyp
 
 @patch("scrape.initialize_runtime_env")
 @patch("scrape.ScraperOrchestrator")
-def test_main_prod_confirmation_propagates_to_child_scripts(mock_orch_class, mock_init, monkeypatch):
-    monkeypatch.setenv("PROD_CONFIRMED", "1")
-    monkeypatch.delenv("CONFIRM_PROD_RUN", raising=False)
-    # main() sets these. setenv first so monkeypatch records them (delenv alone
-    # records nothing for an absent key) and undoes main()'s values afterwards.
-    for key in ("USE_PROD_DB", "ENV_MODE"):
-        monkeypatch.setenv(key, "")
-        monkeypatch.delenv(key)
-    mock_orch = mock_orch_class.return_value
-    mock_orch.post_scrape_errors = 0
-    mock_orch.had_failures.return_value = False
-
-    with patch("scrape.parse_args") as mock_args:
-        args = MagicMock()
-        args.prod = True
-        args.publish = False
-        args.staging = False
-        args.env = "local"
-        args.dry_run = False
-        args.compare = False
-        args.provider = None
-        args.max_jobs = None
-        args.headed = False
-        args.vpn = False
-        args.list_sources = False
-        args.slug = None
-        args.apis = False
-        mock_args.return_value = args
-
+@pytest.mark.parametrize("argv", [["--prod"], ["--publish"]])
+def test_main_refuses_production(mock_orch_class, mock_init, monkeypatch, argv):
+    monkeypatch.setenv("CONFIRM_PROD_RUN", "YES")
+    with patch("sys.argv", ["scrape.py", *argv]), pytest.raises(SystemExit) as exc:
         main()
-
-        assert os.environ["USE_PROD_DB"] == "1"
-        assert os.environ["PROD_CONFIRMED"] == "1"
-        assert os.environ["CONFIRM_PROD_RUN"] == "YES"
-        mock_orch.run.assert_called_once()
-
-
-@patch("scrape.initialize_runtime_env")
-@patch("scrape.ScraperOrchestrator")
-def test_main_prod_noninteractive_requires_confirmation(mock_orch_class, mock_init, monkeypatch):
-    monkeypatch.delenv("PROD_CONFIRMED", raising=False)
-    monkeypatch.delenv("CONFIRM_PROD_RUN", raising=False)
-    for key in ("USE_PROD_DB", "ENV_MODE"):
-        monkeypatch.setenv(key, "")
-        monkeypatch.delenv(key)
-
-    with patch("scrape.parse_args") as mock_args, patch("sys.stdin.isatty", return_value=False):
-        args = MagicMock()
-        args.prod = True
-        args.publish = False
-        args.staging = False
-        args.env = "local"
-        args.dry_run = False
-        args.compare = False
-        args.provider = None
-        args.max_jobs = None
-        args.headed = False
-        args.vpn = False
-        args.list_sources = False
-        args.slug = None
-        args.apis = False
-        mock_args.return_value = args
-
-        with pytest.raises(SystemExit) as exc:
-            main()
-
-        assert exc.value.code == 1
-        mock_orch_class.assert_not_called()
+    assert "publish:prod" in str(exc.value.code)
+    mock_orch_class.assert_not_called()

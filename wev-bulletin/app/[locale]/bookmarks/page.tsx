@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
+import ExpiredBookmarks, { type ExpiredBookmark } from '@/components/ExpiredBookmarks';
 import JobListings from '@/components/JobListings';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useProfile } from '@/contexts/ProfileContext';
@@ -18,6 +19,7 @@ export default function BookmarksPage() {
   const { role } = useAuth();
   const { profile } = useProfile();
   const [jobs, setJobs] = useState<JobPosting[] | null>(null);
+  const [expired, setExpired] = useState<ExpiredBookmark[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [matchData, setMatchData] = useState<Map<string, JobMatchData>>(new Map());
 
@@ -33,10 +35,11 @@ export default function BookmarksPage() {
           throw new Error(body.error || t('bookmarks.loadFailed'));
         }
 
-        const { jobs: bookmarkedJobs } = await res.json();
+        const { jobs: bookmarkedJobs, expired: expiredBookmarks } = await res.json();
         if (!mounted) return;
 
         setJobs(bookmarkedJobs);
+        setExpired(expiredBookmarks ?? []);
 
         // Batch-fetch match data for bookmarked jobs
         if (bookmarkedJobs?.length > 0) {
@@ -81,7 +84,7 @@ export default function BookmarksPage() {
 
         {jobs === null ? (
           <LoadingState message={t('common.loading')} />
-        ) : jobs.length === 0 ? (
+        ) : jobs.length === 0 && expired.length > 0 ? null : jobs.length === 0 ? (
           <div className="bg-card border border-border rounded-wev-card p-8 text-center">
             <p className="text-foreground">{t('bookmarks.noBookmarks')}</p>
           </div>
@@ -101,6 +104,12 @@ export default function BookmarksPage() {
             }}
           />
         )}
+
+        <ExpiredBookmarks
+          bookmarks={expired}
+          userId={user.id}
+          onRemoved={(jobId) => setExpired((prev) => prev.filter((b) => b.job_id !== jobId))}
+        />
       </div>
     </PageLayout>
   );

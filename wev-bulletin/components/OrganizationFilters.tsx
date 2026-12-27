@@ -75,8 +75,7 @@ export default function OrganizationFilters({
   const activityOptions = useMemo(
     () => [
       { value: 'all', label: t('activityAll') },
-      { value: '28d', label: t('activity28d') },
-      { value: '90d', label: t('activity90d') },
+      { value: '42d', label: t('activity42d') },
     ],
     [t],
   );

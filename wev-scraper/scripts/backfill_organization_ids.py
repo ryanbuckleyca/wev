@@ -9,7 +9,7 @@ Usage:
 
 Options:
     --dry-run                 Log what would happen without writing to DB
-    --env local|staging|prod  Target environment (default: local)
+    --env local|staging       Target environment (default: local)
     --batch-size N            Jobs per batch (default: 50)
     --batch-delay-seconds N   Seconds between batches (default: 2)
 
@@ -26,7 +26,7 @@ import time
 
 from dotenv import find_dotenv, load_dotenv
 
-from utils.prod_env import resolve_prod_env_path
+from utils.prod_env import resolve_staging_env_path
 
 load_dotenv(find_dotenv())
 
@@ -285,7 +285,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--env",
-        choices=["local", "staging", "prod"],
+        choices=["local", "staging"],
         default="local",
         help="Target environment (default: local)",
     )
@@ -305,23 +305,10 @@ def main() -> None:
 
     args.batch_size = max(1, min(args.batch_size, MAX_BATCH_SIZE))
 
-    if args.env in ("staging", "prod"):
+    if args.env == "staging":
         from pathlib import Path
 
-        if args.env == "prod":
-            env_path = resolve_prod_env_path(Path(__file__))
-        else:
-            current = Path(__file__).resolve().parent
-            env_path = current / ".env.staging"
-            for _ in range(4):
-                candidate = current / ".env.staging"
-                if candidate.exists():
-                    env_path = candidate
-                    break
-                if current.parent == current:
-                    break
-                current = current.parent
-
+        env_path = resolve_staging_env_path(Path(__file__))
         if env_path.exists():
             logger.info("Loading %s overrides from %s", args.env, env_path)
             load_dotenv(env_path, override=True)

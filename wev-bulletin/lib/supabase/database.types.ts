@@ -11,21 +11,30 @@ export type Database = {
         Row: {
           created_at: string;
           job_id: string;
+          job_title: string | null;
+          listing_url: string | null;
           notes: string | null;
+          organization: string | null;
           tags: string[];
           user_id: string;
         };
         Insert: {
           created_at?: string;
           job_id: string;
+          job_title?: string | null;
+          listing_url?: string | null;
           notes?: string | null;
+          organization?: string | null;
           tags?: string[];
           user_id: string;
         };
         Update: {
           created_at?: string;
           job_id?: string;
+          job_title?: string | null;
+          listing_url?: string | null;
           notes?: string | null;
+          organization?: string | null;
           tags?: string[];
           user_id?: string;
         };
@@ -206,7 +215,29 @@ export type Database = {
           listing_url?: string;
           source_id?: string | null;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: 'job_sightings_job_id_fkey';
+            columns: ['job_id'];
+            isOneToOne: false;
+            referencedRelation: 'jobs';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'job_sightings_job_id_fkey';
+            columns: ['job_id'];
+            isOneToOne: false;
+            referencedRelation: 'matched_jobs';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'job_sightings_source_id_fkey';
+            columns: ['source_id'];
+            isOneToOne: false;
+            referencedRelation: 'sources';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       job_skill_phrases: {
         Row: {
@@ -301,6 +332,7 @@ export type Database = {
       };
       jobs: {
         Row: {
+          benefits: Json | null;
           close_date: string | null;
           compensation_meta: Json | null;
           date_posted: string | null;
@@ -333,26 +365,26 @@ export type Database = {
           province: string | null;
           qualifications: Json | null;
           scraped_at: string;
-          updated_at: string;
           search_municipality: string | null;
           search_province: string | null;
           skill_details: Json | null;
           skill_embedding: unknown;
           skill_phrase_embedding: unknown;
           skills: string[] | null;
-          skills_rated: Json | null;
           skills_raw: Json | null;
           source_id: string;
           sse_details: Json | null;
           sse_rating: string | null;
           summary: string | null;
           unit_text: string | null;
+          updated_at: string;
           values: string[] | null;
           values_rated: Json | null;
           wage: string | null;
           work_type: string;
         };
         Insert: {
+          benefits?: Json | null;
           close_date?: string | null;
           compensation_meta?: Json | null;
           date_posted?: string | null;
@@ -385,26 +417,26 @@ export type Database = {
           province?: string | null;
           qualifications?: Json | null;
           scraped_at?: string;
-          updated_at?: string;
           search_municipality?: string | null;
           search_province?: string | null;
           skill_details?: Json | null;
           skill_embedding?: unknown;
           skill_phrase_embedding?: unknown;
           skills?: string[] | null;
-          skills_rated?: Json | null;
           skills_raw?: Json | null;
           source_id: string;
           sse_details?: Json | null;
           sse_rating?: string | null;
           summary?: string | null;
           unit_text?: string | null;
+          updated_at?: string;
           values?: string[] | null;
           values_rated?: Json | null;
           wage?: string | null;
           work_type?: string;
         };
         Update: {
+          benefits?: Json | null;
           close_date?: string | null;
           compensation_meta?: Json | null;
           date_posted?: string | null;
@@ -437,20 +469,19 @@ export type Database = {
           province?: string | null;
           qualifications?: Json | null;
           scraped_at?: string;
-          updated_at?: string;
           search_municipality?: string | null;
           search_province?: string | null;
           skill_details?: Json | null;
           skill_embedding?: unknown;
           skill_phrase_embedding?: unknown;
           skills?: string[] | null;
-          skills_rated?: Json | null;
           skills_raw?: Json | null;
           source_id?: string;
           sse_details?: Json | null;
           sse_rating?: string | null;
           summary?: string | null;
           unit_text?: string | null;
+          updated_at?: string;
           values?: string[] | null;
           values_rated?: Json | null;
           wage?: string | null;
@@ -559,6 +590,8 @@ export type Database = {
           values: string | null;
           values_list: string[] | null;
           values_rated: Json | null;
+          values_raw: string[] | null;
+          values_source_url: string | null;
           website: string | null;
         };
         Insert: {
@@ -596,6 +629,8 @@ export type Database = {
           values?: string | null;
           values_list?: string[] | null;
           values_rated?: Json | null;
+          values_raw?: string[] | null;
+          values_source_url?: string | null;
           website?: string | null;
         };
         Update: {
@@ -633,6 +668,8 @@ export type Database = {
           values?: string | null;
           values_list?: string[] | null;
           values_rated?: Json | null;
+          values_raw?: string[] | null;
+          values_source_url?: string | null;
           website?: string | null;
         };
         Relationships: [];
@@ -742,6 +779,48 @@ export type Database = {
         };
         Relationships: [];
       };
+      publish_changes: {
+        Row: {
+          batch: string;
+          doc: Json | null;
+          row_key: string;
+          table_name: string;
+        };
+        Insert: {
+          batch: string;
+          doc?: Json | null;
+          row_key: string;
+          table_name: string;
+        };
+        Update: {
+          batch?: string;
+          doc?: Json | null;
+          row_key?: string;
+          table_name?: string;
+        };
+        Relationships: [];
+      };
+      publish_state: {
+        Row: {
+          published_at: string;
+          row_hashes: Json;
+          table_name: string;
+          target: string;
+        };
+        Insert: {
+          published_at?: string;
+          row_hashes: Json;
+          table_name: string;
+          target: string;
+        };
+        Update: {
+          published_at?: string;
+          row_hashes?: Json;
+          table_name?: string;
+          target?: string;
+        };
+        Relationships: [];
+      };
       request_logs: {
         Row: {
           created_at: string;
@@ -819,6 +898,85 @@ export type Database = {
           },
         ];
       };
+      sector_remap_v25_community_civic: {
+        Row: {
+          organization_id: number;
+          prior_sector_id: string;
+          remapped_at: string;
+        };
+        Insert: {
+          organization_id: number;
+          prior_sector_id: string;
+          remapped_at?: string;
+        };
+        Update: {
+          organization_id?: number;
+          prior_sector_id?: string;
+          remapped_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'sector_remap_v25_community_civic_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: true;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      social_handles: {
+        Row: {
+          created_at: string;
+          facebook: string | null;
+          facebook_tagged_at: string | null;
+          id: number;
+          instagram: string | null;
+          instagram_tagged_at: string | null;
+          linkedin: string | null;
+          linkedin_tagged_at: string | null;
+          name: string;
+          name_key: string;
+          organization_id: number | null;
+          searched_at: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          facebook?: string | null;
+          facebook_tagged_at?: string | null;
+          id?: never;
+          instagram?: string | null;
+          instagram_tagged_at?: string | null;
+          linkedin?: string | null;
+          linkedin_tagged_at?: string | null;
+          name: string;
+          name_key: string;
+          organization_id?: number | null;
+          searched_at?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          facebook?: string | null;
+          facebook_tagged_at?: string | null;
+          id?: never;
+          instagram?: string | null;
+          instagram_tagged_at?: string | null;
+          linkedin?: string | null;
+          linkedin_tagged_at?: string | null;
+          name?: string;
+          name_key?: string;
+          organization_id?: number | null;
+          searched_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'social_handles_organization_id_fkey';
+            columns: ['organization_id'];
+            isOneToOne: false;
+            referencedRelation: 'organizations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       sources: {
         Row: {
           active: boolean;
@@ -871,6 +1029,7 @@ export type Database = {
     Views: {
       matched_jobs: {
         Row: {
+          benefits: Json | null;
           close_date: string | null;
           compensation_meta: Json | null;
           date_posted: string | null;
@@ -915,7 +1074,6 @@ export type Database = {
           skill_phrase_embedding: unknown;
           skill_score: number | null;
           skills: string[] | null;
-          skills_rated: Json | null;
           skills_raw: Json | null;
           source: string | null;
           source_id: string | null;
@@ -923,6 +1081,7 @@ export type Database = {
           sse_rating: string | null;
           summary: string | null;
           unit_text: string | null;
+          updated_at: string | null;
           value_score: number | null;
           values: string[] | null;
           values_rated: Json | null;
@@ -952,10 +1111,15 @@ export type Database = {
         Args: { actual_hours_per_week?: number; amount: number; unit: string };
         Returns: number;
       };
+      apply_publish: {
+        Args: { p_batch: string; p_expected: Json };
+        Returns: Json;
+      };
       bulk_update_skill_embeddings: {
         Args: { updates: Json };
         Returns: undefined;
       };
+      clean_org_display_name: { Args: { p_name: string }; Returns: string };
       compute_job_skill_embedding: {
         Args: { p_job_id: string };
         Returns: undefined;
@@ -1091,6 +1255,14 @@ export type Database = {
           processed_jobs: number;
         }[];
       };
+      publish_docs: {
+        Args: { p_keys: string[]; p_table: string };
+        Returns: Json;
+      };
+      publish_fingerprints: {
+        Args: { p_sse_only: boolean; p_table: string };
+        Returns: Json;
+      };
       purge_request_logs: { Args: never; Returns: undefined };
       rank_weight: { Args: { rank: number; total: number }; Returns: number };
       recalculate_matches_for_job: {
@@ -1138,12 +1310,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -1163,13 +1335,12 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema['Tables']
-    | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+    keyof DefaultSchema['Tables'] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -1188,13 +1359,12 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema['Tables']
-    | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+    keyof DefaultSchema['Tables'] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -1213,13 +1383,12 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    | keyof DefaultSchema['Enums']
-    | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    keyof DefaultSchema['Enums'] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums']
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -1230,13 +1399,12 @@ export type Enums<
 
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
-    | keyof DefaultSchema['CompositeTypes']
-    | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    keyof DefaultSchema['CompositeTypes'] | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes']
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }

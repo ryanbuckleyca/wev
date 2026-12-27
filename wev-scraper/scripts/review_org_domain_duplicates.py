@@ -9,10 +9,10 @@ writing the merge — useful when duplicate rows carry different job cities for 
 national org.
 
 Usage:
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_domain_duplicates --prod
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_domain_duplicates --prod --dry-run
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_domain_duplicates --prod --start 12
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_org_domain_duplicates --prod --always-lookup-hq
+    ./venv/bin/python -m scripts.review_org_domain_duplicates
+    ./venv/bin/python -m scripts.review_org_domain_duplicates --dry-run
+    ./venv/bin/python -m scripts.review_org_domain_duplicates --start 12
+    ./venv/bin/python -m scripts.review_org_domain_duplicates --always-lookup-hq
 
 Keys while reviewing
 --------------------
@@ -34,14 +34,10 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    print("Using PRODUCTION database")
-else:
-    print("Using TEST database")
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+print(f"Using {database_name()}")
 
 from utils.db import fetch_all_rows, supabase  # noqa: E402
 from utils.organization_cache import evidence_domain  # noqa: E402
@@ -542,7 +538,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Interactively review/merge orgs that share an employer domain."
     )
-    parser.add_argument("--prod", action="store_true", help="Use production database.")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument(
         "--dry-run",
         action="store_true",
