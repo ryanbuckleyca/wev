@@ -4,11 +4,12 @@ Main (the local database) is the source of truth, so its backup matters most. Ho
 
 | Command                | What it does                                                                                         |
 | ---------------------- | ---------------------------------------------------------------------------------------------------- |
-| `npm run backup:local` | Saves everything in main, including accounts, to `backups/local/`                                    |
+| `npm run backup:local` | Saves every table in main to `backups/local/`. Sign-in accounts are not included                     |
 | `npm run backup:prod`  | Saves every public prod table to a dated folder in `backups/prod/`. `publish:prod` runs it first     |
 | `npm run backup:check` | Restores the newest main backup into `wev-test`, compares every table, then resets `wev-test`        |
 | `npm run restore`      | Replaces main with its newest backup, or with `-- <file.dump>`. Backs up main first and asks for YES |
 
+- After restoring onto a fresh main, sign up again and run `npm run admin:add`.
 - `backup:local` also writes `backups/backup_public_*.json`, which the `wev-data` reports and seeding read.
 - `backups/` is not in git. Set `BACKUP_COPY_DIR` in `.env` to copy each backup off this computer. Prod backups contain user data, so choose somewhere private.
 - Prod sign-in accounts (`auth.users`) are not reachable through the API, so `backup:prod` does not include them. Export them from the Supabase dashboard.

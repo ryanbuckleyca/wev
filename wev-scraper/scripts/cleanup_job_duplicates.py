@@ -17,7 +17,7 @@ from utils.prod_env import bootstrap_prod_from_argv, database_name
 bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
 print(f"Using {database_name()}")
 
-from utils.db import fetch_all_rows, supabase
+from utils.db import fetch_all_rows, supabase  # noqa: E402
 
 
 def _row_quality_score(job: dict) -> tuple:

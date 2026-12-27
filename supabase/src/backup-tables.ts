@@ -40,6 +40,8 @@ const TABLE_KEYS: Record<string, string[]> = {
   job_skill_phrases: ["job_id", "phrase"],
   job_skills: ["job_id", "skill_id"],
   profile_skills: ["user_id", "skill_id"],
+  publish_changes: ["batch", "table_name", "row_key"],
+  publish_state: ["target", "table_name"],
   sector_remap_v25_community_civic: ["organization_id"],
   user_roles: ["user_id"],
 };

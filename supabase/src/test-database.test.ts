@@ -23,24 +23,38 @@ test("in CI the default local stack is a test database, a hosted one is not", ()
 
 test("refuses to wipe the main local database when it holds data", async () => {
   await assert.rejects(
-    assertSafeToWipe(MAIN, "localhost", holdsData, {}),
+    assertSafeToWipe(MAIN, "localhost", holdsData),
     /Refusing to wipe/,
   );
 });
 
+test("refuses to wipe main with data even when CI is set", async () => {
+  const saved = process.env.CI;
+  process.env.CI = "true";
+  try {
+    await assert.rejects(
+      assertSafeToWipe(MAIN, "localhost", holdsData),
+      /Refusing to wipe/,
+    );
+  } finally {
+    if (saved === undefined) delete process.env.CI;
+    else process.env.CI = saved;
+  }
+});
+
 test("allows an empty main database and the test database", async () => {
-  await assertSafeToWipe(MAIN, "localhost", isEmpty, {});
-  await assertSafeToWipe(TEST, "localhost", holdsData, {});
+  await assertSafeToWipe(MAIN, "localhost", isEmpty);
+  await assertSafeToWipe(TEST, "localhost", holdsData);
 });
 
 test("a hosted database needs its own project ref", async () => {
   await assert.rejects(
-    assertSafeToWipe(REMOTE, "localhost", isEmpty, {}),
+    assertSafeToWipe(REMOTE, "localhost", isEmpty),
     /Refusing to seed/,
   );
   await assert.rejects(
-    assertSafeToWipe(REMOTE, "supabase", isEmpty, {}),
+    assertSafeToWipe(REMOTE, "supabase", isEmpty),
     /Refusing to seed/,
   );
-  await assertSafeToWipe(REMOTE, "abcd", holdsData, {});
+  await assertSafeToWipe(REMOTE, "abcd", holdsData);
 });

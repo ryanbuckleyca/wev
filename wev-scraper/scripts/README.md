@@ -208,17 +208,17 @@ python -m scripts.cleanup_job_duplicates
 
 ## Common env flags
 
-| Flag                         | Effect                                     |
-| ---------------------------- | ------------------------------------------ |
-| `SHOULD_CLASSIFY=1`          | Run SSE classification                     |
-| `SHOULD_RE_CLASSIFY=1`       | Re-classify already-classified jobs        |
-| `SHOULD_GEOCODE=1`           | Run geocoding                              |
-| `SHOULD_RE_GEOCODE=1`        | Re-geocode already-geocoded jobs           |
-| `SHOULD_SUMMARIZE=1`         | Generate summaries                         |
-| `SHOULD_RE_SUMMARIZE=1`      | Regenerate existing summaries              |
-| `SHOULD_TAG_SKILLS=1`        | Tag ESCO skills via vector embeddings      |
-| `SHOULD_RE_TAG_SKILLS=1`     | Retag jobs that already have skills        |
-| `SHOULD_OVERRIDE_EXISTING=1` | Overwrite existing jobs on scrape          |
+| Flag                         | Effect                                |
+| ---------------------------- | ------------------------------------- |
+| `SHOULD_CLASSIFY=1`          | Run SSE classification                |
+| `SHOULD_RE_CLASSIFY=1`       | Re-classify already-classified jobs   |
+| `SHOULD_GEOCODE=1`           | Run geocoding                         |
+| `SHOULD_RE_GEOCODE=1`        | Re-geocode already-geocoded jobs      |
+| `SHOULD_SUMMARIZE=1`         | Generate summaries                    |
+| `SHOULD_RE_SUMMARIZE=1`      | Regenerate existing summaries         |
+| `SHOULD_TAG_SKILLS=1`        | Tag ESCO skills via vector embeddings |
+| `SHOULD_RE_TAG_SKILLS=1`     | Retag jobs that already have skills   |
+| `SHOULD_OVERRIDE_EXISTING=1` | Overwrite existing jobs on scrape     |
 
 ---
 

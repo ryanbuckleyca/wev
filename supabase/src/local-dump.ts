@@ -111,11 +111,14 @@ export function dumpDatabase(container: string, dumpFile: string): Manifest {
  */
 export function restoreDump(container: string, dumpFile: string): void {
   const tables = dataTables(container).join(", ");
+  // psql ignores --single-transaction on stdin, so the transaction is spelled
+  // out: commit is only sent when pg_restore finished, and psql rolls back an
+  // open transaction when its input ends.
   const command = `set -eo pipefail
 {
-  echo "set session_replication_role = replica; truncate ${tables};"
-  docker exec -i ${container} pg_restore --data-only -n public -n private -f - < "$DUMP_FILE"
-} | docker exec -i ${container} psql -U postgres -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction`;
+  echo "begin; set local session_replication_role = replica; truncate ${tables};"
+  docker exec -i ${container} pg_restore --data-only -n public -n private -f - < "$DUMP_FILE" && echo "commit;"
+} | docker exec -i ${container} psql -U postgres -q -o /dev/null -v ON_ERROR_STOP=1`;
   const result = spawnSync("bash", ["-c", command], {
     stdio: ["ignore", "inherit", "inherit"],
     env: { ...process.env, DUMP_FILE: dumpFile },

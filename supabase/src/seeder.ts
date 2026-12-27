@@ -89,13 +89,13 @@ export async function assertSafeToWipe(
   supabaseUrl: string,
   projectRef: string,
   hasData: () => Promise<boolean>,
-  env: Record<string, string | undefined> = process.env,
 ): Promise<void> {
   if (!isLocalDatabaseUrl(supabaseUrl)) {
     assertExpectedProjectRef(supabaseUrl, projectRef);
     return;
   }
-  if (isTestDatabaseUrl(supabaseUrl, env)) return;
+  // CI's throwaway stack starts empty, so it passes the data check below.
+  if (isTestDatabaseUrl(supabaseUrl, {})) return;
   if (await hasData()) {
     throw new Error(
       `Refusing to wipe ${supabaseUrl}: it holds jobs or organizations, and the main local database is the source of truth. ` +
