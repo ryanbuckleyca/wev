@@ -66,7 +66,9 @@ def profile_url(url: str, platform: str) -> tuple[str, str] | None:
     return f"https://www.{domain}/{path[0]}/", path[0]
 
 
-def _score(name: str, handle: str, page: dict, *, website: str | None, hints: list[str]) -> int:
+def _score(
+    name: str, handle: str, page: dict, *, website: str | None, hints: list[str], is_artist: bool
+) -> int:
     """0 when the profile cannot be trusted; higher with more evidence."""
     head = re.split(r"\(@|\||•|·|\s[-–—]\s|:\s", page.get("title") or "")[0]
     text = f"{page.get('title', '')} {page.get('text', '')}"
@@ -81,7 +83,8 @@ def _score(name: str, handle: str, page: dict, *, website: str | None, hints: li
         return by_title + by_handle
 
     whole = compact(re.sub(r"\([^)]*\)", " ", name))
-    score = matches({whole}) if len(whole) >= 8 else 0
+    # People share names, so an artist's long name is not enough either.
+    score = matches({whole}) if len(whole) >= 8 and not is_artist else 0
     if score:
         return score + context
     # A short name, an acronym ("CAP") or one half of "A / B" can be anyone's,
@@ -112,7 +115,7 @@ def pick_profile(
         # A personal LinkedIn page is never an organization's.
         if "linkedin.com/in/" in url and not is_artist:
             continue
-        score = _score(name, handle, page, website=website, hints=hints or [])
+        score = _score(name, handle, page, website=website, hints=hints or [], is_artist=is_artist)
         if score > scores.get(url.lower(), 0):
             scores[url.lower()] = score
     if not scores:

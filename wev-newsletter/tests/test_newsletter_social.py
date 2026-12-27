@@ -32,6 +32,7 @@ def test_parse_post():
     ]
     assert mentions[0].website == "https://coco-net.org/"
     assert mentions[-1].location == "Montréal"
+    assert [m.work for m in mentions[1:4]] == ["A Film", "A Book", "A Book"]
     assert photos == ["Photo by A B on Unsplash"]
     assert "Who:" not in article
 
@@ -103,6 +104,18 @@ def test_acronym_needs_context():
     assert pick_profile(name, "instagram", [page], website=website) == page["url"]
 
 
+def test_an_artist_needs_their_work_on_the_page():
+    page = {
+        "url": "https://www.instagram.com/kellyhayes/",
+        "title": "Kelly Hayes (@kellyhayes)",
+        "text": "Realtor in Phoenix AZ",
+    }
+    args = ("Kelly Hayes", "instagram", [page])
+    assert pick_profile(*args, is_artist=True, hints=["", "Let This Radicalize You"]) is None
+    page["text"] = "Co-author of Let This Radicalize You"
+    assert pick_profile(*args, is_artist=True, hints=["", "Let This Radicalize You"]) == page["url"]
+
+
 def test_only_earlier_issues_count_as_posted(tmp_path, monkeypatch):
     for slug, date in (("old", "2026-11-24"), ("current", "2026-12-08")):
         (tmp_path / slug).mkdir()
@@ -125,6 +138,16 @@ def test_write_copy_exits_when_no_reply_is_usable(monkeypatch):
     class Provider:
         def complete(self, prompt):
             return "{not json}"
+
+    monkeypatch.setattr("llm.factory.get_fallback_llm_provider", Provider)
+    with pytest.raises(SystemExit, match="run again"):
+        newsletter_social.write_copy("Title", "Article.", [])
+
+
+def test_write_copy_retries_hashtags_given_as_one_string(monkeypatch):
+    class Provider:
+        def complete(self, prompt):
+            return '{"quote": "q", "intro": "In this issue.", "hashtags": "#A #B"}'
 
     monkeypatch.setattr("llm.factory.get_fallback_llm_provider", Provider)
     with pytest.raises(SystemExit, match="run again"):

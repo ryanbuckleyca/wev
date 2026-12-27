@@ -62,6 +62,7 @@ class Mention:
     website: str | None = None
     location: str | None = None
     is_artist: bool = False
+    work: str = ""  # the credited work's title, which an artist's page should mention
 
 
 class _Blocks(HTMLParser):
@@ -154,9 +155,10 @@ def parse_post(html: str) -> tuple[list[Mention], list[str], str]:
             mentions.append(Mention(name.strip(), "art", website=href))
         elif re.search(r"new colou?rs", section) and tag != "h3":
             for line in text.split("\n"):
+                work = next((label for _, label in links if label and label in line), "")
                 for name in _credits(line, links):
                     mentions.append(
-                        Mention(name, "art", context=line.strip(), is_artist=True)
+                        Mention(name, "art", context=line.strip(), is_artist=True, work=work)
                     )
         elif "threads in motion" in section:
             for line in text.split("\n"):
@@ -258,7 +260,11 @@ ARTICLE:
             copy = json.loads(match.group(0)) if match else {}
         except json.JSONDecodeError:
             continue
-        if all(copy.get(k) for k in ("quote", "intro", "hashtags")):
+        if (
+            all(copy.get(k) for k in ("quote", "intro", "hashtags"))
+            and isinstance(copy["quote"], str)
+            and isinstance(copy["hashtags"], list)
+        ):
             copy["quote"] = copy["quote"].strip().strip('"“”')
             copy["verbatim"] = _plain(copy["quote"]) in _plain(article)
             if copy["verbatim"]:
@@ -311,7 +317,7 @@ def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
         context=" ".join(p for p in (work, town, host) if p),
         is_artist=mention.is_artist and not org,
         website=website,
-        hints=[town],
+        hints=[town, mention.work],
     )
     # A stored profile (entered by hand or imported) wins, unless a refresh
     # finds a new one.
