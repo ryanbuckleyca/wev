@@ -156,10 +156,7 @@ async function exportProd(
   const written: string[] = [];
   for (const table of publicTables(path.join(ROOT, "supabase/migrations"))) {
     // Not a HEAD request: its error would have no code to tell this apart.
-    const { error: missing } = await supabase
-      .from(table)
-      .select("*")
-      .limit(1);
+    const { error: missing } = await supabase.from(table).select("*").limit(1);
     if (missing?.code === "PGRST205") {
       console.log(`  ${table}: not in prod yet, skipped`);
       continue;
