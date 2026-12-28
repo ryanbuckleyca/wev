@@ -22,6 +22,8 @@ import {
   type Answer,
   editedSincePublish,
   expectedDigest,
+  expectedRows,
+  rowsBefore,
   type Fingerprints,
   planTable,
   PUBLISHED_TABLES,
@@ -275,12 +277,14 @@ async function apply(
   target: SupabaseClient,
   batch: string,
   expected: Record<string, string>,
+  before: Record<string, Record<string, string | null>>,
 ): Promise<void> {
   const started = Date.now();
   await untilAnswered(async (): Promise<Answer> => {
     const { error, status } = await target.rpc("apply_publish", {
       p_batch: batch,
       p_expected: expected,
+      p_before: before,
     });
     return { status, error: error?.message, code: error?.code };
   });
@@ -307,6 +311,9 @@ async function main(): Promise<void> {
 
   const plans: TablePlan[] = [];
   const expected: Record<string, string> = {};
+  // What each table will hold once published, saved as the next baseline.
+  const published: Record<string, RowHashes> = {};
+  const before: Record<string, Record<string, string | null>> = {};
   const targetRows: Record<string, number> = {};
   const edits: string[] = [];
   for (const table of TABLES) {
@@ -325,6 +332,8 @@ async function main(): Promise<void> {
     plans.push(plan);
     targetRows[table] = Object.keys(remote.rows).length;
     expected[table] = expectedDigest(local.rows, remote.rows, plan.extra);
+    published[table] = expectedRows(local.rows, remote.rows, plan.extra);
+    before[table] = rowsBefore(plan, remote.rows);
     if (plan.extra.length === 0 && expected[table] !== local.digest) {
       throw new Error(`${table}: the expected digest does not match main's`);
     }
@@ -393,7 +402,7 @@ async function main(): Promise<void> {
       console.log(`▶ Uploading ${total} changes...`);
       await upload(mainDb, targetDb, batch, plans);
       console.log("▶ Applying them in one transaction...");
-      await apply(targetDb, batch, expected);
+      await apply(targetDb, batch, expected, before);
     } catch (error) {
       // Also stops an apply that is still running: without its changes the
       // result cannot match, so it rolls back.
@@ -402,12 +411,13 @@ async function main(): Promise<void> {
     }
   }
 
+  // The rows apply_publish verified, not a fresh read of the target: an edit
+  // made there after the apply must still be caught by the next publish.
   for (const table of TABLES) {
-    const { rows } = await fingerprints(targetDb, table, false);
     const { error } = await mainDb.from("publish_state").upsert({
       target,
       table_name: table,
-      row_hashes: rows,
+      row_hashes: published[table],
       published_at: new Date().toISOString(),
     });
     if (error) throw new Error(`publish_state: ${error.message}`);

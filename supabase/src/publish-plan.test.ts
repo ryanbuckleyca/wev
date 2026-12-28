@@ -4,8 +4,10 @@ import { test } from "node:test";
 import {
   editedSincePublish,
   expectedDigest,
+  expectedRows,
   planTable,
   removalProblem,
+  rowsBefore,
   untilAnswered,
 } from "./publish-plan";
 
@@ -51,6 +53,24 @@ test("expects the target to hash like main plus the rows it keeps", () => {
     expectedDigest({ b: "2", a: "1", B: "3" }, { a: "x", c: "4" }, ["c"]),
     md5("B:3,a:1,b:2,c:4"),
   );
+});
+
+test("the baseline is what was published, and apply checks the rows it replaces", () => {
+  const main = { a: "1", b: "2" };
+  const target = { b: "old", c: "3", d: "kept" };
+  const plan = {
+    table: "x",
+    add: ["a"],
+    change: ["b"],
+    remove: ["c"],
+    extra: ["d"],
+  };
+  assert.deepEqual(expectedRows(main, target, plan.extra), {
+    a: "1",
+    b: "2",
+    d: "kept",
+  });
+  assert.deepEqual(rowsBefore(plan, target), { a: null, b: "old", c: "3" });
 });
 
 test("large removals need the exact numbers confirmed", () => {
