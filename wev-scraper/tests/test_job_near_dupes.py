@@ -727,3 +727,9 @@ def test_another_office_needs_the_same_role():
     vancouver = _office("Vancouver", "BC", "https://ecoworks.eco.ca/jobs/101-civil")
     manager = _office("Edmonton", "AB", "https://ecoworks.eco.ca/jobs/107-pm", title="Project Manager")
     assert not is_other_office_pair(vancouver, manager)
+
+
+def test_a_row_naming_only_its_province_is_not_another_office():
+    toronto = _office("Toronto", "ON", "https://jobs.jobvite.com/von/job/a")
+    ontario = {**_office(None, "ON", "https://jobs.jobvite.com/von/job/b"), "location": "Ontario, Canada"}
+    assert not is_other_office_pair(toronto, ontario)

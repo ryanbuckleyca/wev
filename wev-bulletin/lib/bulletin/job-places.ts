@@ -8,15 +8,23 @@ type PlacedJob = {
   location_provinces?: (string | null)[] | null;
 };
 
-/** Every place the job is in, main place first. */
+/**
+ * Every place the job is in, main place first. A whole province is left out
+ * when a city in it is listed.
+ */
 export function jobPlaces(job: PlacedJob): JobPlace[] {
   const municipalities = job.location_municipalities ?? [];
   const provinces = job.location_provinces ?? [];
   if (municipalities.length) {
-    return municipalities.map((municipality, i) => ({
+    const places = municipalities.map((municipality, i) => ({
       municipality: municipality ?? null,
       province: provinces[i] ?? null,
     }));
+    return places.filter(
+      (place) =>
+        place.municipality ||
+        !places.some((other) => other.municipality && other.province === place.province),
+    );
   }
   if (job.municipality || job.province) {
     return [{ municipality: job.municipality ?? null, province: job.province ?? null }];

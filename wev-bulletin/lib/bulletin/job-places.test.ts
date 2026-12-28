@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { jobPlaces, jobWhere } from './job-places';
 
 describe('jobPlaces', () => {
-  it('lists every place, main first', () => {
+  it('lists every place, main first, without a province it names a city in', () => {
     expect(
       jobPlaces({
         municipality: 'Vancouver',
@@ -13,6 +13,17 @@ describe('jobPlaces', () => {
     ).toEqual([
       { municipality: 'Vancouver', province: 'BC' },
       { municipality: 'Edmonton', province: 'AB' },
+    ]);
+  });
+
+  it('keeps a whole province when no city in it is listed', () => {
+    expect(
+      jobPlaces({
+        location_municipalities: ['Vancouver', null],
+        location_provinces: ['BC', 'AB'],
+      }),
+    ).toEqual([
+      { municipality: 'Vancouver', province: 'BC' },
       { municipality: null, province: 'AB' },
     ]);
   });

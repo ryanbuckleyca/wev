@@ -454,12 +454,18 @@ def is_confident_duplicate_pair(
 
 
 def places_differ(left: dict, right: dict) -> bool:
-    """True when two rows are clearly somewhere else: another province or another city."""
+    """True when two rows are clearly somewhere else: another province or another city.
+
+    Only the geocoded municipality counts as a city: a row that only names its
+    province ("Ontario") is not somewhere else than a city in that province.
+    """
     pa = _normalize_ca_province_code(left.get("province"))
     pb = _normalize_ca_province_code(right.get("province"))
     if pa and pb and pa != pb:
         return True
-    return cities_conflict(left, right)
+    ma = normalize_location((left.get("municipality") or "").strip())
+    mb = normalize_location((right.get("municipality") or "").strip())
+    return bool(ma and mb and ma != mb)
 
 
 def is_other_office_pair(
