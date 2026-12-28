@@ -42,13 +42,19 @@ export function jobPlaces(job: PlacedJob): JobPlace[] {
 
 /**
  * The places to show one by one, or null when the job's own location text
- * says it. A single place left after dropping a province (a BC job merged with
- * a Vancouver office) is shown itself, since the location text would hide it.
+ * says it. A single place is shown itself when the location text would hide
+ * it: left after dropping a province (a BC job merged with a Vancouver
+ * office), or linked to a job with no place of its own ("Remote" + Vancouver).
  */
 export function shownPlaces(job: PlacedJob): JobPlace[] | null {
   const places = jobPlaces(job);
   if (places.length > 1) return places;
-  if (places.length === 1 && (job.location_municipalities?.length ?? 0) > 1) return places;
+  if (places.length === 1) {
+    const merged = (job.location_municipalities?.length ?? 0) > 1;
+    // Explicitly empty, not just missing from a query that didn't select them.
+    const noMainPlace = job.municipality === null && job.province === null;
+    if (merged || noMainPlace) return places;
+  }
   return null;
 }
 

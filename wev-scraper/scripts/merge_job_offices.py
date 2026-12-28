@@ -127,12 +127,23 @@ def _carry_dates(keep: dict, copies: list[dict]) -> None:
         keep.update(update)
 
 
-def merge_offices(keep: dict, copies: list[dict]) -> list[str]:
+def merge_offices(keep: dict, copies: list[dict], placeless: list[str] | None = None) -> list[str]:
     """Add each copy's places to keep, then remove the copy. Returns the ids removed.
 
     A copy that changed since it was read (a scrape moved it) is left in place.
     The kept job takes the newest posting date and latest deadline of the group
-    first, so merging never makes a live posting look old or closed."""
+    first, so merging never makes a live posting look old or closed.
+    A copy with no place row to move is left, and its id added to `placeless`."""
+    copy_places = {}
+    for copy in copies:
+        copy_places[copy["id"]] = _places(copy)
+        if not copy_places[copy["id"]]:
+            # Its location text has no place row to move, so deleting it would
+            # lose that location. Leave it for a person to fix.
+            print(f"  left {copy['id']}: its location ({copy.get('location') or '?'}) has no place to move")
+            if placeless is not None:
+                placeless.append(copy["id"])
+    copies = [c for c in copies if copy_places[c["id"]]]
     _carry_dates(keep, copies)
     kept_links = {
         (p.get("municipality"), p.get("province")): p["listing_url"]
@@ -141,7 +152,7 @@ def merge_offices(keep: dict, copies: list[dict]) -> list[str]:
     }
     removed = []
     for copy in copies:
-        for place in _places(copy):
+        for place in copy_places[copy["id"]]:
             link = place.get("listing_url")
             if place.get("fallback") and kept_links.get((place.get("municipality"), place.get("province"))):
                 link = None  # the kept job's own link for this place stays
@@ -157,6 +168,9 @@ def merge_offices(keep: dict, copies: list[dict]) -> list[str]:
                     "p_listing_url": link,
                 },
             ).execute()
+            if link:
+                # A later copy's fallback mustn't replace this office's own link.
+                kept_links.setdefault((place.get("municipality"), place.get("province")), link)
         if _remove(keep["id"], copy):
             removed.append(copy["id"])
     return removed
@@ -196,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{len(jobs)} jobs: {len(groups)} postings listed at several places, {copies} extra rows.\n")
 
     skipped = 0
+    unplaced = 0
     for group in groups:
         keep, *rest = sorted(group.jobs, key=job_quality_score, reverse=True)
         places = sorted({place_label(j) for j in group.jobs})
@@ -205,11 +220,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  merge  {job['id']}  {place_label(job)}  {job.get('listing_url')}")
         print(f"  places: {'; '.join(places)}")
         if args.apply:
-            removed = merge_offices(keep, rest)
-            skipped += len(rest) - len(removed)
+            placeless: list[str] = []
+            removed = merge_offices(keep, rest, placeless)
+            skipped += len(rest) - len(removed) - len(placeless)
+            unplaced += len(placeless)
             print(f"  merged {len(removed)} of {len(rest)}")
         print()
 
+    if unplaced:
+        print(f"{unplaced} rows have a location with no place to move; fix their location, then run again.")
     if not args.apply:
         print("Nothing changed. Run with --apply to merge.")
     elif skipped:

@@ -74,7 +74,25 @@ describe('shownPlaces', () => {
     expect(jobWhere(job)).toBe('Vancouver, BC');
   });
 
+  it('shows a linked office on a job with no place of its own', () => {
+    const job = {
+      location: 'Remote',
+      municipality: null,
+      province: null,
+      location_municipalities: ['Vancouver'],
+      location_provinces: ['BC'],
+      location_links: ['https://example.org/vancouver'],
+    };
+    expect(jobWhere(job)).toBe('Vancouver, BC');
+  });
+
   it('leaves a one-place job to its location text', () => {
-    expect(shownPlaces({ location: 'Remote', location_municipalities: ['Toronto'], location_provinces: ['ON'] })).toBeNull();
+    expect(
+      shownPlaces({
+        location: 'Remote',
+        location_municipalities: ['Toronto'],
+        location_provinces: ['ON'],
+      }),
+    ).toBeNull();
   });
 });

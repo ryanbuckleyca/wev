@@ -106,3 +106,35 @@ def test_groups_with_a_posting_on_a_skipped_site_are_left(capsys):
         assert merge_job_offices.main(["--apply", "--skip-host", "workinnonprofits.ca"]) == 0
     merge.assert_not_called()
     assert "Left for scripts.review_near_duplicate_jobs" in capsys.readouterr().out
+
+
+def test_a_copy_with_no_place_to_move_is_left(capsys):
+    client = MagicMock()
+    client.table.return_value.select.return_value.eq.return_value.execute.return_value.data = []
+    with patch.object(merge_job_offices, "supabase", client), \
+         patch.object(merge_job_offices, "_carry_dates"), \
+         patch.object(merge_job_offices, "_remove") as remove:
+        placeless = []
+        removed = merge_job_offices.merge_offices({"id": "keep"}, [{"id": "a", "location": "Toronto, ON"}], placeless)
+    assert removed == []
+    assert placeless == ["a"]
+    remove.assert_not_called()
+    assert "Toronto, ON" in capsys.readouterr().out
+
+
+def test_a_later_copys_fallback_keeps_an_earlier_copys_office_link():
+    """Copy a brings Toronto with its own link; copy b's Toronto (no link) must not replace it."""
+    keep = {"id": "keep", "listing_url": "https://k"}
+    places = {
+        "keep": [],
+        "a": [{"municipality": "Toronto", "province": "ON", "listing_url": "https://toronto-own", "fallback": False}],
+        "b": [{"municipality": "Toronto", "province": "ON", "listing_url": "https://b-main", "fallback": True}],
+    }
+    client = MagicMock()
+    with patch.object(merge_job_offices, "supabase", client), \
+         patch.object(merge_job_offices, "_carry_dates"), \
+         patch.object(merge_job_offices, "_places", side_effect=lambda job: places[job["id"]]), \
+         patch.object(merge_job_offices, "_remove", return_value=True):
+        merge_job_offices.merge_offices(keep, [{"id": "a"}, {"id": "b"}])
+    links = [c.args[1]["p_listing_url"] for c in client.rpc.call_args_list]
+    assert links == ["https://toronto-own", None]
