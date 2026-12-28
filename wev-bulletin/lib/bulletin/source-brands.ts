@@ -78,7 +78,9 @@ export function shortSourceName(sourceName: string | null | undefined): string |
   const raw = (sourceName || '').trim();
   if (!raw) return null;
   // Own keys only, so a name like "__proto__" stays a plain string.
-  return Object.prototype.hasOwnProperty.call(SOURCE_SHORT_NAMES, raw) ? SOURCE_SHORT_NAMES[raw] : raw;
+  return Object.prototype.hasOwnProperty.call(SOURCE_SHORT_NAMES, raw)
+    ? SOURCE_SHORT_NAMES[raw]
+    : raw;
 }
 
 /**
