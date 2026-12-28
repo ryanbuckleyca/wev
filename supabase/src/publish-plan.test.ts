@@ -6,6 +6,7 @@ import {
   expectedDigest,
   expectedRows,
   planTable,
+  prodLookalike,
   removalProblem,
   rowsBefore,
   untilAnswered,
@@ -134,4 +135,15 @@ test("asks again after a gateway timeout, but not after a real error", async () 
     untilAnswered(silent, { limitMs: 0, waitMs: 0 }),
     /No answer from the database/,
   );
+});
+
+test("refuses staging settings that point at prod", () => {
+  const prod = "https://prodref.supabase.co";
+  assert.match(
+    prodLookalike("staging", "https://PRODREF.supabase.co/", prod) ?? "",
+    /point at prod/,
+  );
+  assert.equal(prodLookalike("staging", "https://stagingref.supabase.co", prod), null);
+  assert.equal(prodLookalike("prod", prod, prod), null);
+  assert.equal(prodLookalike("staging", prod, undefined), null);
 });

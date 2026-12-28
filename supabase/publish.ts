@@ -25,6 +25,7 @@ import {
   rowsBefore,
   type Fingerprints,
   planTable,
+  prodLookalike,
   PUBLISHED_TABLES,
   removalProblem,
   type RowHashes,
@@ -105,6 +106,14 @@ function connectTarget(target: Target) {
       : !isLocalDatabaseUrl(connection.url);
   if (!valid)
     throw new Error(`${connection.url} is not the ${target} database`);
+  // A label is not enough: staging settings holding prod's address and key
+  // would publish to prod without its YES or its backup.
+  const prodFile = path.join(ROOT, ".env.production");
+  const prodUrl = fs.existsSync(prodFile)
+    ? parse(fs.readFileSync(prodFile)).SUPABASE_URL
+    : undefined;
+  const problem = prodLookalike(target, connection.url, prodUrl);
+  if (problem) throw new Error(problem);
   return connection;
 }
 

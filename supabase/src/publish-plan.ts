@@ -115,6 +115,21 @@ export function expectedDigest(
   return createHash("md5").update(text).digest("hex");
 }
 
+/**
+ * Why a non-prod target must be refused, or null: its address is prod's
+ * (from .env.production), so publishing would skip prod's YES and backup.
+ */
+export function prodLookalike(
+  target: string,
+  targetUrl: string,
+  prodUrl: string | undefined,
+): string | null {
+  if (target === "prod" || !prodUrl?.trim()) return null;
+  const host = (url: string) => new URL(url.trim()).host.toLowerCase();
+  if (host(targetUrl) !== host(prodUrl)) return null;
+  return `The ${target} settings point at prod (${host(targetUrl)}). Publish to prod with npm run publish:prod.`;
+}
+
 const GUARDED_TABLES = ["jobs", "organizations"];
 
 /**
