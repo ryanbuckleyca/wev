@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
   editedSincePublish,
+  expectedDigest,
   planTable,
   removalProblem,
   untilAnswered,
@@ -25,8 +27,29 @@ test("notices rows edited, added or deleted on the target", () => {
     editedSincePublish(
       { same: "1", edited: "1", deleted: "1" },
       { same: "1", edited: "2", added: "1" },
+      { same: "1", edited: "1", deleted: "1" },
     ),
     ["edited", "added", "deleted"],
+  );
+});
+
+test("rows a publish committed before main recorded it are not edits", () => {
+  assert.deepEqual(
+    editedSincePublish(
+      { changed: "1", removed: "1" },
+      { changed: "2", added: "1" },
+      { changed: "2", added: "1" },
+    ),
+    [],
+  );
+});
+
+test("expects the target to hash like main plus the rows it keeps", () => {
+  const md5 = (text: string) => createHash("md5").update(text).digest("hex");
+  assert.equal(expectedDigest({}, {}, []), md5(""));
+  assert.equal(
+    expectedDigest({ b: "2", a: "1", B: "3" }, { a: "x", c: "4" }, ["c"]),
+    md5("B:3,a:1,b:2,c:4"),
   );
 });
 

@@ -1,5 +1,8 @@
 import { resetAndSeedDatabase } from "@supabase/seeder";
-import { isTestDatabaseUrl } from "@supabase/test-database";
+import {
+  isTestDatabaseUrl,
+  keepTestDatabase,
+} from "@supabase/test-database";
 import { config as loadEnv } from "dotenv";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,10 +15,12 @@ function loadEnvironmentVariables() {
   const envPath = path.join(rootDir, ".env");
   const envTestPath = path.join(rootDir, ".env.test");
 
-  loadEnv({ path: envPath });
-  if (fs.existsSync(envTestPath)) {
-    loadEnv({ path: envTestPath, override: true });
-  }
+  keepTestDatabase(() => {
+    loadEnv({ path: envPath });
+    if (fs.existsSync(envTestPath)) {
+      loadEnv({ path: envTestPath, override: true });
+    }
+  });
 }
 
 /**

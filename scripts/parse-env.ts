@@ -71,7 +71,10 @@ export function findRepoRoot(start: string = process.cwd()): string {
   return path.resolve(start);
 }
 
-/** Load production credentials from `.env.production` only (never from `.env`). */
+/**
+ * Load production credentials from `.env.production` only: never from `.env`,
+ * and over any already in the shell, so prod is always what it names.
+ */
 export function loadProductionEnvOnly(root: string = process.cwd()): void {
   const prodPath = path.join(root, ".env.production");
   if (!fs.existsSync(prodPath)) {
@@ -80,7 +83,7 @@ export function loadProductionEnvOnly(root: string = process.cwd()): void {
     );
     process.exit(1);
   }
-  loadEnv({ path: prodPath });
+  loadEnv({ path: prodPath, override: true });
 }
 
 /** Load repo `.env`, optionally layered with staging or production files. */

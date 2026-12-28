@@ -645,6 +645,8 @@ def parse_args():
             "One API:     npm run scrape:local -- --source serpapi"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        # scripts/scrape-prod.ts reads these options by their full names.
+        allow_abbrev=False,
     )
     parser.add_argument(
         "--env",

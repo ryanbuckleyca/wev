@@ -27,7 +27,7 @@
     "backup": "npx tsx supabase/backup.ts",
     "backup:local": "npx tsx supabase/backup.ts local",
     "backup:prod": "npx tsx supabase/backup.ts prod",
-    "backup:check": "npx tsx scripts/test-db.ts run -- npx tsx supabase/backup.ts check && npm run test:db:reset",
+    "backup:check": "npx tsx scripts/test-db.ts run -- npx tsx supabase/backup.ts check",
     "build": "dotenv -e .env -- npm run build -w wev-bulletin",
     "check:links": "npx tsx scripts/check-links.ts",
     "cleanup:duplicates": "cd wev-scraper && ./venv/bin/python -m scripts.cleanup_job_duplicates",

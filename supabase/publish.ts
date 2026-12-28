@@ -21,6 +21,7 @@ import { findRepoRoot } from "../scripts/parse-env";
 import {
   type Answer,
   editedSincePublish,
+  expectedDigest,
   type Fingerprints,
   planTable,
   PUBLISHED_TABLES,
@@ -317,7 +318,10 @@ async function main(): Promise<void> {
     const plan = planTable(table, local.rows, remote.rows);
     plans.push(plan);
     targetRows[table] = Object.keys(remote.rows).length;
-    if (plan.extra.length === 0) expected[table] = local.digest;
+    expected[table] = expectedDigest(local.rows, remote.rows, plan.extra);
+    if (plan.extra.length === 0 && expected[table] !== local.digest) {
+      throw new Error(`${table}: the expected digest does not match main's`);
+    }
 
     const { data: state, error } = await mainDb
       .from("publish_state")
@@ -330,6 +334,7 @@ async function main(): Promise<void> {
     const edited = editedSincePublish(
       state.row_hashes as RowHashes,
       remote.rows,
+      local.rows,
     );
     if (edited.length > 0) {
       const names = await describeRows([mainDb, targetDb], table, edited);
