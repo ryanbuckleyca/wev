@@ -83,6 +83,22 @@ describe('JobCard', () => {
     expect(screen.getByText('$90,000 – $110,000')).toBeVisible();
   });
 
+  it('shows every place of a job in several cities', () => {
+    mockUseRouter.mockReturnValue(mockRouter() as never);
+    const job = {
+      ...defaultJob,
+      location_municipalities: ['Vancouver', 'Edmonton', 'Surrey'],
+      location_provinces: ['BC', 'AB', 'BC'],
+    };
+
+    const { unmount } = renderJobCard({ job });
+    expect(screen.getByText('Vancouver, BC · Edmonton, AB · Surrey, BC')).toBeVisible();
+    unmount();
+
+    renderJobCard({ job, initialExpanded: false });
+    expect(screen.getByText(/Vancouver, BC \+ 2 more/)).toBeVisible();
+  });
+
   it('shows a bookmark button and a collapse button', () => {
     mockUseRouter.mockReturnValue(mockRouter() as never);
 

@@ -3,6 +3,7 @@ import type { JobMatchData, JobPosting } from '@/lib/supabase';
 import { toAnnual } from '@/lib/compensation/helpers';
 import { parseDateMs } from '@/lib/date-utils';
 import { POSTED_WITHIN_DAYS } from './constants';
+import { jobPlaces } from './job-places';
 import { matchesSourceSelection } from './source-brands';
 
 export const POSTED_WITHIN_FILTER_OPTIONS = [
@@ -104,8 +105,18 @@ export function filterJobs(jobs: JobPosting[], filters: BulletinFilters): JobPos
 
     const bypassLocation = explicitlySeekingRemote && job.work_type === 'remote';
 
-    if (!bypassLocation && !matchesSelection(job.province, filters.selectedProvinces)) return false;
-    if (!bypassLocation && !matchesSelection(job.municipality, filters.selectedMunicipalities))
+    const places = jobPlaces(job);
+    if (
+      !bypassLocation &&
+      filters.selectedProvinces.length > 0 &&
+      !places.some((p) => matchesSelection(p.province, filters.selectedProvinces))
+    )
+      return false;
+    if (
+      !bypassLocation &&
+      filters.selectedMunicipalities.length > 0 &&
+      !places.some((p) => matchesSelection(p.municipality, filters.selectedMunicipalities))
+    )
       return false;
 
     return true;

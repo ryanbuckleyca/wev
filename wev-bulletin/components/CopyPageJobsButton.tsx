@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { JobPosting } from '@/lib/supabase';
 import { formatCompensation } from '@/lib/compensation/helpers';
+import { jobWhere } from '@/lib/bulletin/job-places';
 import Button from './Button';
 
 function formatDate(dateString: string, locale?: string): string {
@@ -59,7 +60,7 @@ function formatJobsAsText(
       const lines = [
         `${t('jobCard.who')} ${job.organization}`,
         `${t('jobCard.what')} ${job.job_title}`,
-        `${t('jobCard.where')} ${job.location || t('jobCard.nA')}`,
+        `${t('jobCard.where')} ${jobWhere(job) || t('jobCard.nA')}`,
         ...(job.summary ? [`${t('jobCard.why')} ${job.summary}`] : []),
         `${t('jobCard.when')} ${t('jobCard.posted')} ${formatDate(job.date_posted, locale)}`,
         `${t('jobCard.howMuch')} ${formatHowMuch(job, t, locale)}`,
@@ -90,7 +91,7 @@ function formatJobsAsHTML(
       const lines = [
         `<b>${t('jobCard.who')}</b> ${escapeHtml(job.organization)}`,
         `<b>${t('jobCard.what')}</b> ${what}`,
-        `<b>${t('jobCard.where')}</b> ${escapeHtml(job.location || t('jobCard.nA'))}`,
+        `<b>${t('jobCard.where')}</b> ${escapeHtml(jobWhere(job) || t('jobCard.nA'))}`,
         ...(job.summary ? [`<b>${t('jobCard.why')}</b> ${escapeHtml(job.summary)}`] : []),
         `<b>${t('jobCard.when')}</b> ${t('jobCard.posted')} ${escapeHtml(formatDate(job.date_posted, locale))}`,
         `<b>${t('jobCard.howMuch')}</b> ${escapeHtml(formatHowMuch(job, t, locale))}`,

@@ -118,6 +118,46 @@ export type Database = {
         };
         Relationships: [];
       };
+      job_locations: {
+        Row: {
+          is_primary: boolean;
+          job_id: string;
+          place_key: string;
+        };
+        Insert: {
+          is_primary?: boolean;
+          job_id: string;
+          place_key: string;
+        };
+        Update: {
+          is_primary?: boolean;
+          job_id?: string;
+          place_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'job_locations_job_id_fkey';
+            columns: ['job_id'];
+            isOneToOne: false;
+            referencedRelation: 'jobs';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'job_locations_job_id_fkey';
+            columns: ['job_id'];
+            isOneToOne: false;
+            referencedRelation: 'matched_jobs';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'job_locations_place_key_fkey';
+            columns: ['place_key'];
+            isOneToOne: false;
+            referencedRelation: 'places';
+            referencedColumns: ['key'];
+          },
+        ];
+      };
       job_match_recalc_queue: {
         Row: {
           attempts: number;
@@ -356,6 +396,8 @@ export type Database = {
           listing_url: string;
           lng: number | null;
           location: string | null;
+          location_municipalities: string[];
+          location_provinces: string[];
           max_value: number | null;
           min_value: number | null;
           municipality: string | null;
@@ -365,8 +407,10 @@ export type Database = {
           province: string | null;
           qualifications: Json | null;
           scraped_at: string;
+          search_municipalities: string[] | null;
           search_municipality: string | null;
           search_province: string | null;
+          search_provinces: string[] | null;
           skill_details: Json | null;
           skill_embedding: unknown;
           skill_phrase_embedding: unknown;
@@ -408,6 +452,8 @@ export type Database = {
           listing_url: string;
           lng?: number | null;
           location?: string | null;
+          location_municipalities?: string[];
+          location_provinces?: string[];
           max_value?: number | null;
           min_value?: number | null;
           municipality?: string | null;
@@ -417,8 +463,10 @@ export type Database = {
           province?: string | null;
           qualifications?: Json | null;
           scraped_at?: string;
+          search_municipalities?: string[] | null;
           search_municipality?: string | null;
           search_province?: string | null;
+          search_provinces?: string[] | null;
           skill_details?: Json | null;
           skill_embedding?: unknown;
           skill_phrase_embedding?: unknown;
@@ -460,6 +508,8 @@ export type Database = {
           listing_url?: string;
           lng?: number | null;
           location?: string | null;
+          location_municipalities?: string[];
+          location_provinces?: string[];
           max_value?: number | null;
           min_value?: number | null;
           municipality?: string | null;
@@ -469,8 +519,10 @@ export type Database = {
           province?: string | null;
           qualifications?: Json | null;
           scraped_at?: string;
+          search_municipalities?: string[] | null;
           search_municipality?: string | null;
           search_province?: string | null;
+          search_provinces?: string[] | null;
           skill_details?: Json | null;
           skill_embedding?: unknown;
           skill_phrase_embedding?: unknown;
@@ -671,6 +723,33 @@ export type Database = {
           values_raw?: string[] | null;
           values_source_url?: string | null;
           website?: string | null;
+        };
+        Relationships: [];
+      };
+      places: {
+        Row: {
+          geocode_accuracy_type: string | null;
+          key: string;
+          lat: number | null;
+          lng: number | null;
+          municipality: string | null;
+          province: string | null;
+        };
+        Insert: {
+          geocode_accuracy_type?: string | null;
+          key: string;
+          lat?: number | null;
+          lng?: number | null;
+          municipality?: string | null;
+          province?: string | null;
+        };
+        Update: {
+          geocode_accuracy_type?: string | null;
+          key?: string;
+          lat?: number | null;
+          lng?: number | null;
+          municipality?: string | null;
+          province?: string | null;
         };
         Relationships: [];
       };
@@ -1052,6 +1131,8 @@ export type Database = {
           listing_url: string | null;
           lng: number | null;
           location: string | null;
+          location_municipalities: string[] | null;
+          location_provinces: string[] | null;
           match_score: number | null;
           max_value: number | null;
           min_value: number | null;
@@ -1067,8 +1148,10 @@ export type Database = {
           province: string | null;
           qualifications: Json | null;
           scraped_at: string | null;
+          search_municipalities: string[] | null;
           search_municipality: string | null;
           search_province: string | null;
+          search_provinces: string[] | null;
           skill_details: Json | null;
           skill_embedding: unknown;
           skill_phrase_embedding: unknown;
@@ -1107,6 +1190,17 @@ export type Database = {
       };
     };
     Functions: {
+      add_job_location: {
+        Args: {
+          p_accuracy?: string;
+          p_job_id: string;
+          p_lat?: number;
+          p_lng?: number;
+          p_municipality: string;
+          p_province: string;
+        };
+        Returns: string;
+      };
       annualize_v1: {
         Args: { actual_hours_per_week?: number; amount: number; unit: string };
         Returns: number;
@@ -1204,6 +1298,23 @@ export type Database = {
         Returns: Json;
       };
       is_valid_cv_import_metadata: { Args: { payload: Json }; Returns: boolean };
+      job_location_score: {
+        Args: {
+          p_job_accuracy_type: string;
+          p_job_id: string;
+          p_job_lat: number;
+          p_job_lng: number;
+          p_job_municipality: string;
+          p_job_province: string;
+          p_job_work_type: string;
+          p_user_lat: number;
+          p_user_lng: number;
+          p_user_municipality: string;
+          p_user_province: string;
+          p_user_work_types: string[];
+        };
+        Returns: number;
+      };
       location_score_for_pair: {
         Args: {
           p_job_accuracy_type: string;
@@ -1243,6 +1354,10 @@ export type Database = {
           };
       normalize_org_name: { Args: { p_name: string }; Returns: string };
       normalize_org_names: { Args: { p_names: string[] }; Returns: string[] };
+      place_key: {
+        Args: { p_municipality: string; p_province: string };
+        Returns: string;
+      };
       process_job_match_recalc_queue: {
         Args: {
           p_attempts_max?: number;
@@ -1287,6 +1402,7 @@ export type Database = {
           term: string;
         }[];
       };
+      search_terms: { Args: { p_values: string[] }; Returns: string[] };
       show_limit: { Args: never; Returns: number };
       show_trgm: { Args: { '': string }; Returns: string[] };
       try_parse_job_date_posted: { Args: { p_date: string }; Returns: string };

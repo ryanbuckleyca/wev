@@ -19,6 +19,9 @@ export interface JobPosting {
   location: string;
   municipality: string | null;
   province: string | null;
+  /** Every place the job is in, main place first (see lib/bulletin/job-places.ts). */
+  location_municipalities?: (string | null)[] | null;
+  location_provinces?: (string | null)[] | null;
   work_type: 'remote' | 'hybrid' | 'office';
   date_posted: string;
   close_date: string | null;

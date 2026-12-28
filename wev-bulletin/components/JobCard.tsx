@@ -6,6 +6,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { JobPosting, JobMatchData } from '@/lib/supabase';
 import type { Profile } from '@/lib/supabase/profiles';
 import { parseDateString } from '@/lib/date-utils';
+import { jobPlaces, placeLabel } from '@/lib/bulletin/job-places';
 import CardFooter from './CardFooter';
 import Collapsible from './Collapsible';
 import MatchDetailsTooltip from './MatchDetailsTooltip';
@@ -104,7 +105,11 @@ export default function JobCard({
   const getCardSummary = useCallback(() => {
     const title =
       job.job_title.length > 25 ? job.job_title.substring(0, 25) + '...' : job.job_title;
-    const location = job.location || t('jobCard.remote');
+    const places = jobPlaces(job);
+    const location =
+      places.length > 1
+        ? t('jobCard.morePlaces', { place: placeLabel(places[0]), count: places.length - 1 })
+        : job.location || t('jobCard.remote');
     const dateStr = parseDateString(job.date_posted).toLocaleDateString(dateLocale, {
       month: 'short',
       day: 'numeric',

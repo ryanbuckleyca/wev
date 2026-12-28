@@ -3,6 +3,7 @@
 import NextLink from 'next/link';
 import { type JobPosting } from '@/lib/supabase';
 import { formatCompensation } from '@/lib/compensation/helpers';
+import { jobWhere } from '@/lib/bulletin/job-places';
 
 interface JobCardDetailsProps {
   job: JobPosting;
@@ -38,7 +39,7 @@ export default function JobCardDetails({ job, locale, t, formatDate }: JobCardDe
       </div>
       <div className="job-detail-line">
         <span className="job-label">{t('jobCard.where')} </span>
-        <span className="job-value">{job.location || t('jobCard.nA')}</span>
+        <span className="job-value">{jobWhere(job) || t('jobCard.nA')}</span>
         <br />
       </div>
       {job.summary && (

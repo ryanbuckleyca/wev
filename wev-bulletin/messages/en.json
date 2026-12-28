@@ -354,6 +354,7 @@
   "jobCard": {
     "remote": "Remote",
     "nA": "N/A",
+    "morePlaces": "{place} + {count} more",
     "posted": "Posted",
     "who": "Who:",
     "what": "What:",

@@ -27,6 +27,8 @@ export const PUBLISHED_TABLES: Record<string, { removable: boolean }> = {
   job_skills: { removable: true },
   job_skill_phrases: { removable: true },
   scrape_runs: { removable: false },
+  places: { removable: false },
+  job_locations: { removable: true },
 };
 
 export function planTable(

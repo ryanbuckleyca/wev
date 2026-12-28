@@ -38,7 +38,13 @@ const TABLES = Object.keys(PUBLISHED_TABLES);
 /** Rows per upload: few where rows carry long texts or embeddings. */
 const CHUNK = 100;
 const SMALL_ROW_CHUNK = 2000;
-const SMALL_ROW_TABLES = ["job_sightings", "job_skills", "job_skill_phrases"];
+const SMALL_ROW_TABLES = [
+  "job_sightings",
+  "job_skills",
+  "job_skill_phrases",
+  "places",
+  "job_locations",
+];
 
 type Options = {
   target: Target;

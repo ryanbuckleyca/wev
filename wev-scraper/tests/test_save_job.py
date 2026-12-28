@@ -112,6 +112,47 @@ def test_near_duplicate_link_is_logged_as_recorded_only_when_saved(mock_sb, mock
 
 
 @patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_other_office")
+@patch("utils.db._find_confident_near_duplicate", return_value=None)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_another_office_adds_its_place_instead_of_a_row(mock_sb, mock_row, mock_find, mock_near, mock_office, mock_env):
+    """The same posting in another city adds the city to the job and records the link."""
+    job = {**_make_job(), "municipality": "Laval", "province": "QC", "lat": 45.6, "lng": -73.7}
+    mock_office.return_value = {"id": "existing-office", "listing_url": "https://ecoworks.eco.ca/jobs/111"}
+    tables = {}
+    mock_sb.table.side_effect = lambda name: tables.setdefault(name, MagicMock(name=name))
+    from utils.db import save_job
+
+    assert save_job(job, "source-id") == ("skipped", None)
+    name, args = mock_sb.rpc.call_args.args
+    assert name == "add_job_location"
+    assert args["p_job_id"] == "existing-office"
+    assert (args["p_municipality"], args["p_province"], args["p_lat"]) == ("Laval", "QC", 45.6)
+    assert tables["job_sightings"].upsert.call_args.args[0]["job_id"] == "existing-office"
+    for table in tables.values():
+        table.insert.assert_not_called()
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_other_office", return_value={"id": "existing-office"})
+@patch("utils.db._find_confident_near_duplicate", return_value=None)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_another_office_is_inserted_when_its_place_cannot_be_added(
+    mock_sb, mock_row, mock_find, mock_near, mock_office, mock_env
+):
+    """Fail open: the posting is inserted if adding its place fails."""
+    mock_sb.rpc.side_effect = RuntimeError("db blip")
+    mock_sb.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[{"id": "inserted"}])
+    from utils.db import save_job
+
+    assert save_job(_make_job(), "source-id") == ("added", "inserted")
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
 @patch("utils.db._find_confident_near_duplicate", side_effect=RuntimeError("db blip"))
 @patch("utils.db._find_existing_job", return_value=None)
 @patch("utils.db._job_row", return_value={"job_title": "Test Job"})
