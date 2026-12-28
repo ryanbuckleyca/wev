@@ -116,7 +116,7 @@ def get_supabase_settings() -> SupabaseSettings:
     """Return the Supabase credentials: main (local) or staging, never production."""
     url = _strip_trailing_slash(get_env("SUPABASE_URL"))
     secret_key = get_env("SUPABASE_SECRET_KEY") or ""
-    if is_truthy_env("USE_PROD_DB") or PROD_PROJECT_REF in url:
+    if is_truthy_env("USE_PROD_DB") or PROD_PROJECT_REF in url.lower():
         raise ValueError(PROD_IS_PUBLISHED)
     if not url or not secret_key:
         raise ValueError("SUPABASE_URL or SUPABASE_SECRET_KEY not set")

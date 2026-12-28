@@ -386,7 +386,7 @@ def main(argv=None):
     args = _parse_args(argv)
     if args.review_only:
         _log("=" * 70)
-        _log("MANUAL REVIEW ONLY (PROD)")
+        _log("MANUAL REVIEW ONLY")
         _log("=" * 70)
         _run_manual_review()
         return
@@ -394,7 +394,7 @@ def main(argv=None):
     limit = org_batch_limit() if args.limit is None else args.limit
 
     _log("=" * 70)
-    _log("PROCESSING UNPROCESSED ORGS + JOBS (PROD)")
+    _log("PROCESSING UNPROCESSED ORGS + JOBS")
     _log("=" * 70)
 
     _, unprocessed_jobs = fetch_unprocessed_jobs()
