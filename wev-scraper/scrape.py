@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
-from settings import load_env_file
+from settings import ensure_env_loaded, load_env_file
 from utils.prod_env import (
     refuse_prod,
     resolve_staging_env_path,
@@ -722,6 +722,8 @@ def run_headcount_canada_download() -> int:
     Kept as a subprocess so the downloader can also be run on its own, and
     so this call is easy to remove from scrape later.
     """
+    # The root .env may hide wev-scraper/.env; the downloader reads both, so check both.
+    ensure_env_loaded()
     if not (os.environ.get("HEADCOUNTLABS_API_KEY") or "").strip():
         _log("Skipping Headcount Canada archive download: HEADCOUNTLABS_API_KEY not set.")
         return 0

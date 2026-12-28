@@ -36,6 +36,7 @@ import re
 import sys
 import tempfile
 import time
+import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -135,8 +136,21 @@ def load_state(data_dir: Path) -> dict[str, Any]:
 
 
 def _tmp_path(path: Path) -> Path:
-    """Return the sibling temp path a file is written to before replace()."""
-    return path.with_suffix(path.suffix + ".tmp")
+    """Return a sibling temp path, unique to this writer, used before replace()."""
+    return path.with_name(f"{path.name}.{os.getpid()}-{uuid.uuid4().hex[:8]}.tmp")
+
+
+def _unused_path(path: Path) -> Path:
+    """Return path, or path with -2, -3… added, so a new archive file never replaces another."""
+    if not path.exists():
+        return path
+    stem, suffixes = path.name.split(".", 1)
+    index = 2
+    while True:
+        candidate = path.with_name(f"{stem}-{index}.{suffixes}")
+        if not candidate.exists():
+            return candidate
+        index += 1
 
 
 def write_text_atomic(path: Path, text: str) -> None:
@@ -252,9 +266,13 @@ def iter_json_array(text_fp: io.TextIOBase) -> Iterator[Any]:
 
 
 def iter_jobs_from_text_stream(
-    text_fp: io.TextIOBase, *, json_array: bool
+    text_fp: io.TextIOBase, *, json_array: bool, strict: bool = False
 ) -> Iterator[dict[str, Any]]:
-    """Yield job objects from a JSON array or JSONL text stream."""
+    """Yield job objects from a JSON array or JSONL text stream.
+
+    strict raises on a damaged JSONL row instead of skipping it; downloaded
+    exports use it so a pull never moves its checkpoint past a lost job.
+    """
     if json_array:
         for item in iter_json_array(text_fp):
             if isinstance(item, dict):
@@ -266,7 +284,9 @@ def iter_jobs_from_text_stream(
             continue
         try:
             record = json.loads(line, strict=False)
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as exc:
+            if strict:
+                raise ValueError(f"Damaged JSONL row in export: {exc}") from exc
             continue
         if isinstance(record, dict):
             yield record
@@ -278,7 +298,9 @@ def _is_json_array_name(name: str) -> bool:
     return lower.endswith(".json") and not lower.endswith(".jsonl")
 
 
-def iter_jobs_from_binary(raw_fp: Any, *, name: str) -> Iterator[dict[str, Any]]:
+def iter_jobs_from_binary(
+    raw_fp: Any, *, name: str, strict: bool = False
+) -> Iterator[dict[str, Any]]:
     """Yield job objects from one dump file handle."""
     lower = name.lower()
     gzipped = lower.endswith(".gz")
@@ -286,13 +308,15 @@ def iter_jobs_from_binary(raw_fp: Any, *, name: str) -> Iterator[dict[str, Any]]
     text_fp = io.TextIOWrapper(payload, encoding="utf-8", errors="replace")
     try:
         yield from iter_jobs_from_text_stream(
-            text_fp, json_array=_is_json_array_name(lower[:-3] if gzipped else lower)
+            text_fp,
+            json_array=_is_json_array_name(lower[:-3] if gzipped else lower),
+            strict=strict,
         )
     finally:
         text_fp.detach()
 
 
-def iter_jobs_from_path(path: Path) -> Iterator[dict[str, Any]]:
+def iter_jobs_from_path(path: Path, *, strict: bool = False) -> Iterator[dict[str, Any]]:
     """Yield job objects from a dump file or zip archive."""
     name = path.name.lower()
     if name.endswith(".zip"):
@@ -302,10 +326,10 @@ def iter_jobs_from_path(path: Path) -> Iterator[dict[str, Any]]:
                 if not lower.endswith((".json", ".jsonl", ".jsonl.gz")):
                     continue
                 with archive.open(member) as handle:
-                    yield from iter_jobs_from_binary(handle, name=member)
+                    yield from iter_jobs_from_binary(handle, name=member, strict=strict)
         return
     with path.open("rb") as handle:
-        yield from iter_jobs_from_binary(handle, name=path.name)
+        yield from iter_jobs_from_binary(handle, name=path.name, strict=strict)
 
 
 def iter_baseline_sources(data_dir: Path) -> Iterator[Path]:
@@ -536,8 +560,11 @@ def api_key() -> str:
 
 
 def base_url() -> str:
-    """Return the Headcount API base URL."""
-    return (os.environ.get("HEADCOUNTLABS_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+    """Return the Headcount API base URL, which must use HTTPS."""
+    url = (os.environ.get("HEADCOUNTLABS_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+    if urlsplit(url).scheme != "https":
+        raise RuntimeError(f"HEADCOUNTLABS_BASE_URL must start with https:// (got {url!r}).")
+    return url
 
 
 def request_headers(url: str) -> dict[str, str]:
@@ -546,7 +573,8 @@ def request_headers(url: str) -> dict[str, str]:
         "User-Agent": BROWSER_USER_AGENT,
         "Accept": "application/json",
     }
-    if urlsplit(url).netloc == urlsplit(base_url()).netloc:
+    target = urlsplit(url)
+    if target.scheme == "https" and target.netloc == urlsplit(base_url()).netloc:
         headers["Authorization"] = f"Bearer {api_key()}"
     return headers
 
@@ -576,6 +604,8 @@ class HeadcountClient:
     def _request(self, method: str, path: str, **kwargs) -> requests.Response:
         """Send one API request, retrying 429/503 with bounded backoff."""
         url = path if path.startswith("http") else f"{base_url()}{path}"
+        if urlsplit(url).scheme != "https":
+            raise RuntimeError(f"Refusing a non-HTTPS Headcount URL: {url}")
         headers = request_headers(url)
         last_error: Exception | None = None
         for attempt in range(1, 5):
@@ -792,7 +822,7 @@ class HeadcountClient:
 def iter_export_jobs(paths: Iterable[Path]) -> Iterable[dict[str, Any]]:
     """Yield job objects from downloaded export JSONL files."""
     for path in paths:
-        yield from iter_jobs_from_path(path)
+        yield from iter_jobs_from_path(path, strict=True)
 
 
 def save_new_jobs(
@@ -808,25 +838,29 @@ def save_new_jobs(
     dropped_ids = dropped if dropped is not None else set()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = _tmp_path(out_path)
-    with gzip.open(tmp_path, "wt", encoding="utf-8") as handle:
-        seen_this_pull: set[str] = set()
-        for record in records:
-            job_id = str(record.get("job_id") or "").strip().lower()
-            if not job_id or job_id in known or job_id in seen_this_pull:
-                skipped += 1
-                continue
-            if unusable_description_reason(record):
-                skipped += 1
-                known.add(job_id)
-                dropped_ids.add(job_id)
+    try:
+        with gzip.open(tmp_path, "wt", encoding="utf-8") as handle:
+            seen_this_pull: set[str] = set()
+            for record in records:
+                job_id = str(record.get("job_id") or "").strip().lower()
+                if not job_id or job_id in known or job_id in seen_this_pull:
+                    skipped += 1
+                    continue
+                if unusable_description_reason(record):
+                    skipped += 1
+                    known.add(job_id)
+                    dropped_ids.add(job_id)
+                    seen_this_pull.add(job_id)
+                    continue
+                stored = dict(record)
+                stored["job_id"] = job_id
+                handle.write(json.dumps(stored, ensure_ascii=False) + "\n")
                 seen_this_pull.add(job_id)
-                continue
-            stored = dict(record)
-            stored["job_id"] = job_id
-            handle.write(json.dumps(stored, ensure_ascii=False) + "\n")
-            seen_this_pull.add(job_id)
-            known.add(job_id)
-            kept += 1
+                known.add(job_id)
+                kept += 1
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     if kept == 0:
         tmp_path.unlink(missing_ok=True)
     else:
@@ -1002,7 +1036,7 @@ def refresh_missing_source_data(
 
     dropped_ids = dropped if dropped is not None else load_dropped_job_ids(data_dir)
     stamp = (now or utc_now()).strftime("%Y%m%dT%H%M%SZ")
-    new_path = jobs_dir(data_dir) / f"{stamp}-canada-source-data.jsonl.gz"
+    new_path = _unused_path(jobs_dir(data_dir) / f"{stamp}-canada-source-data.jsonl.gz")
     updated_total = 0
     kept_total = 0
     with tempfile.TemporaryDirectory(prefix="headcount-canada-refresh-") as tmp:
@@ -1303,7 +1337,7 @@ def download_canada_jobs(
         return summary
 
     pull_stamp = started.strftime("%Y%m%dT%H%M%SZ")
-    jobs_path = jobs_dir(data_dir) / f"{pull_stamp}-canada.jsonl.gz"
+    jobs_path = _unused_path(jobs_dir(data_dir) / f"{pull_stamp}-canada.jsonl.gz")
     _log(f"Exporting {planned_total} Canada jobs since {first_seen_since}")
     with tempfile.TemporaryDirectory(prefix="headcount-canada-") as tmp:
         raw_dir = Path(tmp)

@@ -368,6 +368,46 @@ def test_save_new_jobs_leaves_no_partial_file_when_interrupted(tmp_path: Path):
     with pytest.raises(KeyboardInterrupt):
         save_new_jobs(records(), known=set(), out_path=out_path)
     assert not out_path.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_export_parsing_fails_on_a_damaged_row(tmp_path: Path):
+    """A damaged downloaded row fails the pull instead of being skipped silently."""
+    from scripts.download_headcount_canada import iter_export_jobs
+
+    path = tmp_path / "export.jsonl.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(json.dumps(_full_job("11111111-1111-4111-8111-111111111111")) + "\n")
+        handle.write('{"job_id": "broken\n')
+    with pytest.raises(ValueError, match="Damaged JSONL row"):
+        list(iter_export_jobs([path]))
+
+
+def test_new_archive_file_never_replaces_another(tmp_path: Path):
+    """Two pulls in the same second each keep their own file."""
+    from scripts.download_headcount_canada import _unused_path
+
+    first = tmp_path / "20261225T075143Z-canada.jsonl.gz"
+    first.write_text("a")
+    second = _unused_path(first)
+    assert second.name == "20261225T075143Z-canada-2.jsonl.gz"
+    second.write_text("b")
+    assert _unused_path(first).name == "20261225T075143Z-canada-3.jsonl.gz"
+
+
+def test_api_key_is_sent_only_over_https(monkeypatch):
+    """The bearer key never goes to an http:// URL, even on the API host."""
+    from scripts import download_headcount_canada as dl
+
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
+    monkeypatch.setenv("HEADCOUNTLABS_BASE_URL", "https://api.example.test")
+    assert "Authorization" in dl.request_headers("https://api.example.test/jobs")
+    assert "Authorization" not in dl.request_headers("http://api.example.test/jobs")
+    with pytest.raises(RuntimeError, match="non-HTTPS"):
+        HeadcountClient(session=MagicMock())._request("GET", "http://api.example.test/x")
+    monkeypatch.setenv("HEADCOUNTLABS_BASE_URL", "http://api.example.test")
+    with pytest.raises(RuntimeError, match="https"):
+        dl.base_url()
 
 
 def _response(status: int, payload: dict | None = None) -> MagicMock:

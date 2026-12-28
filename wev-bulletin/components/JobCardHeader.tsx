@@ -88,7 +88,7 @@ export default function JobCardHeader({
         {sourceLabel && (
           <Badge
             variant="outline"
-            className="px-2 font-medium text-muted-foreground"
+            className="px-2 font-medium text-muted-foreground max-w-[8rem] truncate inline-block"
             title={t('jobCard.source', { name: job.source ?? '' })}
           >
             {sourceLabel}
