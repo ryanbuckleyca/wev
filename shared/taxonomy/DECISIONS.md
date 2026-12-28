@@ -3,6 +3,102 @@
 Decisions about how employers are classified that keep coming up, with the
 reasons, so they aren't reopened without new evidence. Newest first.
 
+## Tim Hortons Foundation Camps is a weak yes: membership unknown (2026-12-27)
+
+**Decision.** Keep it as SSE, rated `weak_yes`, until we see its bylaws.
+
+**Why.** Most of its [board](https://timscamps.com/about-tims-camps/board-of-directors/)
+are Tim Hortons restaurant owners or company executives, but directors are not
+necessarily the members, so a board list does not settle it. Quebec's Social
+Economy Act asks for
+[democratic governance by the members](https://chantier.qc.ca/discover-social-economy/definition/?lang=en);
+the part we read does not say who the members must be. If the restaurant owners
+are members who elect the board democratically, it could pass. If the parent
+company appoints the directors or holds a controlling vote, we expect it to
+fail.
+
+## Indigenous governments and the businesses they own are not SSE (2026-12-27)
+
+**Decision.** First Nations and Band Councils, tribal councils, treaty and
+land-claim governments and Métis governments are EXCLUDED_NON_SSE, like any
+other government. So are businesses they own, as Crown corporations are.
+Independent Indigenous-led non-profits, co-ops, land trusts and stewardship
+societies with their own governing body stay eligible, including those founded
+by several Nations. So do Métis organizations that represent their members as
+registered non-profit societies with boards those members elect, unless their
+own constitution establishes them as a government. This is about governance
+form, not the worth of the work.
+
+**Why.** Section 1.2 of the governance document
+([Canadian_SSE_CED_Governance_Taxonomy_Unified-v6.docx](Canadian_SSE_CED_Governance_Taxonomy_Unified-v6.docx))
+already excluded public Indigenous governments, because SSE must be "autonomous
+from public-authority administration". The prompt and `governance.json` said the
+opposite. Version 6 adds the businesses they own. The First Nations of Quebec
+and Labrador Economic Development Commission also describes a social economy
+enterprise as independent of the state and the band council
+([portrait](https://cdepnql.org/wp-content/uploads/2019/09/portrait_economie_sociale_eng.pdf),
+note 15).
+
+**How the code applies it.** The INDIGENOUS GOVERNMENTS rule in
+`utils/governance_taxonomy.py`, two lines in `utils/sse_prompts.py`, and the
+GOV_3_2 scope note in `governance.json`. Eight organizations already marked SSE
+were changed by hand to EXCLUDED_NON_SSE in the local database: Stz'uminus First
+Nation, Tl'etinqox Government, Tŝilhqot'in National Government, Gwich'in Tribal
+Council, Nupqu, Canada North Environmental Services, Chu Cho Environmental and
+Métis Nation British Columbia, whose
+[constitution](https://www.mnbc.ca/wp-content/uploads/2026/08/1.-Constitution-Sept-2025-AGM.pdf)
+establishes a government.
+No other organization assessed before this date was assessed again.
+
+**Kept as SSE.** Historic Saugeen Métis, and the North Slave Métis Alliance: a
+non-profit society since 1996 whose members
+[elect its directors](https://www.nsma.net/post/nsma-election). The Alliance
+moved from GOV_3_2 to GOV_4_1. It began self-government talks with Canada in
+June 2026, so look again if an agreement is signed.
+
+## Fossil-fuel and pipeline work is not SSE, whoever owns it (2026-12-27)
+
+**Decision.** An organization that produces oil, natural gas, bitumen or coal,
+or sells construction, operation or maintenance services for oil and gas
+pipelines, wells or processing as a regular line of business, is
+EXCLUDED_NON_SSE. This holds for co-ops, non-profits and businesses owned by an
+Indigenous Nation, and when it also runs real environmental or community
+programs. Not excluded: renewable gas; cleanup after extraction; environmental
+or safety monitoring; training; groups that oppose or study fossil fuels; and a
+Nation or community that signed a benefits agreement or has a project on its
+land.
+
+**Why.** Our governance document
+([Canadian_SSE_CED_Governance_Taxonomy_Unified-v6.docx](Canadian_SSE_CED_Governance_Taxonomy_Unified-v6.docx))
+already decides it. Section 1.3, "Ecological, Labor & Anti-Oppressive
+Integrity": "entities engaged in environmental extraction, union suppression,
+or systemic exploitation are excluded regardless of legal incorporation"
+(citing Miller 2010 and RIPESS 2015). The prompt had narrowed that to
+"extractive co-ops". Care for the environment is part of the main definitions: the ILO's
+2022 resolution (para. 5) lists values "consistent with care for people and
+planet", and the RIPESS Charter includes "protecting the environment and
+biodiversity". RIPESS also calls to "aggressively phase out" fossil fuels
+([2014 recommendations](https://www.ripess.org/wp-content/uploads/2017/07/SSE_recommendations_post2015_SDGs_EN_with_endorsements.pdf),
+2.14). The climate evidence agrees: existing fossil fuel infrastructure alone,
+without additional abatement, would exceed the remaining carbon budget for
+1.5 °C ([IPCC 2023](https://www.ipcc.ch/report/ar6/syr/summary-for-policymakers/),
+B.5), and nearly 60% of oil and gas and 90% of coal must stay in the ground for
+an even chance of 1.5 °C
+([Welsby et al. 2021](https://www.nature.com/articles/s41586-021-03821-8)). None
+of these SSE sources names pipeline contractors: counting their work as
+"environmental extraction" is our reading, now written into version 6 of the
+document.
+
+**What raised it.** Simpcw Resources Group, owned by Simpcw First Nation, was
+rated a strong yes from its ecology page. It lists pipeline construction and
+maintenance among its services and, with Ledcor, returned about 192 km of the
+Trans Mountain pipeline to service.
+
+**How the code applies it.** Prompt rules in `utils/governance_taxonomy.py` and
+`utils/sse_prompts.py`. The model can still miss it, so a person correcting a
+stray case is expected. Organizations assessed before this date were not
+assessed again.
+
 ## Fossil-fuel employers are not "Environment & Circular Economy" (2026-12-18)
 
 **Decision.** Fossil oil, natural gas, bitumen, synthetic crude and coal
@@ -38,7 +134,7 @@ that chooses its own members ("board-governed" or "self-perpetuating"). Such a
 non-profit is not a social economy governance form in this taxonomy.
 
 **Why.** Our governance document
-([Canadian_SSE_CED_Governance_Taxonomy_Unified-v5.docx](Canadian_SSE_CED_Governance_Taxonomy_Unified-v5.docx))
+([Canadian_SSE_CED_Governance_Taxonomy_Unified-v6.docx](Canadian_SSE_CED_Governance_Taxonomy_Unified-v6.docx))
 already decides it. Under "Disqualification of Nominal or Top-Down Forms" it says
 that top-down non-profits governed by self-perpetuating boards, without an
 active voting membership or community accountability, fail the democratic

@@ -102,5 +102,8 @@ wev-scraper/data/attachments/
 backfill_work_type_*.csv
 wev-scraper/reviews/
 
+# Newsletter social drafts
+wev-newsletter/drafts/
+
 # Local Headcount Labs job dumps (keep out of git for now)
 wev-data/trad-jobs-data/

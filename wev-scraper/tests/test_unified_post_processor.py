@@ -523,7 +523,7 @@ def test_terms_are_written_only_from_a_posting_read_whole():
            "organizations": {"is_sse": True}}
     data = _build_update_data("all", {"benefits": [], "qualifications": []}, job)
     assert "benefits" not in data and "qualifications" not in data
-    # A long posting that fits (60,000 characters of text, not 8,000) is read whole.
+    # A long posting that fits (100,000 characters of text, not 8,000) is read whole.
     whole = {**job, "description": "<p>" + "x " * 20000 + "</p><p>Benefits: dental coverage.</p>"}
     data = _build_update_data("all", {"benefits": [{"label": "dental", "quote": "dental coverage"}],
                                       "qualifications": []}, whole)
@@ -758,4 +758,4 @@ def test_the_model_reads_posting_text_not_markup():
 def test_a_long_posting_is_read_to_the_end():
     from llm.unified_provider import UNIFIED_MAX_DESC_CHARS
 
-    assert UNIFIED_MAX_DESC_CHARS >= 60000
+    assert UNIFIED_MAX_DESC_CHARS >= 100000

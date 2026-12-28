@@ -169,6 +169,23 @@ describe('JobCard', () => {
     expect(screen.queryByRole('button', { name: SSE_LABEL })).not.toBeInTheDocument();
   });
 
+  it('shows admins where the job came from', () => {
+    mockUseRouter.mockReturnValue(mockRouter() as never);
+
+    renderJobCard({ isAdmin: true, job: { ...defaultJob, source: 'Eco Canada' } });
+
+    expect(screen.getByText('ecocan')).toBeVisible();
+    expect(screen.getByTitle('Found on Eco Canada')).toBeVisible();
+  });
+
+  it('does not show the source to non-admin users', () => {
+    mockUseRouter.mockReturnValue(mockRouter() as never);
+
+    renderJobCard({ job: { ...defaultJob, source: 'Eco Canada' } });
+
+    expect(screen.queryByText('ecocan')).not.toBeInTheDocument();
+  });
+
   it('shows the match score and value pills for a logged-in user with a match', () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

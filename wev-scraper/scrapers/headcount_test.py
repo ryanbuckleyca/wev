@@ -275,7 +275,7 @@ def test_build_list_params_canada_scoped(scraper_env):
     params = scraper.build_list_params()
     assert params["country"] == "CA"
     assert params["has_posting_url"] == "true"
-    assert params["include"] == "company"
+    assert params["include"] == "company,source_data"
 
 
 def test_loads_sample_path_without_api_key(monkeypatch, tmp_path):

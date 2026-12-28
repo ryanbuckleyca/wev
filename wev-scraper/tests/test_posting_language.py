@@ -114,7 +114,9 @@ def test_items_that_all_fail_the_checks_are_unknown_not_none_stated():
 
 
 def test_a_partial_read_leaves_language_required_for_the_backfill():
-    long_text = FRENCH + "\n" + ("Autres tâches connexes. " * 3000)
+    from llm.unified_provider import UNIFIED_MAX_DESC_CHARS
+
+    long_text = FRENCH + "\n" + ("Autres tâches connexes. " * ((UNIFIED_MAX_DESC_CHARS // 24) + 1))
     found = [{"language": "fr", "level": "required", "quote": "maîtrise du français à l'oral et à l'écrit"}]
     job = {"description": long_text, "language": "fr", "language_required": None}
     # It may have missed a language line in the part it did not read.

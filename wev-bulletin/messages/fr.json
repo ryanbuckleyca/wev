@@ -386,6 +386,7 @@
     "viewMatchDetails": "Voir les détails de la correspondance",
     "removeSseConfirm": "Retirer l'étiquette SSE de \"{title}\" chez {org} ?",
     "markSseConfirm": "Marquer \"{title}\" chez {org} comme un emploi d'économie solidaire ?",
+    "source": "Trouvé sur {name}",
     "roleAtOrg": "{title} chez {org}"
   },
   "buttons": {
