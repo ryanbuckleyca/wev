@@ -16,13 +16,14 @@ import SectorTooltip from './SectorTooltip';
 import GovernanceTooltip from './GovernanceTooltip';
 import { buttonVariants } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
+import { isCatalogueEditable } from '@/lib/catalogue';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProfile } from '@/contexts/ProfileContext';
 
 interface Props {
   org: OrgRecord;
   locale: string;
-  /** Admin edit URL; shown only when the signed-in user is an admin. */
+  /** Admin edit URL; shown only to an admin, on the main local database. */
   editHref?: string | null;
   editLabel?: string;
   sectorLabel?: string | null;
@@ -44,8 +45,8 @@ export default function OrganizationProfileHeader({
   const { profile } = useProfile();
 
   const isLoggedIn = Boolean(user);
-  const isAdmin = role === 'admin';
-  const editHref = isAdmin && editHrefForAdmin ? editHrefForAdmin : null;
+  const isEditor = role === 'admin' && isCatalogueEditable();
+  const editHref = isEditor && editHrefForAdmin ? editHrefForAdmin : null;
   const valueMatch =
     profile != null
       ? computeOrgValueMatch(profile.values_rated, org.values_list, org.values_rated)

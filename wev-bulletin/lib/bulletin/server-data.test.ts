@@ -19,6 +19,7 @@ const { mockQuery, mockSupabase } = vi.hoisted(() => {
     filter: vi.fn(),
     textSearch: vi.fn(),
     gte: vi.fn(),
+    or: vi.fn(),
     in: vi.fn(),
     is: vi.fn(),
     eq: vi.fn(),
@@ -33,6 +34,7 @@ const { mockQuery, mockSupabase } = vi.hoisted(() => {
     query.filter.mockReturnValue(query);
     query.textSearch.mockReturnValue(query);
     query.gte.mockReturnValue(query);
+    query.or.mockReturnValue(query);
     query.in.mockReturnValue(query);
     query.is.mockReturnValue(query);
     query.eq.mockReturnValue(query);
@@ -76,6 +78,7 @@ describe('server-data', () => {
     mockQuery.filter.mockReturnValue(mockQuery);
     mockQuery.textSearch.mockReturnValue(mockQuery);
     mockQuery.gte.mockReturnValue(mockQuery);
+    mockQuery.or.mockReturnValue(mockQuery);
     mockQuery.in.mockReturnValue(mockQuery);
     mockQuery.is.mockReturnValue(mockQuery);
     mockQuery.eq.mockReturnValue(mockQuery);

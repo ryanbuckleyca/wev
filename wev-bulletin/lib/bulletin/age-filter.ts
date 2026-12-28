@@ -1,4 +1,9 @@
-import { BULLETIN_MAX_AGE_DAYS, POSTED_WITHIN_DAYS, bulletinAgeCutoffIso } from './constants';
+import {
+  BULLETIN_MAX_AGE_DAYS,
+  POSTED_WITHIN_DAYS,
+  bulletinAgeCutoffIso,
+  bulletinToday,
+} from './constants';
 
 /**
  * Pure PostgREST query builders for the bulletin age + availability windows.
@@ -20,9 +25,14 @@ function daysAgoIso(days: number): string {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
 
-/** Hard {@link BULLETIN_MAX_AGE_DAYS} ceiling + optional tighter postedWithin window. */
+/** Leaves out jobs whose closing date has passed. Most jobs have none. */
+export function applyOpenJobsFilter(query: any) {
+  return query.or(`close_date.is.null,close_date.gte.${bulletinToday()}`);
+}
+
+/** Open jobs only, under the {@link BULLETIN_MAX_AGE_DAYS} ceiling + optional tighter postedWithin window. */
 export function applyBulletinAgeFilter(query: any, postedWithin: string) {
-  query = query.gte('date_posted', bulletinAgeCutoffIso());
+  query = applyOpenJobsFilter(query).gte('date_posted', bulletinAgeCutoffIso());
 
   const postedWithinDays = postedWithinToDays(postedWithin);
   if (postedWithinDays != null) {

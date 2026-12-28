@@ -162,13 +162,13 @@ describe('OrganizationDetailPage', () => {
     expect(screen.getByText('Test Org')).toBeInTheDocument();
     expect(screen.getByText('0 jobs')).toBeInTheDocument();
     expect(screen.getByText('noJobsForOrg')).toBeInTheDocument();
-    expect(screen.getByLabelText('jobsActivityLabel')).toBeInTheDocument();
+    expect(screen.queryByText('jobsActivityAll')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'pagination' })).not.toBeInTheDocument();
     expect(mockGetOrganizationJobs).toHaveBeenCalledWith({
       orgId: 12,
       page: 1,
       locale: 'en',
-      activityDays: 28,
+      activityDays: 42,
     });
   });
 

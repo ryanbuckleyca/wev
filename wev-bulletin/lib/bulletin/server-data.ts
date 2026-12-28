@@ -16,6 +16,7 @@ import { formatSearchQuery, normalizeLocation } from './search-utils';
 import { expandSourceFilterSelection } from './source-brands';
 import { expandSectorFilterIds } from '@/lib/sectors';
 import { MATCHED_JOB_VALUES_COLUMN, withMatchedJobValues } from '@/lib/jobs/employer-values';
+import { CACHE_DATABASE } from '@/lib/supabase/cache-database';
 
 // Re-exported for callers that historically imported these from server-data.
 export {
@@ -34,7 +35,7 @@ export const BULLETIN_JOB_SELECT = `id, job_title, organization, organization_id
  * Search / geo / source / work / language chips affect `total`, not this denominator.
  *
  * Org index "X of Y" (see `lib/organizations/server-data.ts`) is intentionally different:
- * orgs with ≥1 active job under the **hard 28-day** bulletin ceiling + SSE scope;
+ * orgs with ≥1 active job under the **hard 6-week** bulletin ceiling + SSE scope;
  * it does **not** apply the jobs-board 2-week `postedWithin` product default.
  */
 export type BulletinQueryInput = {
@@ -311,7 +312,7 @@ export const fetchServerBulletinJobs = unstable_cache(
   async (locale: 'en' | 'fr') => {
     return fetchBulletinQueryPayload(productBaselineInput(locale), supabaseServer);
   },
-  ['bulletin-jobs-ssr'],
+  [...CACHE_DATABASE, 'bulletin-jobs-ssr'],
   { revalidate: 60, tags: [BULLETIN_CACHE_TAG] },
 );
 

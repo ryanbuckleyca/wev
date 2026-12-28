@@ -45,7 +45,7 @@ const { mockRequireAdminSession, mockFrom, organizationsQuery, jobsQuery } = vi.
 });
 
 vi.mock('@/lib/auth/require-admin', () => ({
-  requireAdminSession: mockRequireAdminSession,
+  requireCatalogueEditor: mockRequireAdminSession,
 }));
 
 vi.mock('next/cache', () => ({

@@ -1,5 +1,6 @@
 'use client';
 
+import { isCatalogueEditable } from '@/lib/catalogue';
 import { useLocale } from 'next-intl';
 import BulletinPageView from '@/components/BulletinPageView';
 import { useAuth } from '@/contexts/AuthContext';
@@ -70,7 +71,7 @@ export default function BulletinPageClient({
   const filters = useBulletinFilters({
     initialProfile,
     initialUserId,
-    isAdmin: effectiveIsAdmin,
+    isAdmin: effectiveIsAdmin && isCatalogueEditable(),
     sessionCookie,
   });
 

@@ -4,6 +4,8 @@ import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseServer } from '@/lib/supabase-server';
+import { applyOpenJobsFilter } from '@/lib/bulletin/age-filter';
+import { BULLETIN_MAX_AGE_DAYS } from '@/lib/bulletin/constants';
 import { attachSkillLabels, parseLocale, resolveSkillLabels } from '@/lib/resolve-skill-labels';
 import { expandSectorFilterIds } from '@/lib/sectors';
 import { ORG_INDEX_PAGE_SIZE, ORG_JOBS_PER_PAGE, ORG_CACHE_TAG } from './constants';
@@ -12,6 +14,7 @@ import { buildGovernanceIndexCards, type GovernanceIndexCard } from './governanc
 import { fetchAllPagedRows } from '@/lib/supabase/fetch-all-rows';
 import type { OrgIndexEntry, OrgJobPosting, OrgRecord } from './types';
 import { EMPLOYER_VALUES_EMBED, withEmployerValues } from '@/lib/jobs/employer-values';
+import { CACHE_DATABASE } from '@/lib/supabase/cache-database';
 
 export { ORG_CACHE_TAG };
 
@@ -46,7 +49,7 @@ export interface FetchOrganizationIndexOptions {
   governanceCategories?: string[];
   userId?: string | null;
   sortBy?: string | null;
-  /** null/undefined = all orgs (full directory), 28 = last 4 weeks, 90 = last 3 months */
+  /** null/undefined = all orgs (full directory), 42 = last 6 weeks, 90 = last 3 months */
   activityDays?: number | null;
 }
 
@@ -184,7 +187,7 @@ const fetchAnonymousOrganizationIndexCached = unstable_cache(
     const options = JSON.parse(serializedOptions) as FetchOrganizationIndexOptions;
     return fetchOrganizationIndexUncached(options);
   },
-  ['org-index-anonymous'],
+  [...CACHE_DATABASE, 'org-index-anonymous'],
   { revalidate: 60, tags: [ORG_CACHE_TAG] },
 );
 
@@ -225,7 +228,7 @@ const getOrganizationBySlugCached = unstable_cache(
     }
     return org;
   },
-  ['org-by-slug'],
+  [...CACHE_DATABASE, 'org-by-slug'],
   { revalidate: 60, tags: [ORG_CACHE_TAG] },
 );
 
@@ -244,7 +247,7 @@ export interface GetOrganizationJobsOptions {
   locale?: string;
   /**
    * Age window in days. `null` = all jobs (no date_posted filter).
-   * Defaults to 28 (bulletin “active” ceiling).
+   * Defaults to BULLETIN_MAX_AGE_DAYS. With a window, closed jobs are left out.
    */
   activityDays?: number | null;
 }
@@ -272,7 +275,9 @@ const getOrganizationJobsCached = unstable_cache(
       .eq('organization_id', orgId);
 
     if (minDate) {
-      query = query.gte('date_posted', minDate);
+      // date_posted is text: compare from the cutoff's date, so a date-only
+      // posting on the cutoff day counts, as it does in the directory.
+      query = applyOpenJobsFilter(query).gte('date_posted', minDate.slice(0, 10));
     }
 
     const {
@@ -295,7 +300,7 @@ const getOrganizationJobsCached = unstable_cache(
       total: count ?? 0,
     };
   },
-  ['org-jobs'],
+  [...CACHE_DATABASE, 'org-jobs'],
   { revalidate: 60, tags: [ORG_CACHE_TAG] },
 );
 
@@ -304,7 +309,7 @@ export async function getOrganizationJobs({
   orgId,
   page: rawPage,
   locale = 'en',
-  activityDays = 28,
+  activityDays = BULLETIN_MAX_AGE_DAYS,
 }: GetOrganizationJobsOptions): Promise<{ jobs: OrgJobPosting[]; total: number }> {
   const page = Math.max(1, rawPage);
   const activityDaysKey = activityDays == null ? 'null' : String(activityDays);
@@ -394,7 +399,7 @@ const fetchOrganizationFilterOptionsCached = unstable_cache(
       availableSectors: availableOptions.sectors,
     };
   },
-  ['org-filter-options'],
+  [...CACHE_DATABASE, 'org-filter-options'],
   { revalidate: 60, tags: [ORG_CACHE_TAG] },
 );
 
@@ -450,7 +455,7 @@ const fetchSectorIndexStatsCached = unstable_cache(
 
     return buildSectorIndexCards(rows);
   },
-  ['org-sector-index'],
+  [...CACHE_DATABASE, 'org-sector-index'],
   { revalidate: 60, tags: [ORG_CACHE_TAG] },
 );
 
@@ -497,7 +502,7 @@ const fetchGovernanceIndexStatsCached = unstable_cache(
 
     return buildGovernanceIndexCards(rows);
   },
-  ['org-governance-index'],
+  [...CACHE_DATABASE, 'org-governance-index'],
   { revalidate: 60, tags: [ORG_CACHE_TAG] },
 );
 

@@ -1,5 +1,3 @@
-import { mockRequireAdminResponse } from '@/test-utils/require-admin-mock';
-
 vi.mock('next/cache', async (importOriginal) => {
   const actual = await importOriginal<typeof import('next/cache')>();
   return {
@@ -14,14 +12,17 @@ import { PATCH } from './route';
 import { adminGateUnauthorized } from '@/test-utils/admin-route';
 import { revalidatePath, revalidateTag } from 'next/cache';
 
-const { mockSingle, mockSupabase, mockSelectSingle } = vi.hoisted(() => {
+const { mockEditor, mockSingle, mockSupabase, mockSelectSingle } = vi.hoisted(() => {
+  const mockEditor = vi.fn();
   const mockSingle = vi.fn();
   const mockSelectSingle = vi.fn();
   const mockSupabase = {
     from: vi.fn(),
   };
-  return { mockSingle, mockSupabase, mockSelectSingle };
+  return { mockEditor, mockSingle, mockSupabase, mockSelectSingle };
 });
+
+vi.mock('@/lib/auth/require-admin', () => ({ requireCatalogueEditor: mockEditor }));
 
 vi.mock('@/lib/supabase-server', () => ({
   supabaseServer: mockSupabase,
@@ -60,7 +61,7 @@ describe('PATCH /api/bulletin/jobs/[id]', () => {
   });
 
   it('returns the admin gate response when not authorized', async () => {
-    mockRequireAdminResponse.mockResolvedValue(adminGateUnauthorized());
+    mockEditor.mockResolvedValue({ ok: false, response: adminGateUnauthorized() });
 
     const request = new NextRequest('http://localhost/api/bulletin/jobs/job-1', {
       method: 'PATCH',
@@ -73,7 +74,7 @@ describe('PATCH /api/bulletin/jobs/[id]', () => {
   });
 
   it('updates is_sse when admin unmarks SSE', async () => {
-    mockRequireAdminResponse.mockResolvedValue(null);
+    mockEditor.mockResolvedValue({ ok: true });
 
     const request = new NextRequest('http://localhost/api/bulletin/jobs/job-1', {
       method: 'PATCH',
@@ -94,7 +95,7 @@ describe('PATCH /api/bulletin/jobs/[id]', () => {
   });
 
   it('rejects marking SSE when the linked org is not SSE', async () => {
-    mockRequireAdminResponse.mockResolvedValue(null);
+    mockEditor.mockResolvedValue({ ok: true });
     mockSelectSingle.mockResolvedValue({
       data: { id: 'job-1', organization_id: 9, organizations: { is_sse: false } },
       error: null,
@@ -114,7 +115,7 @@ describe('PATCH /api/bulletin/jobs/[id]', () => {
   });
 
   it('allows marking SSE when the linked org is SSE', async () => {
-    mockRequireAdminResponse.mockResolvedValue(null);
+    mockEditor.mockResolvedValue({ ok: true });
     mockSelectSingle.mockResolvedValue({
       data: { id: 'job-1', organization_id: 9, organizations: { is_sse: true } },
       error: null,
@@ -136,7 +137,7 @@ describe('PATCH /api/bulletin/jobs/[id]', () => {
   });
 
   it('returns 400 when is_sse is not a boolean', async () => {
-    mockRequireAdminResponse.mockResolvedValue(null);
+    mockEditor.mockResolvedValue({ ok: true });
 
     const request = new NextRequest('http://localhost/api/bulletin/jobs/job-1', {
       method: 'PATCH',
@@ -148,7 +149,7 @@ describe('PATCH /api/bulletin/jobs/[id]', () => {
   });
 
   it('returns 400 when the DB trigger rejects SSE after the org check', async () => {
-    mockRequireAdminResponse.mockResolvedValue(null);
+    mockEditor.mockResolvedValue({ ok: true });
     mockSelectSingle.mockResolvedValue({
       data: { id: 'job-1', organization_id: 9, organizations: { is_sse: true } },
       error: null,
@@ -174,7 +175,7 @@ describe('PATCH /api/bulletin/jobs/[id]', () => {
   });
 
   it('returns 404 when the update returns no row', async () => {
-    mockRequireAdminResponse.mockResolvedValue(null);
+    mockEditor.mockResolvedValue({ ok: true });
     mockSingle.mockResolvedValue({
       data: null,
       error: null,

@@ -75,10 +75,11 @@ export default function OrganizationFilters({
   const activityOptions = useMemo(
     () => [
       { value: 'all', label: t('activityAll') },
-      { value: '28d', label: t('activity28d') },
-      { value: '90d', label: t('activity90d') },
+      { value: '42d', label: t('activity42d') },
+      // Only for links made when it was offered; the filter still applies it.
+      ...(controls.activityWindow === '90d' ? [{ value: '90d', label: t('activity90d') }] : []),
     ],
-    [t],
+    [t, controls.activityWindow],
   );
 
   const activeFilterChips = buildOrgActiveFilterChips({

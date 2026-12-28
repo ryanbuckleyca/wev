@@ -2,7 +2,7 @@
 export const PRODUCT_DEFAULT_POSTED_WITHIN = '2-weeks' as const;
 
 /** Hard ceiling: jobs older than this never appear, regardless of postedWithin. */
-export const BULLETIN_MAX_AGE_DAYS = 28;
+export const BULLETIN_MAX_AGE_DAYS = 42;
 
 /**
  * Day count for each finite posted-within window. `'any'` has no entry.
@@ -17,6 +17,16 @@ export const POSTED_WITHIN_DAYS = {
 } as const;
 
 export const PRODUCT_DEFAULT_POSTED_WITHIN_DAYS = POSTED_WITHIN_DAYS[PRODUCT_DEFAULT_POSTED_WITHIN];
+
+/** Today's date where the day ends last in Canada, so no job closes early. */
+export function bulletinToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Vancouver',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
 
 export function bulletinAgeCutoffIso(): string {
   return new Date(Date.now() - BULLETIN_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();

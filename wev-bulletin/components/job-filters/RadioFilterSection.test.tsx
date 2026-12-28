@@ -6,7 +6,7 @@ import RadioFilterSection from './RadioFilterSection';
 describe('RadioFilterSection', () => {
   const options = [
     { value: 'all', label: 'All organizations' },
-    { value: '28d', label: 'Hiring in the last 4 weeks' },
+    { value: '42d', label: 'Hiring in the last 6 weeks' },
     { value: '90d', label: 'Hiring in the last 3 months' },
   ];
 
@@ -25,23 +25,23 @@ describe('RadioFilterSection', () => {
     );
 
     expect(screen.getByRole('radio', { name: 'All organizations' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Hiring in the last 4 weeks' })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Hiring in the last 6 weeks' })).not.toBeChecked();
 
-    await user.click(screen.getByRole('radio', { name: 'Hiring in the last 4 weeks' }));
-    expect(onSelect).toHaveBeenCalledWith('28d');
+    await user.click(screen.getByRole('radio', { name: 'Hiring in the last 6 weeks' }));
+    expect(onSelect).toHaveBeenCalledWith('42d');
 
     rerender(
       <RadioFilterSection
         label="Activity"
         name="org-activity"
         options={options}
-        selectedValue="28d"
+        selectedValue="42d"
         onSelect={onSelect}
       />,
     );
 
     expect(screen.getByRole('radio', { name: 'All organizations' })).not.toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Hiring in the last 4 weeks' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Hiring in the last 6 weeks' })).toBeChecked();
     expect(screen.getByRole('radiogroup', { name: 'Activity' })).toBeInTheDocument();
   });
 

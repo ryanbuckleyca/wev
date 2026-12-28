@@ -116,10 +116,6 @@ function runMigration(target: string, dryRun: boolean) {
   } else {
     console.log("✅ Success!");
   }
-
-  if (!dryRun) {
-    regenerateTypes(target);
-  }
 }
 
 function main() {
@@ -134,11 +130,14 @@ function main() {
   const target = parseEnvFlag(args);
 
   if (target === "local") {
-    console.log("▶ Resetting local database...");
-    execVerbose("supabase db reset");
-
-    console.log("▶ Seeding database with E2E dataset...");
-    execVerbose("npx tsx supabase/seed-local.ts");
+    // Never `db reset` here: the local database is the source of truth.
+    // For a wipe and reseed, use the test database (npm run test:db:reset).
+    console.log("▶ Applying pending migrations to the local database...");
+    if (!tryExecVerbose("supabase migration up --local")) {
+      console.log("▶ Local Supabase may not be running. Starting it...");
+      execVerbose("supabase start");
+      execVerbose("supabase migration up --local");
+    }
 
     regenerateTypes("local");
 

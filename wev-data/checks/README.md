@@ -99,7 +99,7 @@ as one page.
 4. **Profile re-read** (6 left, then more). Descriptions were right 3 times
    in 10: the weakest answer we have. To check more employers (it calls the
    model, writes nothing to the database):
-   `cd wev-scraper && venv/bin/python -m scripts.check_employers --prod --limit 30`
+   `cd wev-scraper && venv/bin/python -m scripts.check_employers --limit 30`
 
 About 25–30 reviewed blocks per check is where a score stops moving by 10
 points with each mistake.

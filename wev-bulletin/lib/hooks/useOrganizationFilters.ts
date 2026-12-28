@@ -7,7 +7,6 @@ import {
   parseAsInteger,
   parseAsNativeArrayOf,
   parseAsString,
-  parseAsStringEnum,
   useQueryState,
 } from 'nuqs';
 import { parseActivityWindow, type ActivityWindow } from '@/lib/organizations/params';
@@ -21,7 +20,7 @@ export interface OrganizationFilters {
   selectedLanguages: string[];
   selectedSectors: string[];
   selectedGovernanceCategories: string[];
-  /** Activity window: 'all' (default), '28d', or '90d'. */
+  /** Activity window: 'all' (default), '42d', or '90d'. */
   activityWindow: ActivityWindow;
 }
 
@@ -87,7 +86,8 @@ export function useOrganizationFilters(): OrganizationFilterControls {
   );
   const [activityWindow, setActivityWindow] = useQueryState(
     'activity',
-    parseAsStringEnum<ActivityWindow>(['all', '28d', '90d']).withDefault('all'),
+    // Any string, so parseActivityWindow below can turn an old `28d` link into `42d`.
+    parseAsString.withDefault('all'),
   );
   const [currentPage, setCurrentPage] = useQueryState('page', parseAsInteger.withDefault(1));
   // Default to empty string - let the consuming component resolve the actual default based on auth state

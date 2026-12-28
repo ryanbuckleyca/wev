@@ -30,7 +30,7 @@ const SCRAPE_RUN_ID = buildUuid(9_000);
 const TOTAL_SEEDED_JOB_COUNT = 42;
 const TOTAL_SSE_JOB_COUNT = 40;
 const SALARYLESS_JOB_INDEXES = new Set([3, 11, 19]);
-/** Ages cycle past the product 2-week default while staying under the 28-day hard ceiling. */
+/** Ages cycle past the product 2-week default while staying under the 6-week hard ceiling. */
 const JOB_AGE_CYCLE_DAYS = 28;
 // Must match wev-bulletin PRODUCT_DEFAULT_POSTED_WITHIN ('2-weeks') and POSTED_WITHIN_DAYS.
 const PRODUCT_DEFAULT_POSTED_WITHIN_DAYS = 14;

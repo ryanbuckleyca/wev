@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseOrgIndexSearchParams } from './params';
+import {
+  parseActivityWindow,
+  parseOrgIndexSearchParams,
+  parseOrgJobsActivityWindow,
+} from './params';
 
 describe('parseOrgIndexSearchParams', () => {
   it('canonicalizes legacy sector URL values and preserves unknowns', () => {
@@ -15,5 +19,13 @@ describe('parseOrgIndexSearchParams', () => {
       'arts-culture-media',
       'not-a-real-sector',
     ]);
+  });
+});
+
+describe('activity window links from before the 6-week window', () => {
+  it('reads an old 28d link as the 6-week window, not all organizations', () => {
+    expect(parseActivityWindow('28d')).toBe('42d');
+    expect(parseOrgJobsActivityWindow('28d')).toBe('42d');
+    expect(parseActivityWindow('bogus')).toBe('all');
   });
 });

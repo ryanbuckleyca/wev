@@ -73,7 +73,7 @@
     "disabledOptionTooltip": "Cette option n'est pas disponible pour les filtres actuels.",
     "activityLabel": "Activité",
     "activityAll": "Toutes les organisations",
-    "activity28d": "Embauches dans les 4 dernières semaines",
+    "activity42d": "Embauches dans les 6 dernières semaines",
     "activity90d": "Embauches dans les 3 derniers mois",
     "organizationType": "Type d'organisation",
     "type": {
@@ -95,10 +95,6 @@
     "noJobsForOrgAll": "Cette organisation n'a aucune offre d'emploi.",
     "jobs": "{count, plural, =0 {Aucun emploi actif} one {1 emploi actif} other {# emplois actifs}}",
     "jobsAll": "{count, plural, =0 {Aucun emploi} one {1 emploi} other {# emplois}}",
-    "jobsActivityLabel": "Période des offres",
-    "jobsActivity28d": "4 dernières semaines",
-    "jobsActivity90d": "3 derniers mois",
-    "jobsActivityAll": "Toutes les offres",
     "website": "Site web",
     "viewProfile": "Voir le profil de l'organisation",
     "noDescription": "Aucune description disponible.",
@@ -348,7 +344,12 @@
     "title": "Mes signets",
     "error": "Erreur",
     "noBookmarks": "Aucun emploi enregistré pour le moment.",
-    "loadFailed": "Échec du chargement des emplois enregistrés"
+    "loadFailed": "Échec du chargement des emplois enregistrés",
+    "expiredTitle": "Offres expirées",
+    "expiredListing": "Offre expirée",
+    "expiredHint": "Ces emplois ne sont plus affichés ici. L'offre originale est peut-être encore ouverte.",
+    "remove": "Retirer",
+    "removeFailed": "Impossible de retirer le signet. Réessayez."
   },
   "jobCard": {
     "remote": "Télétravail",

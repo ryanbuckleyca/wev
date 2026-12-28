@@ -5,6 +5,7 @@ import {
   type SeedTables,
   type SourceInsert,
 } from "./dataset";
+import { isLocalDatabaseUrl, isTestDatabaseUrl } from "./test-database";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -73,14 +74,45 @@ function assertExpectedProjectRef(
   expectedProjectRef: string,
 ): void {
   const actualProjectRef = new URL(supabaseUrl).hostname.split(".")[0];
-  if (
-    actualProjectRef !== expectedProjectRef &&
-    expectedProjectRef !== "supabase"
-  ) {
+  if (actualProjectRef !== expectedProjectRef) {
     throw new Error(
       `Refusing to seed ${actualProjectRef}. Expected Supabase project ref ${expectedProjectRef}.`,
     );
   }
+}
+
+/**
+ * Throw unless this database may be cleared: wev-test, an empty local
+ * database, or the hosted project named by projectRef (staging).
+ */
+export async function assertSafeToWipe(
+  supabaseUrl: string,
+  projectRef: string,
+  hasData: () => Promise<boolean>,
+): Promise<void> {
+  if (!isLocalDatabaseUrl(supabaseUrl)) {
+    assertExpectedProjectRef(supabaseUrl, projectRef);
+    return;
+  }
+  // CI's throwaway stack starts empty, so it passes the data check below.
+  if (isTestDatabaseUrl(supabaseUrl, {})) return;
+  if (await hasData()) {
+    throw new Error(
+      `Refusing to wipe ${supabaseUrl}: it holds jobs or organizations, and the main local database is the source of truth. ` +
+        "Use the test database instead: npm run test:db:reset",
+    );
+  }
+}
+
+async function hasJobsOrOrganizations(
+  client: SupabaseClient<Database>,
+): Promise<boolean> {
+  for (const table of ["jobs", "organizations"] as const) {
+    const { data, error } = await client.from(table).select("id").limit(1);
+    if (error) throw new Error(`Failed checking ${table}: ${error.message}`);
+    if (data.length > 0) return true;
+  }
+  return false;
 }
 
 function createDatabaseClient({
@@ -271,16 +303,10 @@ export async function resetAndSeedDatabase(
   config: SupabaseDatabaseConfig,
   sourceOverrides?: SourceInsert[],
 ): Promise<void> {
-  // Relaxed project ref check for local development
-  if (
-    config.projectRef !== "127" &&
-    config.projectRef !== "localhost" &&
-    config.projectRef !== "supabase"
-  ) {
-    assertExpectedProjectRef(config.supabaseUrl, config.projectRef);
-  }
-
   const client = createDatabaseClient(config);
+  await assertSafeToWipe(config.supabaseUrl, config.projectRef, () =>
+    hasJobsOrOrganizations(client),
+  );
   const dataset = createSeedDataset(new Date(), sourceOverrides);
 
   await clearTables(client);

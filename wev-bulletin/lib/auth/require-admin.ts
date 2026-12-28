@@ -2,6 +2,7 @@ import 'server-only';
 import type { NextResponse } from 'next/server';
 import type { User } from '@supabase/supabase-js';
 import { forbiddenResponse, unauthorizedResponse } from '@/lib/http-errors';
+import { isCatalogueEditable } from '@/lib/catalogue';
 import { logger } from '@/lib/logger';
 import { getRequestUser } from './request-user';
 import { fetchUserRolesFromService } from './server-user-roles';
@@ -31,6 +32,12 @@ export async function requireAdminSession(): Promise<AdminSessionResult> {
   }
 
   return { ok: true, user };
+}
+
+/** Admin, on the main local database: the only place jobs and organizations are edited. */
+export async function requireCatalogueEditor(): Promise<AdminSessionResult> {
+  if (!isCatalogueEditable()) return { ok: false, response: forbiddenResponse() };
+  return requireAdminSession();
 }
 
 /**

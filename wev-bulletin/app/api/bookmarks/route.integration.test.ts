@@ -106,11 +106,18 @@ describe('GET /api/bookmarks (handler contract)', () => {
     expect(body.error).toBe('query failed');
   });
 
-  it('returns jobs ordered by bookmark recency', async () => {
+  it('returns jobs ordered by bookmark recency, and expired ones apart', async () => {
     const bookmarkRows = {
       data: [
         { job_id: 'job-2', created_at: '2026-04-19T20:00:00.000Z' },
         { job_id: 'job-1', created_at: '2026-04-19T19:00:00.000Z' },
+        {
+          job_id: 'job-gone',
+          created_at: '2026-03-01T19:00:00.000Z',
+          job_title: 'Old role',
+          organization: 'Org C',
+          listing_url: 'https://example.com/3',
+        },
       ],
       error: null,
     };
@@ -184,8 +191,69 @@ describe('GET /api/bookmarks (handler contract)', () => {
     const response = await GET(new Request('http://localhost/api/bookmarks?locale=en'));
 
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { jobs: Array<{ id: string }> };
+    const body = (await response.json()) as {
+      jobs: Array<{ id: string }>;
+      expired: unknown[];
+    };
     expect(body.jobs.map((job) => job.id)).toEqual(['job-2', 'job-1']);
+    expect(body.expired).toEqual([
+      {
+        job_id: 'job-gone',
+        job_title: 'Old role',
+        organization: 'Org C',
+        listing_url: 'https://example.com/3',
+      },
+    ]);
+  });
+
+  it('rereads a bookmark whose job was deleted after it was read', async () => {
+    const gone = { job_id: 'job-gone', created_at: '2026-03-01T19:00:00.000Z' };
+    const saved = {
+      ...gone,
+      job_title: 'Old role',
+      organization: 'Org C',
+      listing_url: 'https://example.com/3',
+    };
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'bookmarks') {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              order: vi.fn(() =>
+                Promise.resolve({
+                  data: [{ ...gone, job_title: null, organization: null, listing_url: null }],
+                  error: null,
+                }),
+              ),
+              in: vi.fn(() => ({
+                order: vi.fn(() => Promise.resolve({ data: [saved], error: null })),
+              })),
+            })),
+          })),
+        };
+      }
+      if (table === 'jobs') {
+        return {
+          select: vi.fn(() => ({
+            in: vi.fn(() => Promise.resolve({ data: [], error: null })),
+          })),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const response = await GET(new Request('http://localhost/api/bookmarks?locale=en'));
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { expired: unknown[] };
+    expect(body.expired).toEqual([
+      {
+        job_id: 'job-gone',
+        job_title: 'Old role',
+        organization: 'Org C',
+        listing_url: 'https://example.com/3',
+      },
+    ]);
   });
 
   it('returns 500 when jobs lookup fails', async () => {

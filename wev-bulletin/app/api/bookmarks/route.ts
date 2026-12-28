@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     const adminClient = supabaseServer;
     const { data: bookmarkRows, error: bookmarksError } = await adminClient
       .from('bookmarks')
-      .select('job_id, created_at')
+      .select('job_id, created_at, job_title, organization, listing_url')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
 
@@ -47,7 +47,7 @@ export async function GET(req: Request) {
     );
 
     if (jobIds.length === 0) {
-      return NextResponse.json({ jobs: [] });
+      return NextResponse.json({ jobs: [], expired: [] });
     }
 
     const { data: bookmarkedJobs, error: jobsError } = await adminClient
@@ -68,12 +68,37 @@ export async function GET(req: Request) {
       .map((jobId) => jobsById.get(jobId))
       .filter((job): job is Record<string, unknown> => job != null);
 
+    // The job is gone; the bookmark kept its title, employer and link.
+    let expiredRows = (bookmarkRows ?? []).filter((row) => row.job_id && !jobsById.has(row.job_id));
+    // A job deleted between the two reads had its details saved after the first.
+    if (expiredRows.some((row) => row.job_title == null)) {
+      const { data: reread, error: rereadError } = await adminClient
+        .from('bookmarks')
+        .select('job_id, created_at, job_title, organization, listing_url')
+        .eq('user_id', user.id)
+        .in(
+          'job_id',
+          expiredRows.map((row) => row.job_id),
+        )
+        .order('created_at', { ascending: false });
+      if (rereadError) {
+        return NextResponse.json({ error: rereadError.message }, { status: 500 });
+      }
+      expiredRows = reread ?? [];
+    }
+    const expired = expiredRows.map(({ job_id, job_title, organization, listing_url }) => ({
+      job_id,
+      job_title,
+      organization,
+      listing_url,
+    }));
+
     const jobsWithSource = normalizeJobsWithSource(data);
     await resolveOrgSlugs(adminClient, jobsWithSource);
     const labelMap = await resolveSkillLabels(adminClient, jobsWithSource, locale);
     const jobs = attachSkillLabels(jobsWithSource, labelMap);
 
-    return NextResponse.json({ jobs });
+    return NextResponse.json({ jobs, expired });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to fetch bookmarked jobs';
     return NextResponse.json({ error: message }, { status: 500 });

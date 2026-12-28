@@ -8,6 +8,7 @@ import {
   Bookmark1Outlined,
   ChevronDownSolid,
 } from '@lineiconshq/free-icons';
+import { isCatalogueEditable } from '@/lib/catalogue';
 import { type JobPosting } from '@/lib/supabase';
 import { JOB_BOARD_TEST_IDS } from '@/lib/testing/job-board-contract';
 
@@ -51,7 +52,7 @@ export default function JobCardHeader({
     >
       {/* Left side: SSE + Summary */}
       <div className="flex items-center gap-2 flex-1 min-w-0">
-        {isAdmin ? (
+        {isAdmin && isCatalogueEditable() ? (
           <button
             onClick={() => {
               const msg = sse

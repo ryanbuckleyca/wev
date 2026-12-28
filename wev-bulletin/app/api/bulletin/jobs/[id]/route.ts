@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { supabaseServer } from '@/lib/supabase-server';
-import { requireAdminResponse } from '@/lib/auth/require-admin';
+import { requireCatalogueEditor } from '@/lib/auth/require-admin';
 import { BULLETIN_CACHE_TAG } from '@/lib/bulletin/server-data';
 import { resolveJobIsSse } from '@/lib/bulletin/job-sse';
 
@@ -20,8 +20,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const denied = await requireAdminResponse();
-    if (denied) return denied;
+    const auth = await requireCatalogueEditor();
+    if (!auth.ok) return auth.response;
 
     const { id } = await params;
     const body = await _request.json();

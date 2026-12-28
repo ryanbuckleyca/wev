@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/contexts/AuthContext';
 import { buttonVariants } from '@/components/ui/Button';
+import { isCatalogueEditable } from '@/lib/catalogue';
 import { cn } from '@/lib/utils';
 
 /** Admin manage/add links for the org index — client-only so the page stays anonymous SSR. */
@@ -11,7 +12,7 @@ export default function OrganizationIndexAdminLinks({ locale }: { locale: string
   const { role, loading } = useAuth();
   const tAdmin = useTranslations('admin.organizations');
 
-  if (loading || role !== 'admin') return null;
+  if (loading || role !== 'admin' || !isCatalogueEditable()) return null;
 
   return (
     <div className="flex flex-wrap items-center gap-3">

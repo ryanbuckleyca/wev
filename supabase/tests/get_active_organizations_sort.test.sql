@@ -6,6 +6,10 @@ begin;
 
 select plan(2);
 
+-- Only this test's organizations may count; rolled back at the end.
+delete from public.jobs;
+delete from public.organizations;
+
 insert into public.sources (id, name, url)
 values ('00000000-0000-4000-8000-0000000000aa', 'Sort Test Source', 'https://example.test');
 

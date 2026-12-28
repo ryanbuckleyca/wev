@@ -176,7 +176,7 @@ Use `*.integration.test.ts` for tests that exercise multiple real pieces togethe
 - Specs live in `e2e/tests`, page objects live in `e2e/pages`, and shared helpers belong in `e2e/support`.
 - `e2e/pages` owns locators and user actions. Keep support code small and focused on environment or database setup.
 - The stable job-board e2e contract is defined in `lib/testing/job-board-contract.ts`. If a selector must survive refactors, add it there instead of scattering string literals through specs.
-- `e2e/global-setup.ts` wipes and reseeds the local Supabase database before the suite runs, then calls `/api/revalidate-jobs` so Next.js does not serve stale cached job data.
+- `e2e/global-setup.ts` wipes and reseeds the test database (`wev-test`) before the suite runs, then calls `/api/revalidate-jobs` so Next.js does not serve stale cached job data.
 - Start with Chromium only. Add more browsers once the suite is stable and the extra runtime is worth it.
 - Add `data-testid` only when a role/label-based locator would be brittle across locales or layout refactors. Stable test IDs should be treated as part of the app's testing API.
 - Keep performance checks in a separate `@perf` lane. They should run against the production build, disable heavy artifacts like trace/video, and assert a user-meaningful readiness milestone rather than a brittle raw `load` event.
