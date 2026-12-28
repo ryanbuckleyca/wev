@@ -32,6 +32,11 @@ exclude = [
   "^https://x.com",
   # ESCO API serves a bot/WAF wall (403 → sorry.ec.europa.eu) to automated checkers
   "^https://ec\\.europa\\.eu/esco/api",
+  # Sources cited in shared/taxonomy/DECISIONS.md that refuse automated
+  # checkers (403) or rate-limit them (503); the pages load in a browser.
+  "^https://timscamps\\.com/",
+  "^https://www\\.ipcc\\.ch/",
+  "^https://www\\.nature\\.com/",
 ]
 
 # Exclude private IPs / loopback
