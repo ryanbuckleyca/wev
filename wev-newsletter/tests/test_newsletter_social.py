@@ -183,3 +183,24 @@ def test_set_name_is_still_searched_for_other_platforms(monkeypatch):
     assert row["instagram"] == hand
     assert row["linkedin"] == found["linkedin"]
     assert row["searched_at"]
+
+
+def test_refresh_keeps_the_organization_link_when_the_name_is_ambiguous(monkeypatch):
+    class Cache:
+        row = {"organization_id": 7, "searched_at": "2026-12-01T00:00:00+00:00"}
+
+        def get(self, name):
+            return self.row
+
+        def save(self, name, **fields):
+            self.row = {**self.row, **fields}
+            return self.row
+
+    class Orgs:
+        def find_by_name(self, name):
+            return [{"id": 7, "location": "Montréal"}, {"id": 8, "location": "Québec"}]
+
+    monkeypatch.setattr(newsletter_social, "find_profiles", lambda name, **kw: {})
+    cache = Cache()
+    row = newsletter_social.resolve(Mention("Org", "jobs"), cache, Orgs(), refresh=True)
+    assert row["organization_id"] == 7

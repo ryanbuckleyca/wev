@@ -327,7 +327,9 @@ def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
     }
     return cache.save(
         mention.name,
-        organization_id=org.get("id"),
+        # No single match this time (none, or one per location) keeps the
+        # organization the name was linked to before.
+        organization_id=org.get("id") or (row or {}).get("organization_id"),
         searched_at=datetime.now(timezone.utc).isoformat(),
         **found,
     )

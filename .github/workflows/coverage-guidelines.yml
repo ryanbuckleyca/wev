@@ -88,4 +88,5 @@ jobs:
         run: npm run coverage:guidelines
 
       - name: Newsletter tests
+        if: always()
         run: python3 -m pytest -p no:asyncio wev-newsletter
