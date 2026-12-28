@@ -507,6 +507,34 @@ def _add_office(existing, job, source_id):
         },
     ).execute()
     _add_sighting(existing, job, source_id)
+    _refresh_office_dates(existing, job)
+
+
+def _refresh_office_dates(existing, job):
+    """A newer posting at any office keeps the job's date (and a later deadline) current.
+
+    Without this, a job reposted only at an extra city would age off the board
+    while a fresh posting exists. The main link and text are left alone.
+    """
+    new_date = (job.get("date_posted") or "").strip() or None
+    old_date = existing.get("date_posted")
+    update = {}
+    if new_date and (not old_date or new_date > str(old_date)):
+        update["date_posted"] = new_date
+    close_date = (job.get("close_date") or "").strip() or None
+    old_close = existing.get("close_date")
+    if close_date and (not old_close or close_date > str(old_close)):
+        update["close_date"] = close_date
+    if not update:
+        return
+    # Only if the row still has the date read above, so a newer save is not undone.
+    query = supabase.table("jobs").update(update).eq("id", existing["id"])
+    query = query.eq("date_posted", old_date) if old_date else query.is_("date_posted", "null")
+    try:
+        query.execute()
+    except Exception as e:
+        # The place is already added; a failed date refresh must not insert a second row.
+        scraper_log(f"Added a place to job {existing['id']} but could not refresh its date: {e}")
 
 
 def _build_update_row(job, source_id, existing_data, *, organization_id=None):

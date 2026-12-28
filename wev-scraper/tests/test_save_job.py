@@ -136,6 +136,23 @@ def test_another_office_adds_its_place_instead_of_a_row(mock_sb, mock_row, mock_
         table.insert.assert_not_called()
 
 
+def test_newer_posting_at_another_office_moves_the_job_date_forward():
+    """A repost at an extra city keeps the job on the board; an older one changes nothing."""
+    from utils.db import _refresh_office_dates
+
+    existing = {"id": "job-1", "date_posted": "2026-11-01", "close_date": "2026-12-01"}
+    with patch("utils.db.supabase") as sb:
+        _refresh_office_dates(existing, {"date_posted": "2026-12-20", "close_date": "2027-01-15"})
+        update = sb.table.return_value.update.call_args.args[0]
+        assert update == {"date_posted": "2026-12-20", "close_date": "2027-01-15"}
+        sb.table.return_value.update.return_value.eq.return_value.eq.assert_called_with(
+            "date_posted", "2026-11-01"
+        )
+    with patch("utils.db.supabase") as sb:
+        _refresh_office_dates(existing, {"date_posted": "2026-10-01"})
+        sb.table.assert_not_called()
+
+
 @patch("utils.db.is_truthy_env", return_value=False)
 @patch("utils.db._find_other_office", return_value={"id": "existing-office"})
 @patch("utils.db._find_confident_near_duplicate", return_value=None)

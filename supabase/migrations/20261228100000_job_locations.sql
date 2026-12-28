@@ -215,7 +215,9 @@ begin
   if v_key is not null then
     insert into public.job_locations as l (job_id, place_key, is_primary)
     values (new.id, v_key, true)
-    on conflict (job_id, place_key) do update set is_primary = true where not l.is_primary;
+    -- An extra place that becomes the main one uses jobs.listing_url, not its old link.
+    on conflict (job_id, place_key) do update set is_primary = true, listing_url = null
+      where not l.is_primary;
   end if;
   return null;
 end;
