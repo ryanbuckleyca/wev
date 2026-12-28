@@ -129,9 +129,85 @@ def test_only_earlier_issues_count_as_posted(tmp_path, monkeypatch):
         def mark_tagged(self, names, platform):
             marked.extend(names)
 
-    newsletter_social.mark_earlier_posted(Cache(), "2026-12-08")
-    newsletter_social.mark_earlier_posted(Cache(), "2026-12-08")
+    for _ in range(2):
+        pending = newsletter_social.earlier_posted("2026-12-08")
+        newsletter_social.mark_earlier_posted(Cache(), pending)
     assert marked == ["old"]
+
+
+def test_earlier_tags_count_for_this_draft_before_anything_is_saved(tmp_path, monkeypatch):
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old" / "manifest.json").write_text(
+        json.dumps({"post_date": "2026-11-24", "tagged": {"instagram": ["coco"]}})
+    )
+    monkeypatch.setattr(newsletter_social, "OUT", tmp_path)
+    pending = newsletter_social.earlier_posted("2026-12-08")
+    rows = {"coco": {"instagram": "https://www.instagram.com/coco/"}}
+    newsletter_social.apply_earlier_tags(rows, pending)
+    assert rows["coco"]["instagram_tagged_at"]
+    # Nothing is saved until mark_earlier_posted runs after the draft is written.
+    assert "marked" not in json.loads((tmp_path / "old" / "manifest.json").read_text())
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '{"quote": "Article.", "intro": ["In this issue."], "hashtags": ["#A"]}',
+        '{"quote": "Article.", "intro": "In this issue.", "hashtags": [3]}',
+    ],
+)
+def test_write_copy_retries_copy_of_the_wrong_shape(monkeypatch, reply):
+    good = '{"quote": "Article.", "intro": "In this issue.", "hashtags": ["#A"]}'
+    calls = []
+
+    class Recovers:
+        def complete(self, prompt):
+            calls.append(prompt)
+            return reply if len(calls) == 1 else good
+
+    monkeypatch.setattr("llm.factory.get_fallback_llm_provider", Recovers)
+    copy = newsletter_social.write_copy("Title", "Article.", [])
+    assert len(calls) == 2
+    assert (copy["intro"], copy["hashtags"]) == ("In this issue.", ["#A"])
+
+    class AlwaysBad:
+        def complete(self, prompt):
+            return reply
+
+    monkeypatch.setattr("llm.factory.get_fallback_llm_provider", AlwaysBad)
+    with pytest.raises(SystemExit, match="run again"):
+        newsletter_social.write_copy("Title", "Article.", [])
+
+
+def test_a_none_set_by_hand_survives_the_first_search(monkeypatch):
+    class Cache:
+        row = None
+
+        def get(self, name):
+            return self.row
+
+        def save(self, name, **fields):
+            self.row = {**(self.row or {}), **fields}
+            return self.row
+
+    class Orgs:
+        def find_by_name(self, name):
+            return []
+
+    found = {
+        "instagram": "https://www.instagram.com/someoneelse/",
+        "linkedin": "https://www.linkedin.com/company/coco/",
+        "facebook": None,
+    }
+    monkeypatch.setattr(newsletter_social, "find_profiles", lambda name, **kw: found)
+    cache = Cache()
+    newsletter_social.set_handles(cache, "COCo", ["instagram=none"])
+    row = newsletter_social.resolve(Mention("COCo", "jobs"), cache, Orgs(), refresh=False)
+    assert row["instagram"] == ""
+    assert row["linkedin"] == found["linkedin"]
+    row = newsletter_social.resolve(Mention("COCo", "jobs"), cache, Orgs(), refresh=True)
+    assert row["instagram"] == ""
+    assert not newsletter_social.choose_tags([Mention("COCo", "jobs")], {"coco": row}, "instagram")
 
 
 def test_write_copy_exits_when_no_reply_is_usable(monkeypatch):
@@ -204,3 +280,18 @@ def test_refresh_keeps_the_organization_link_when_the_name_is_ambiguous(monkeypa
     cache = Cache()
     row = newsletter_social.resolve(Mention("Org", "jobs"), cache, Orgs(), refresh=True)
     assert row["organization_id"] == 7
+
+
+def test_website_and_town_must_match_whole():
+    from social_handles import mentions_host, mentions_place
+
+    assert mentions_host("Visit coco-net.org/about today", "coco-net.org")
+    assert mentions_host("See coco-net.org.", "coco-net.org")
+    assert mentions_host("Visit www.coco-net.org", "coco-net.org")
+    assert mentions_host("https://www.coco-net.org/fr", "coco-net.org")
+    assert mentions_host("info@coco-net.org", "coco-net.org")
+    assert not mentions_host("coco-net.org.example.net", "coco-net.org")
+    assert not mentions_host("notcoco-net.org", "coco-net.org")
+    assert mentions_place("Based in Montréal, QC", "Montreal")
+    assert mentions_place("Laval", "Laval")
+    assert not mentions_place("Based in Lavaltrie", "Laval")
