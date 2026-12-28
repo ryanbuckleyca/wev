@@ -30,9 +30,9 @@ alter table public.jobs alter column fts_en set expression as (
   setweight(to_tsvector('english', public.join_words(location_municipalities)), 'B') ||
   setweight(to_tsvector('english', public.join_words(location_provinces)), 'B') ||
   setweight(to_tsvector('english', coalesce(summary, '')), 'C')
-);
-
-alter table public.jobs alter column fts_fr set expression as (
+),
+-- One statement for both columns, so the table is rewritten once, not twice.
+alter column fts_fr set expression as (
   setweight(to_tsvector('french', coalesce(job_title, '')), 'A') ||
   setweight(to_tsvector('french', coalesce(organization, '')), 'A') ||
   setweight(to_tsvector('french', coalesce(location, '')), 'B') ||

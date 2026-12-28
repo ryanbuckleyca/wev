@@ -74,7 +74,8 @@ def _merged(city="Vancouver", province="BC", **extra):
 def test_a_repost_at_an_extra_office_is_the_same_job():
     """Weeks after Edmonton was merged into a Vancouver job, Edmonton posts again."""
     row, changed = _find(_merged(day="2026-09-01"))
-    assert row["id"] == "old" and row["at_extra_office"] is True and changed is False
+    assert row["id"] == "old" and changed is False
+    assert row["at_extra_office"] == {"municipality": "Edmonton", "province": "AB"}
 
 
 def test_the_main_place_is_not_marked_as_an_extra_office():

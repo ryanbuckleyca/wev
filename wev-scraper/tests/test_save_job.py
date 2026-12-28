@@ -581,12 +581,13 @@ def test_a_repost_at_an_extra_office_refreshes_that_office(mock_sb, mock_row, mo
     are refreshed; the main place, link and text are not touched."""
     from utils import db
 
-    same = {"id": "vancouver", "date_posted": "2026-10-01", "at_extra_office": True}
+    same = {"id": "vancouver", "date_posted": "2026-10-01",
+            "at_extra_office": {"municipality": "Edmonton", "province": "AB"}}
     with patch.object(db, "_find_same_job", return_value=(same, True)), \
          patch.object(db, "_add_office") as add_office, \
          patch.object(db, "_update_same_job") as update_same, \
          patch.object(db, "_find_other_office") as other_office:
-        assert db.save_job(_make_job(), "source-id") == ("reposted", None)
+        assert db.save_job({**_make_job(), "date_posted": "2026-12-01"}, "source-id") == ("reposted", None)
     add_office.assert_called_once_with(same, ANY, "source-id")
     update_same.assert_not_called()
     other_office.assert_not_called()
@@ -600,8 +601,47 @@ def test_a_repost_at_an_extra_office_refreshes_that_office(mock_sb, mock_row, mo
 def test_a_repost_at_an_extra_office_that_cannot_be_saved_is_not_inserted(mock_sb, mock_row, mock_find, mock_env):
     from utils import db
 
-    same = {"id": "vancouver", "at_extra_office": True}
+    same = {"id": "vancouver", "at_extra_office": {"municipality": "Edmonton", "province": "AB"}}
     with patch.object(db, "_find_same_job", return_value=(same, False)), \
          patch.object(db, "_add_office", side_effect=RuntimeError("db blip")):
         assert db.save_job(_make_job(), "source-id") == ("error", None)
     mock_sb.table.return_value.insert.assert_not_called()
+
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_a_repost_with_only_location_text_refreshes_the_matched_office(mock_sb, mock_row, mock_find, mock_env):
+    """"Edmonton, AB" with no city field refreshes Edmonton, not a new province-wide AB office."""
+    from utils import db
+
+    same = {"id": "vancouver", "date_posted": "2026-10-01",
+            "at_extra_office": {"municipality": "Edmonton", "province": "AB"}}
+    job = {**_make_job(), "location": "Edmonton, AB", "municipality": None, "province": "AB",
+           "date_posted": "2026-12-20", "lat": 54.0, "lng": -115.0}
+    with patch.object(db, "_find_same_job", return_value=(same, False)), \
+         patch.object(db, "_add_office") as add_office:
+        assert db.save_job(job, "source-id") == ("reposted", None)
+    office_job = add_office.call_args.args[1]
+    assert (office_job["municipality"], office_job["province"]) == ("Edmonton", "AB")
+    assert office_job["lat"] is None  # a province-level point doesn't describe the office
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_an_older_repost_at_an_extra_office_only_records_its_link(mock_sb, mock_row, mock_find, mock_env):
+    from utils import db
+
+    same = {"id": "vancouver", "date_posted": "2026-12-20",
+            "at_extra_office": {"municipality": "Edmonton", "province": "AB"}}
+    job = {**_make_job(), "municipality": "Edmonton", "province": "AB", "date_posted": "2026-11-01"}
+    with patch.object(db, "_find_same_job", return_value=(same, False)), \
+         patch.object(db, "_add_office") as add_office, \
+         patch.object(db, "_add_sighting") as sighting:
+        assert db.save_job(job, "source-id") == ("skipped", None)
+    add_office.assert_not_called()
+    sighting.assert_called_once()
