@@ -70,13 +70,35 @@ export function editedSincePublish(
  * The digest publish_fingerprints gives the target once it matches main,
  * plus the `extra` rows it keeps. Keys sort by bytes, like collate "C".
  */
+/** The target's rows after publishing: main's, plus the target-only rows it keeps. */
+export function expectedRows(
+  main: RowHashes,
+  target: RowHashes,
+  extra: string[],
+): RowHashes {
+  const rows: RowHashes = { ...main };
+  for (const key of extra) rows[key] = target[key];
+  return rows;
+}
+
+/**
+ * The target's current hash of every row a publish replaces or removes (null
+ * for a row it adds). apply_publish refuses if any row no longer matches.
+ */
+export function rowsBefore(plan: TablePlan, target: RowHashes): Record<string, string | null> {
+  const before: Record<string, string | null> = {};
+  for (const key of [...plan.add, ...plan.change, ...plan.remove]) {
+    before[key] = target[key] ?? null;
+  }
+  return before;
+}
+
 export function expectedDigest(
   main: RowHashes,
   target: RowHashes,
   extra: string[],
 ): string {
-  const rows: RowHashes = { ...main };
-  for (const key of extra) rows[key] = target[key];
+  const rows = expectedRows(main, target, extra);
   const text = Object.keys(rows)
     .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
     .map((key) => `${key}:${rows[key]}`)

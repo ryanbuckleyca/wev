@@ -25,6 +25,7 @@ export function activityWindowToDays(window: ActivityWindow): number | null {
 
 /** Parse the raw `activity` query param into a validated ActivityWindow value. */
 export function parseActivityWindow(raw: string | null | undefined): ActivityWindow {
+  if (raw === '28d') return '42d'; // links made before the window became 6 weeks
   if (raw === '42d' || raw === '90d') return raw;
   return 'all';
 }
@@ -34,6 +35,7 @@ export function parseActivityWindow(raw: string | null | undefined): ActivityWin
  * stay opt-in via `?activity=90d` or `?activity=all`.
  */
 export function parseOrgJobsActivityWindow(raw: string | null | undefined): ActivityWindow {
+  if (raw === '28d') return '42d';
   if (raw === 'all' || raw === '90d' || raw === '42d') return raw;
   return '42d';
 }

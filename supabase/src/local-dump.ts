@@ -5,6 +5,7 @@
  * and a content hash of every table, so a restore can be checked against it.
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
@@ -268,7 +269,9 @@ export async function restoreDump(
           (table, i) =>
             `create temp table kept_${i} on commit drop as select * from ${table};`,
         ),
-        `truncate ${tables.join(", ")};`,
+        // RESTART IDENTITY makes the dump's sequence values part of this
+        // transaction, so a rollback undoes them too.
+        `truncate ${tables.join(", ")} restart identity;`,
       ].join("\n"),
     );
     await pipeRestore(container, dumpFile, session.stdin);
@@ -312,7 +315,8 @@ export function exportTable(
   orderBy: string[],
   file: string,
 ): void {
-  const partial = `${file}.partial`;
+  // Unique per run, so two backups at once never write the same file.
+  const partial = `${file}.${process.pid}-${randomUUID()}.partial`;
   const command = `set -o pipefail
 {
   echo '['
