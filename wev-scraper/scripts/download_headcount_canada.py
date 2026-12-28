@@ -13,12 +13,12 @@ or whose description is ``extraction_failed``, ``source_omitted``, or
 ``UNAVAILABLE``, are dropped and not saved. If Headcount reports no jobs
 in the window, the export is skipped.
 
-Run independently:
+Run independently, from the repository root:
 
-    wev-scraper/venv/bin/python -m scripts.download_headcount_canada
-    wev-scraper/venv/bin/python -m scripts.download_headcount_canada --dry-run
-    wev-scraper/venv/bin/python -m scripts.download_headcount_canada --normalize-only
-    wev-scraper/venv/bin/python -m scripts.download_headcount_canada --refresh-missing-source-data
+    npm run download:headcount-canada
+    npm run download:headcount-canada -- --dry-run
+    npm run download:headcount-canada -- --normalize-only
+    npm run download:headcount-canada -- --refresh-missing-source-data
 
 A full ``npm run scrape:local`` (no ``--source`` or ``--apis``) also calls
 this command when HEADCOUNTLABS_API_KEY is set. Remove that call from
@@ -110,6 +110,12 @@ def baseline_jobs_path(data_dir: Path) -> Path:
 def known_ids_path(data_dir: Path) -> Path:
     """Return the cached known job_id list path."""
     return archive_dir(data_dir) / "known-job-ids.txt"
+
+
+def _count_rows(path: Path) -> int:
+    """Count non-blank lines in a gzipped JSONL file."""
+    with gzip.open(path, "rt", encoding="utf-8") as handle:
+        return sum(1 for line in handle if line.strip())
 
 
 def incomplete_ids_path(data_dir: Path) -> Path:
@@ -755,6 +761,13 @@ class HeadcountClient:
                     if chunk:
                         handle.write(chunk)
             files.append(out_path)
+        expected = int(job.get("record_count") or 0)
+        rows = sum(_count_rows(path) for path in files)
+        if rows < expected:
+            # An empty or cut-short file would still move the checkpoint past these jobs.
+            raise RuntimeError(
+                f"Headcount export {export_id} promised {expected} records but its files hold {rows}"
+            )
         return files
 
     def list_jobs(

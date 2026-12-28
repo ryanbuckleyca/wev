@@ -410,9 +410,9 @@ ORG_TYPE_RULES_RECAP = f"""GOVERNANCE RULES RECAP (full GOVERNANCE TAXONOMY abov
   ministry-run hospital / Indigenous government, or a business one owns →
   EXCLUDED_NON_SSE, "no". A place or Nation name alone is not enough;
   independent Indigenous-led groups stay eligible.
-- For-profit / private firm / party; fossil-fuel producers and oil/gas
-  pipeline contractors (not water pipes, cleanup, monitoring, training,
-  renewable gas), any ownership → EXCLUDED_NON_SSE, "no".
+- For-profit, private firm, party; fossil producers and oil/gas
+  pipeline/well/plant services (not water pipes, cleanup, monitoring,
+  training, renewable gas), any ownership → EXCLUDED_NON_SSE, "no".
 - Charity hospitals with their own board → GOV_4, even if publicly funded.
 - SSE Yes needs a real SSE governance subtype; governance alone is not Yes."""
 

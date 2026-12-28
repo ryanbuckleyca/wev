@@ -52,12 +52,14 @@ const SOURCE_SHORT_NAMES: Readonly<Record<string, string>> = {
   'Ma Communauté (emplois)': 'macb',
   'Ma Communauté (bénévolat)': 'mac',
   'Eco Canada': 'ecocan',
+  'ECO Canada': 'ecocan',
   'WorkInNonProfits Jobs': 'winpjobs',
   'WorkInNonProfits Volunteer': 'winpvol',
   GoodWork: 'goodwork',
   'Work in Culture': 'workinculture',
   CharityVillage: 'charityvillage',
   COCo: 'coco',
+  COCO: 'coco',
   'Centre for Social Innovation': 'csi',
   Centraide: 'cent',
   'Headcount Labs': 'headcount',
@@ -75,7 +77,8 @@ const SOURCE_SHORT_NAMES: Readonly<Record<string, string>> = {
 export function shortSourceName(sourceName: string | null | undefined): string | null {
   const raw = (sourceName || '').trim();
   if (!raw) return null;
-  return SOURCE_SHORT_NAMES[raw] ?? raw;
+  // Own keys only, so a name like "__proto__" stays a plain string.
+  return Object.prototype.hasOwnProperty.call(SOURCE_SHORT_NAMES, raw) ? SOURCE_SHORT_NAMES[raw] : raw;
 }
 
 /**

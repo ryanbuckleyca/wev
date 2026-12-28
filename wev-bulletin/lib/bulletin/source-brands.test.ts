@@ -41,6 +41,16 @@ describe('shortSourceName', () => {
     expect(shortSourceName('New Board')).toBe('New Board');
     expect(shortSourceName(null)).toBeNull();
   });
+
+  it('knows the names the local seed uses', () => {
+    expect(shortSourceName('ECO Canada')).toBe('ecocan');
+    expect(shortSourceName('COCO')).toBe('coco');
+  });
+
+  it('keeps names that match built-in object keys as plain text', () => {
+    expect(shortSourceName('__proto__')).toBe('__proto__');
+    expect(shortSourceName('constructor')).toBe('constructor');
+  });
 });
 
 describe('brandSourceOptions', () => {

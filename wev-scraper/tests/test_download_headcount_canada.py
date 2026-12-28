@@ -507,6 +507,10 @@ _COMPLETED_EXPORT = {
             [_response(201, {"export_id": "exp-1", "status": "completed", "files": [{"n": 1}]})],
             "incomplete file entry",
         ),
+        (
+            [_response(201, {**_COMPLETED_EXPORT, "record_count": 1}), _response(200)],
+            "promised 1 records but its files hold 0",
+        ),
     ],
 )
 def test_fetch_jobs_raises_instead_of_listing_after_export_failure(

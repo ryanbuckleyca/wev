@@ -600,7 +600,7 @@ def test_org_assessment_prompt_excludes_fossil_fuel_work_under_any_ownership():
     # A benefits agreement or work against fossil fuels is not fossil-fuel work.
     assert "signed a benefits agreement" in gov
     assert "opposing or studying fossil fuels" in gov
-    assert "oil/gas pipeline contractors" in " ".join(ORG_TYPE_RULES_RECAP.split())
+    assert "oil/gas pipeline/well/plant services" in " ".join(ORG_TYPE_RULES_RECAP.split())
     assert "water pipes" in ORG_TYPE_RULES_RECAP
     prompt = _build_assessment_prompt("Nation Resources LLP", "Barriere", "BC", "", "")
     assert "oil and gas pipelines, wells or processing" in prompt
@@ -613,7 +613,7 @@ def test_org_assessment_prompt_excludes_fossil_fuel_work_under_any_ownership():
 
     for limit in (8000, 10000):
         cut = " ".join(truncate_keep_ends(prompt, limit).split())
-        assert "oil/gas pipeline contractors" in cut
+        assert "oil/gas pipeline/well/plant services" in cut
         assert "(not water pipes, cleanup, monitoring, training, renewable gas)" in cut
 
 
