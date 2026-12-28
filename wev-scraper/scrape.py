@@ -1,11 +1,12 @@
 import os
+import subprocess
 import sys
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
-from settings import load_env_file
+from settings import ensure_env_loaded, load_env_file
 from utils.prod_env import (
     refuse_prod,
     resolve_staging_env_path,
@@ -722,6 +723,23 @@ def initialize_runtime_env(env: str):
             _log(f"⚠️ Warning: --env staging but {staging_env} not found.")
 
 
+def run_headcount_canada_download() -> int:
+    """Run the standalone Headcount Canada archive command.
+
+    Kept as a subprocess so the downloader can also be run on its own, and
+    so this call is easy to remove from scrape later.
+    """
+    # The root .env may hide wev-scraper/.env; the downloader reads both, so check both.
+    ensure_env_loaded()
+    if not (os.environ.get("HEADCOUNTLABS_API_KEY") or "").strip():
+        _log("Skipping Headcount Canada archive download: HEADCOUNTLABS_API_KEY not set.")
+        return 0
+    script = Path(__file__).resolve().parent / "scripts" / "download_headcount_canada.py"
+    _log("▶ Running Headcount Canada archive download...")
+    completed = subprocess.run([sys.executable, str(script)], check=False)
+    return completed.returncode
+
+
 def main():
     args = parse_args()
     env = resolve_scrape_env(args)
@@ -756,6 +774,11 @@ def main():
         print("Error: use either --source <slug> or --apis, not both.", file=sys.stderr)
         sys.exit(2)
 
+    archive_failed = False
+    full_scrape = not (args.slug or args.apis or args.dry_run or args.compare)
+    if env == "local" and full_scrape:
+        archive_failed = run_headcount_canada_download() != 0
+
     # 3. Orchestrate
     orchestrator = ScraperOrchestrator(
         dry_run=args.dry_run or args.compare,
@@ -765,7 +788,7 @@ def main():
     )
     orchestrator.run()
 
-    if orchestrator.had_failures():
+    if orchestrator.had_failures() or archive_failed:
         # Not 1: a crash exits 1, and scrape:prod only carries on after this.
         sys.exit(PARTIAL_FAILURE_EXIT)
 
