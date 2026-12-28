@@ -132,3 +132,12 @@ def test_utils_db_import_does_not_create_supabase_client(monkeypatch):
     _ = db.supabase.table
 
     assert calls == [("http://localhost:54321/", "test-secret-key")]
+
+
+def test_production_is_refused_in_any_case(monkeypatch):
+    monkeypatch.setattr(settings, "_ENV_LOADED", True)
+    monkeypatch.setenv("USE_PROD_DB", "0")
+    monkeypatch.setenv("SUPABASE_URL", f"https://{settings.PROD_PROJECT_REF.upper()}.supabase.co")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "k")
+    with pytest.raises(ValueError, match="publish:prod"):
+        settings.get_supabase_settings()

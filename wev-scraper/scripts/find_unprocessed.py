@@ -8,6 +8,10 @@ SCRAPER_DIR = SCRIPT_DIR.parent if SCRIPT_DIR.name == "scripts" else SCRIPT_DIR
 
 sys.path.insert(0, str(SCRAPER_DIR))
 
+from utils.prod_env import bootstrap_prod_from_argv  # noqa: E402
+
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+
 from settings import get_supabase_settings  # noqa: E402
 from utils.db import supabase  # noqa: E402
 

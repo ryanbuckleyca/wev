@@ -58,6 +58,17 @@ async function main() {
   const envIndex = scriptArgs.indexOf("--env");
   const scriptEnv =
     envIndex >= 0 && scriptArgs[envIndex + 1] ? scriptArgs[envIndex + 1] : null;
+  if (
+    scriptArgs.includes("--prod") ||
+    scriptArgs.includes("--publish") ||
+    scriptEnv === "prod" ||
+    scriptEnv === "publish"
+  ) {
+    console.error(
+      "❌ Production is a published copy of the main local database, so scripts can't use it directly. Run this without --prod, then: npm run publish:prod",
+    );
+    process.exit(1);
+  }
   // Map task names to script paths
   const taskMap: Record<string, string> = {
     scrape: "scrape.py",
