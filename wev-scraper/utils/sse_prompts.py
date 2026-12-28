@@ -309,10 +309,18 @@ NICE-TO-HAVES (strengthen Yes rating):
 
 AUTOMATIC NO FLAGS (triggers 'no' rating):
 - governance_subtype_code is EXCLUDED_NON_SSE (never SSE)
-- Government / public-sector employer (any level) — never SSE
+- Government / public-sector employer (any level, Indigenous governments and the
+  businesses they own included) — never SSE
   (Do NOT trigger from a city/town name in the org title alone — see place-name rule)
 - Political party / electoral organization — never SSE (EXCLUDED_NON_SSE, not
   government)
+- Fossil-fuel production (oil, natural gas, bitumen or coal), or construction,
+  operation or maintenance of oil and gas pipelines, wells or processing sold as
+  a regular line of business, under any ownership (co-op, nonprofit or
+  Nation-owned) → EXCLUDED_NON_SSE, rating "no". NOT this flag: renewable gas
+  (biogas, RNG), water or other non-fossil pipelines, cleanup after extraction,
+  environmental or safety monitoring, training, groups that oppose or study
+  fossil fuels, or a Nation with a benefits agreement or project on its land
 - Do NOT automatic-no citizens' advocacy / civic campaign nonprofits (they are
   GOV_4 Yes when must-haves hold — only parties/electoral orgs are out)
 - Conventional for-profit with only CSR / ESG / "we respect the environment" language
@@ -399,13 +407,14 @@ ORG_TYPE_RULES_RECAP = f"""GOVERNANCE RULES RECAP (full GOVERNANCE TAXONOMY abov
 - Pick one governance_subtype_code from this controlled set only (never invent):
   {_GOVERNANCE_SUBTYPE_CODES_RECAP}.
 - Government / public agency / municipality / crown corp / school board /
-  ministry-run hospital → EXCLUDED_NON_SSE and sse_rating "no". A place name in
-  the org name alone is not enough.
-- Conventional for-profit / private company / political party → EXCLUDED_NON_SSE
-  and sse_rating "no".
-- Independent registered-charity hospitals with their own board → a GOV_4 subtype,
-  never EXCLUDED_NON_SSE just because they receive public funding.
-- SSE Yes requires a real SSE governance subtype — governance alone is not Yes."""
+  ministry-run hospital / Indigenous government, or a business one owns →
+  EXCLUDED_NON_SSE, "no". A place or Nation name alone is not enough;
+  independent Indigenous-led groups stay eligible.
+- For-profit, private firm, party; fossil producers and oil/gas
+  pipeline/well/plant services (not water pipes, cleanup, monitoring,
+  training, renewable gas), any ownership → EXCLUDED_NON_SSE, "no".
+- Charity hospitals with their own board → GOV_4, even if publicly funded.
+- SSE Yes needs a real SSE governance subtype; governance alone is not Yes."""
 
 BATCH_RATING_GUIDELINES = """Be strict with ratings. Return JSON array ONLY, no preamble.
 - GOVERNANCE GATE: Yes only when the employer is nonprofit / coop / union / community —

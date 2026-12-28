@@ -59,6 +59,7 @@
     "scrape:local": "npm run scrape -- --env local",
     "scrape:prod": "npx tsx scripts/scrape-prod.ts",
     "scrape:staging": "npm run scrape -- --env staging",
+    "download:headcount-canada": "cd wev-scraper && ./venv/bin/python -m scripts.download_headcount_canada",
     "seed": "npx tsx supabase/seed.ts",
     "seed:local": "npm run seed -- --env local",
     "skills:embeddings": "npx tsx wev-scraper/run.ts skills:embeddings",

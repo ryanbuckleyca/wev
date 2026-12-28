@@ -63,7 +63,7 @@ _GEMINI_TRANSIENT_BACKOFF_S = 15.0
 # postings, whose requirements usually come last. complete_batch splits a batch
 # that goes over the token budget, so a batch of long postings takes several
 # calls (each counts toward the daily request quota).
-UNIFIED_MAX_DESC_CHARS = 60000
+UNIFIED_MAX_DESC_CHARS = 100000
 TERMS_MAX_DESC_CHARS = UNIFIED_MAX_DESC_CHARS
 
 # Most tokens of postings sent in one call: about 3 typical postings, and a long
