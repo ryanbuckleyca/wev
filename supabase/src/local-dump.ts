@@ -10,6 +10,8 @@ import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import * as readline from "node:readline";
+import type { ChildProcess } from "node:child_process";
+import type { EventEmitter } from "node:events";
 import type { Writable } from "node:stream";
 
 export const MAIN_CONTAINER = "supabase_db_wev";
@@ -20,12 +22,28 @@ const DUMP_SCHEMAS = ["public", "private", "supabase_migrations"];
 const VOLATILE_TABLES = new Set(["public.job_match_recalc_queue"]);
 /** In the manifest by version only, to tell which migrations a dump needs. */
 export const MIGRATIONS = "supabase_migrations.schema_migrations";
-/** The sign-in accounts' own rows. A restore into main keeps them as they are. */
+/**
+ * The sign-in accounts' own rows. A restore into main keeps them as they are,
+ * like the accounts themselves (auth.users, never dumped). That includes
+ * request_logs, the record behind sign-in attempt limits: from a backup, it
+ * could lift a limit that is in force now.
+ */
 export const ACCOUNT_TABLES = [
   "public.profiles",
   "public.profile_skills",
+  "public.request_logs",
   "public.user_roles",
 ];
+
+/**
+ * Match scores for the profiles there now. The backup's were computed from
+ * profiles as they were then, and so was its queue of jobs to re-score.
+ */
+export const RESCORE_SQL = `delete from public.job_matches;
+delete from public.job_match_recalc_queue;
+do $rescore$ begin
+  perform public.recalculate_matches_for_user(p.id) from public.profiles p;
+end $rescore$;`;
 
 export type TableFingerprint = { rows: number; hash: string };
 export type Manifest = Record<string, TableFingerprint>;
@@ -77,13 +95,18 @@ function psqlSession(container: string) {
     waiting?.resolve(output);
     waiting = undefined;
   });
-  child.on("close", (code) => {
-    closed = true;
-    waiting?.reject(new Error(`psql in ${container} stopped (exit ${code})`));
-    waiting = undefined;
+  const stopped = new Promise<number | null>((resolve) => {
+    child.on("close", (code) => {
+      closed = true;
+      waiting?.reject(new Error(`psql in ${container} stopped (exit ${code})`));
+      waiting = undefined;
+      resolve(code);
+    });
   });
   return {
     stdin: child.stdin as Writable,
+    /** Settles with psql's exit code once it has stopped, for whatever reason. */
+    stopped,
     /** Run statements; resolves with all output since the previous run. */
     run(sql: string): Promise<string[]> {
       if (closed) {
@@ -205,10 +228,38 @@ export async function dumpDatabase(
   }
 }
 
+/**
+ * Wait for a child process feeding `into`. If what it feeds stops first, the
+ * child would block on a full pipe forever: stop it and fail instead.
+ */
+export async function untilFed(
+  child: Pick<ChildProcess, "kill"> & EventEmitter,
+  consumerStopped: Promise<unknown>,
+  what: string,
+): Promise<void> {
+  let settled = false;
+  const exited = once(child, "close").then(([code]) => {
+    if (code !== 0 && !settled) throw new Error(`${what} failed`);
+  });
+  const abandoned = consumerStopped.then(() => {
+    if (settled) return;
+    child.kill();
+    throw new Error(`${what} stopped: psql exited while it was loading`);
+  });
+  // The side that loses the race settles later; that must not be an error.
+  exited.catch(() => {});
+  abandoned.catch(() => {});
+  try {
+    await Promise.race([exited, abandoned]);
+  } finally {
+    settled = true;
+  }
+}
+
 async function pipeRestore(
   container: string,
   dumpFile: string,
-  into: Writable,
+  session: { stdin: Writable; stopped: Promise<unknown> },
 ): Promise<void> {
   const child = spawn(
     "docker",
@@ -224,10 +275,55 @@ async function pipeRestore(
     ]),
     { stdio: ["pipe", "pipe", "inherit"] },
   );
-  fs.createReadStream(dumpFile).pipe(child.stdin);
-  child.stdout.pipe(into, { end: false });
-  const [code] = await once(child, "close");
-  if (code !== 0) throw new Error(`pg_restore of ${dumpFile} failed`);
+  const input = fs.createReadStream(dumpFile);
+  input.pipe(child.stdin);
+  child.stdin.on("error", () => {});
+  child.stdout.pipe(session.stdin, { end: false });
+  try {
+    await untilFed(child, session.stopped, `pg_restore of ${dumpFile}`);
+  } finally {
+    input.destroy();
+    child.stdout.unpipe(session.stdin);
+  }
+}
+
+/**
+ * SQL that fails when a row of these tables points at a row that is not there.
+ * Foreign keys are not checked while loading, and a kept row (a profile's
+ * skill) may point at one the backup does not have.
+ */
+export function danglingReferencesSql(tables: string[]): string {
+  const list = tables.map((table) => `'${table}'::regclass`).join(", ");
+  return `do $check$
+declare
+  fk record;
+  missing bigint;
+  problems text[] := '{}';
+begin
+  for fk in
+    select c.conrelid::regclass as child, c.confrelid::regclass as parent,
+      (select string_agg(format('p.%I = t.%I', pa.attname, ca.attname), ' and ')
+         from unnest(c.conkey, c.confkey) as k(ck, pk)
+         join pg_attribute ca on ca.attrelid = c.conrelid and ca.attnum = k.ck
+         join pg_attribute pa on pa.attrelid = c.confrelid and pa.attnum = k.pk) as joined,
+      (select string_agg(format('t.%I is not null', ca.attname), ' and ')
+         from unnest(c.conkey) as k(ck)
+         join pg_attribute ca on ca.attrelid = c.conrelid and ca.attnum = k.ck) as present
+    from pg_constraint c
+    where c.contype = 'f' and c.conrelid in (${list})
+  loop
+    execute format('select count(*) from %s t where %s and not exists (select 1 from %s p where %s)',
+      fk.child, fk.present, fk.parent, fk.joined) into missing;
+    if missing > 0 then
+      problems := problems || format('%s %s rows point at %s rows the backup does not have',
+        missing, fk.child, fk.parent);
+    end if;
+  end loop;
+  if cardinality(problems) > 0 then
+    raise exception '%', array_to_string(problems, '; ');
+  end if;
+end
+$check$;`;
 }
 
 /**
@@ -237,13 +333,21 @@ async function pipeRestore(
  * migrations. Triggers and foreign-key checks are off while loading, since
  * the dump is already consistent.
  *
- * `keep`: tables left as they are. `commit: false` checks the dump, then
- * undoes the restore.
+ * `keep`: tables left as they are; they are locked before being copied, so
+ * an edit saved during the restore waits rather than being lost, and every
+ * row they keep must still point at rows that exist. `commit: false` checks
+ * the dump, then undoes the restore. `rescore`: match scores and their queue
+ * are recalculated for the profiles there now, since the backup's were
+ * computed from older profiles.
  */
 export async function restoreDump(
   container: string,
   dumpFile: string,
-  { keep = [], commit = true }: { keep?: string[]; commit?: boolean } = {},
+  {
+    keep = [],
+    commit = true,
+    rescore = false,
+  }: { keep?: string[]; commit?: boolean; rescore?: boolean } = {},
 ): Promise<void> {
   const expected = readManifest(dumpFile);
   const tables = dataTables(container);
@@ -265,6 +369,10 @@ export async function restoreDump(
       [
         "begin;",
         "set local session_replication_role = replica;",
+        // Writes to the kept tables wait from here until the commit.
+        ...(kept.length > 0
+          ? [`lock table ${kept.join(", ")} in exclusive mode;`]
+          : []),
         ...kept.map(
           (table, i) =>
             `create temp table kept_${i} on commit drop as select * from ${table};`,
@@ -274,7 +382,7 @@ export async function restoreDump(
         `truncate ${tables.join(", ")} restart identity;`,
       ].join("\n"),
     );
-    await pipeRestore(container, dumpFile, session.stdin);
+    await pipeRestore(container, dumpFile, session);
     // Also waits for psql to finish loading.
     await session.run(
       kept.length === 0
@@ -298,6 +406,8 @@ export async function restoreDump(
         `the restored data differs from the backup in: ${different.join(", ")}`,
       );
     }
+    if (kept.length > 0) await session.run(danglingReferencesSql(kept));
+    if (rescore && commit) await session.run(RESCORE_SQL);
     await session.run(commit ? "commit;" : "rollback;");
   } catch (error) {
     throw new Error(
