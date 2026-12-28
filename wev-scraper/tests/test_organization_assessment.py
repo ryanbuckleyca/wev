@@ -600,17 +600,21 @@ def test_org_assessment_prompt_excludes_fossil_fuel_work_under_any_ownership():
     # A benefits agreement or work against fossil fuels is not fossil-fuel work.
     assert "signed a benefits agreement" in gov
     assert "opposing or studying fossil fuels" in gov
-    assert "pipeline / oilfield contractors" in ORG_TYPE_RULES_RECAP
+    assert "oil/gas pipeline contractors" in " ".join(ORG_TYPE_RULES_RECAP.split())
+    assert "water pipes" in ORG_TYPE_RULES_RECAP
     prompt = _build_assessment_prompt("Nation Resources LLP", "Barriere", "BC", "", "")
-    assert "pipeline / oilfield construction" in prompt
+    assert "oil and gas pipelines, wells or processing" in prompt
+    # Renewable gas and water pipelines are not caught by the automatic no.
+    assert "renewable gas" in prompt
+    assert "water or other non-fossil pipelines" in prompt
     # The local model keeps only the prompt's ends; the recap's exceptions must
     # survive that cut along with the exclusion itself.
     from llm.tavily_grounding import truncate_keep_ends
 
     for limit in (8000, 10000):
         cut = " ".join(truncate_keep_ends(prompt, limit).split())
-        assert "pipeline / oilfield contractors" in cut
-        assert "(not cleanup, monitoring, training or renewable gas)" in cut
+        assert "oil/gas pipeline contractors" in cut
+        assert "(not water pipes, cleanup, monitoring, training, renewable gas)" in cut
 
 
 def test_org_assessment_prompt_excludes_indigenous_governments_not_independent_groups():

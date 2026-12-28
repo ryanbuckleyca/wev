@@ -62,6 +62,7 @@ const SOURCE_SHORT_NAMES: Readonly<Record<string, string>> = {
   Centraide: 'cent',
   'Headcount Labs': 'headcount',
   'Canadian Worker Co-op': 'cwc',
+  'Canadian Worker Co-op Federation': 'cwc',
   'Idealist Jobs': 'idealist',
   'Idealist Internships': 'idealistintern',
   'Apify (Canada Job Bank)': 'apify',

@@ -550,6 +550,8 @@ def test_main_without_headcount_key_skips_archive_and_succeeds(mock_orch_class, 
     mock_orch_class.return_value.had_failures.return_value = False
     with (
         patch.dict("os.environ"),
+        # A developer's own .env must not bring the key back.
+        patch("scrape.ensure_env_loaded"),
         patch("sys.argv", ["scrape.py"]),
         patch("scrape.run_headcount_canada_download", side_effect=run_headcount_canada_download) as download,
         patch("scrape.subprocess.run") as run,

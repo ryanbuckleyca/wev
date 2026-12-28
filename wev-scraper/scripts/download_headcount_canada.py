@@ -496,6 +496,16 @@ def collect_known_job_ids(data_dir: Path) -> set[str]:
     cache = known_ids_path(data_dir)
     if cache.exists():
         known = {line.strip() for line in cache.read_text(encoding="utf-8").splitlines() if line.strip()}
+        # An archive file written after the cache (a pull that stopped before
+        # updating it) still counts, so the next pull doesn't save those jobs again.
+        cached_at = cache.stat().st_mtime
+        newer: set[str] = set()
+        for path in iter_canonical_job_files(data_dir):
+            if path.stat().st_mtime >= cached_at:
+                newer.update(job_ids_from_path(path))
+        if newer - known:
+            known.update(newer)
+            write_known_job_ids(data_dir, known)
         known.update(dropped)
         return known
 
@@ -723,11 +733,17 @@ class HeadcountClient:
 
         dest_dir.mkdir(parents=True, exist_ok=True)
         files: list[Path] = []
-        for item in job.get("files") or []:
+        parts = job.get("files") or []
+        if not parts and int(job.get("record_count") or 0) > 0:
+            # Saving nothing here would still move the checkpoint past these jobs.
+            raise RuntimeError(
+                f"Headcount export {export_id} lists {job.get('record_count')} records but no files"
+            )
+        for item in parts:
             url = item.get("url")
             number = item.get("n")
             if not url or number is None:
-                continue
+                raise RuntimeError(f"Headcount export {export_id} has an incomplete file entry: {item}")
             out_path = dest_dir / f"jobs-{number}.jsonl.gz"
             download = self._request("GET", url, stream=True)
             if not download.ok:
@@ -904,7 +920,11 @@ def merge_refreshed_jobs(
         stored["job_id"] = job_id
         previous = refreshed.get(job_id)
         if previous is None or record_richness(stored) >= record_richness(previous):
+            if previous is not None:
+                copy_missing_source_data(stored, previous)
             refreshed[job_id] = stored
+        else:
+            copy_missing_source_data(previous, stored)
 
     updated = 0
     for path in iter_canonical_job_files(data_dir):
@@ -924,10 +944,16 @@ def merge_refreshed_jobs(
                     changed = True
                 rewritten.append(record)
             elif record_richness(replacement) > record_richness(record):
+                # Keep source_data that only the archived copy has.
+                copy_missing_source_data(replacement, record)
                 rewritten.append(replacement)
                 updated += 1
                 changed = True
             else:
+                # Not richer overall, but it may still fill in missing source_data.
+                if copy_missing_source_data(record, replacement):
+                    updated += 1
+                    changed = True
                 rewritten.append(record)
         if not changed:
             continue
@@ -969,9 +995,9 @@ def plan_refresh_windows(
     for _ in range(60):
         start = cursor_end - timedelta(days=1)
         since = isoformat_z(start)
-        # first_seen_until is inclusive, so older windows stop one second early.
-        until_at = cursor_end if not windows else cursor_end - timedelta(seconds=1)
-        until = isoformat_z(until_at)
+        # Windows share their boundary instant rather than leave a gap: a job
+        # first seen exactly then may be fetched twice, and the merge keeps one.
+        until = isoformat_z(cursor_end)
         count, window_remaining = client.count_jobs(
             first_seen_since=since,
             first_seen_until=until,

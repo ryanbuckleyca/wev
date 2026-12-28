@@ -314,9 +314,13 @@ AUTOMATIC NO FLAGS (triggers 'no' rating):
   (Do NOT trigger from a city/town name in the org title alone — see place-name rule)
 - Political party / electoral organization — never SSE (EXCLUDED_NON_SSE, not
   government)
-- Oil, gas, bitumen or coal production, or pipeline / oilfield construction,
-  operation or maintenance sold as a regular line of business, under any
-  ownership (co-op, nonprofit or Nation-owned) → EXCLUDED_NON_SSE, rating "no"
+- Fossil-fuel production (oil, natural gas, bitumen or coal), or construction,
+  operation or maintenance of oil and gas pipelines, wells or processing sold as
+  a regular line of business, under any ownership (co-op, nonprofit or
+  Nation-owned) → EXCLUDED_NON_SSE, rating "no". NOT this flag: renewable gas
+  (biogas, RNG), water or other non-fossil pipelines, cleanup after extraction,
+  environmental or safety monitoring, training, groups that oppose or study
+  fossil fuels, or a Nation with a benefits agreement or project on its land
 - Do NOT automatic-no citizens' advocacy / civic campaign nonprofits (they are
   GOV_4 Yes when must-haves hold — only parties/electoral orgs are out)
 - Conventional for-profit with only CSR / ESG / "we respect the environment" language
@@ -406,8 +410,8 @@ ORG_TYPE_RULES_RECAP = f"""GOVERNANCE RULES RECAP (full GOVERNANCE TAXONOMY abov
   ministry-run hospital / Indigenous government, or a business one owns →
   EXCLUDED_NON_SSE, "no". A place or Nation name alone is not enough;
   independent Indigenous-led groups stay eligible.
-- For-profit / private firm / political party; fossil-fuel producers and
-  pipeline / oilfield contractors (not cleanup, monitoring, training or
+- For-profit / private firm / party; fossil-fuel producers and oil/gas
+  pipeline contractors (not water pipes, cleanup, monitoring, training,
   renewable gas), any ownership → EXCLUDED_NON_SSE, "no".
 - Charity hospitals with their own board → GOV_4, even if publicly funded.
 - SSE Yes needs a real SSE governance subtype; governance alone is not Yes."""

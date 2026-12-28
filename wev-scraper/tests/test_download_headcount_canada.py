@@ -25,6 +25,7 @@ from scripts.download_headcount_canada import (
     load_dropped_job_ids,
     merge_refreshed_jobs,
     normalize_baseline_archive,
+    plan_refresh_windows,
     record_has_source_data,
     record_richness,
     refresh_missing_source_data,
@@ -124,6 +125,70 @@ def test_merge_refreshed_jobs_fills_missing_source_data(tmp_path: Path):
     rows = _read_jsonl_gz(jobs_dir / "old.jsonl.gz")
     assert rows[0]["postings"][0]["source_data"]["employment_type"] == "Part Time"
     assert jobs_missing_source_data(tmp_path) == set()
+
+
+def test_merge_refreshed_jobs_fills_source_data_when_richness_ties(tmp_path: Path):
+    """Two postings, each with source_data on one side only: both end up filled."""
+    jobs_dir = tmp_path / "headcount-canada" / "jobs"
+    job_id = "11111111-1111-4111-8111-111111111111"
+    archived = _full_job(job_id)
+    archived["postings"] = [{"posting_id": "p1", "source_data": {"a": 1}}, {"posting_id": "p2"}]
+    _write_jsonl_gz(jobs_dir / "old.jsonl.gz", [archived])
+    refreshed = _full_job(job_id)
+    refreshed["postings"] = [{"posting_id": "p1"}, {"posting_id": "p2", "source_data": {"b": 2}}]
+    assert record_richness(refreshed) == record_richness(archived)
+
+    updated, _ = merge_refreshed_jobs(tmp_path, [refreshed])
+
+    assert updated == 1
+    postings = _read_jsonl_gz(jobs_dir / "old.jsonl.gz")[0]["postings"]
+    assert [p.get("source_data") for p in postings] == [{"a": 1}, {"b": 2}]
+
+
+def test_merge_refreshed_jobs_keeps_archived_source_data_when_replaced(tmp_path: Path):
+    """A richer refreshed copy still keeps source_data only the archived copy had."""
+    jobs_dir = tmp_path / "headcount-canada" / "jobs"
+    job_id = "11111111-1111-4111-8111-111111111111"
+    archived = _full_job(job_id)
+    archived["postings"] = [{"posting_id": "p1", "source_data": {"a": 1}}, {"posting_id": "p2"}]
+    _write_jsonl_gz(jobs_dir / "old.jsonl.gz", [archived])
+    refreshed = _full_job(job_id)
+    refreshed["postings"] = [{"posting_id": "p1"}, {"posting_id": "p2", "source_data": {"b": 2}}]
+    refreshed["extra"] = "richer"
+    assert record_richness(refreshed) > record_richness(archived)
+
+    merge_refreshed_jobs(tmp_path, [refreshed])
+
+    row = _read_jsonl_gz(jobs_dir / "old.jsonl.gz")[0]
+    assert row["extra"] == "richer"
+    assert [p.get("source_data") for p in row["postings"]] == [{"a": 1}, {"b": 2}]
+
+
+def test_known_ids_include_archive_files_written_after_the_cache(tmp_path: Path):
+    """A pull that saved its file but not the ID cache is not saved again next time."""
+    jobs_dir = tmp_path / "headcount-canada" / "jobs"
+    first = "11111111-1111-4111-8111-111111111111"
+    second = "22222222-2222-4222-8222-222222222222"
+    _write_jsonl_gz(jobs_dir / "a.jsonl.gz", [_full_job(first)])
+    assert collect_known_job_ids(tmp_path) == {first}
+    _write_jsonl_gz(jobs_dir / "b.jsonl.gz", [_full_job(second)])
+
+    assert collect_known_job_ids(tmp_path) == {first, second}
+
+
+def test_refresh_windows_leave_no_gap_between_days():
+    client = MagicMock()
+    client.count_jobs.return_value = (1, 100)
+    now = datetime(2026, 12, 27, tzinfo=timezone.utc)
+
+    windows = plan_refresh_windows(client, remaining=3, now=now)
+
+    # Each window ends exactly where the next one starts.
+    assert sorted((since, until) for since, until, _ in windows) == [
+        ("2026-12-24T00:00:00Z", "2026-12-25T00:00:00Z"),
+        ("2026-12-25T00:00:00Z", "2026-12-26T00:00:00Z"),
+        ("2026-12-26T00:00:00Z", "2026-12-27T00:00:00Z"),
+    ]
 
 
 def test_merge_refreshed_jobs_keeps_usable_description(tmp_path: Path):
@@ -434,6 +499,14 @@ _COMPLETED_EXPORT = {
         ([_response(409)], "already has an export running"),
         ([_response(500)], "export create failed"),
         ([_response(201, _COMPLETED_EXPORT), _response(500)], "download failed"),
+        (
+            [_response(201, {"export_id": "exp-1", "status": "completed", "record_count": 1, "files": []})],
+            "no files",
+        ),
+        (
+            [_response(201, {"export_id": "exp-1", "status": "completed", "files": [{"n": 1}]})],
+            "incomplete file entry",
+        ),
     ],
 )
 def test_fetch_jobs_raises_instead_of_listing_after_export_failure(
