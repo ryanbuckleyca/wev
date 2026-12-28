@@ -16,6 +16,12 @@ describe('isCatalogueEditable', () => {
     expect(isCatalogueEditable()).toBe(expected);
   });
 
+  it('allows edits from the app in Docker, which reaches the local database by another name', () => {
+    vi.stubEnv('SUPABASE_URL', 'http://host.docker.internal:54321');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://localhost:54321');
+    expect(isCatalogueEditable()).toBe(true);
+  });
+
   it('refuses edits on a hosted database before looking at the user', async () => {
     vi.stubEnv('SUPABASE_URL', 'https://abc.supabase.co');
     const result = await requireCatalogueEditor();

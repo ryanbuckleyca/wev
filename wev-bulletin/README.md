@@ -34,7 +34,6 @@ Fill in your environment variables. The `wev-bulletin` project and its associate
 
 - **`SUPABASE_URL`**: Your local Supabase project URL (e.g., `http://127.0.0.1:54321`).
 - **`SUPABASE_SECRET_KEY`**: Your Supabase secret key (`sb_secret_…`) for your local instance. This can be found in your Supabase Studio or CLI output after `supabase start`. **Keep this secret.**
-- **`WEV_GITHUB_TOKEN`**: A GitHub personal access token with `actions:write` permission (as detailed in the "GitHub Token Setup" section below).
 
 **Note:** The `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PROJECT_REF` are now derived internally by scripts, so you only need to explicitly set `SUPABASE_URL` for local development.
 

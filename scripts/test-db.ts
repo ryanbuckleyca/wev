@@ -181,12 +181,26 @@ async function ensureSampleAdmin(
     ...SAMPLE_ADMIN,
     email_confirm: true,
   });
-  if (error?.code === "email_exists") return;
-  if (error) throw new Error(`Creating the sample admin: ${error.message}`);
+  if (error && error.code !== "email_exists") {
+    throw new Error(`Creating the sample admin: ${error.message}`);
+  }
+  // An earlier run may have created the account but not its role.
+  const userId = data.user?.id ?? (await findUserId(db, SAMPLE_ADMIN.email));
   const { error: roleError } = await db
     .from("user_roles")
-    .upsert({ user_id: data.user.id, roles: ["admin"] });
+    .upsert({ user_id: userId, roles: ["admin"] });
   if (roleError) throw new Error(`Sample admin role: ${roleError.message}`);
+}
+
+async function findUserId(
+  db: ReturnType<typeof testClient>,
+  email: string,
+): Promise<string> {
+  const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 });
+  if (error) throw new Error(`Finding ${email}: ${error.message}`);
+  const user = data.users.find((u) => u.email === email);
+  if (!user) throw new Error(`${email} exists but could not be found`);
+  return user.id;
 }
 
 function run(command: string[], env: NodeJS.ProcessEnv): never {

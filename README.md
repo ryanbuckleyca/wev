@@ -31,7 +31,7 @@ npm run skills:embeddings   # populate ESCO embeddings (needed for skills matchi
 npm run dev                 # sample data, at http://localhost:3000
 ```
 
-Local emails are intercepted by **Mailpit** at [http://localhost:54324](http://localhost:54324).
+Local emails are intercepted by **Mailpit**: [http://localhost:55324](http://localhost:55324) for `npm run dev` (sample data), [http://localhost:54324](http://localhost:54324) for `npm run dev:full` (main).
 
 ## Data: local to prod
 
@@ -110,7 +110,7 @@ Run `npm run help` for a cheat sheet. `npm run` alone lists script names but not
 | `scrape:staging`      | Staging           |
 | `scrape:list-sources` | List slugs (fast) |
 
-Scrapers only write to main; publishing copies recent SSE jobs to prod. Add options after `--`: `npm run scrape:local -- --source mac`
+Scrapers write to main or staging, never to prod; publishing copies recent SSE jobs from main to prod. Add options after `--`: `npm run scrape:local -- --source mac`
 
 Same via flags on `scrape`: `npm run scrape -- --env staging --source cent`
 

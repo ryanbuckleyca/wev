@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isTestDatabaseUrl } from "./test-database";
+import { isTestDatabaseUrl, keepTestDatabase } from "./test-database";
 import { assertSafeToWipe } from "./seeder";
 
 const MAIN = "http://localhost:54321";
@@ -19,6 +19,31 @@ test("only the wev-test stack is a test database", () => {
 test("in CI the default local stack is a test database, a hosted one is not", () => {
   assert.equal(isTestDatabaseUrl(MAIN, { CI: "true" }), true);
   assert.equal(isTestDatabaseUrl(REMOTE, { CI: "true" }), false);
+});
+
+test(".env files cannot point a wev-test command back at main", () => {
+  const env: Record<string, string | undefined> = {
+    SUPABASE_URL: TEST,
+    SUPABASE_SECRET_KEY: "test-key",
+  };
+  keepTestDatabase(() => {
+    env.SUPABASE_URL = MAIN;
+    env.SUPABASE_SECRET_KEY = "main-key";
+    env.OTHER = "from .env.test";
+  }, env);
+  assert.deepEqual(env, {
+    SUPABASE_URL: TEST,
+    SUPABASE_SECRET_KEY: "test-key",
+    OTHER: "from .env.test",
+  });
+});
+
+test("without wev-test, .env files decide", () => {
+  const env: Record<string, string | undefined> = { SUPABASE_URL: MAIN };
+  keepTestDatabase(() => {
+    env.SUPABASE_URL = REMOTE;
+  }, env);
+  assert.equal(env.SUPABASE_URL, REMOTE);
 });
 
 test("refuses to wipe the main local database when it holds data", async () => {

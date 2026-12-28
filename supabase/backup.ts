@@ -5,23 +5,22 @@
  *   npm run backup:local    everything in the main local database -> backups/local/,
  *                           and the tables wev-data reads -> backup_public_*.json
  *   npm run backup:prod     every public prod table -> backups/prod/
- *   npm run backup:check    restore the newest local backup into wev-test and
- *                           compare every table
+ *   npm run backup:check    restore the newest local backup into wev-test,
+ *                           compare every table, then undo the restore
  *
  * Set BACKUP_COPY_DIR in .env to also copy each backup off this computer.
  */
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { parse } from "dotenv";
 import { findRepoRoot, loadProductionEnvOnly } from "../scripts/parse-env";
 import { publicTables, tableKey } from "./src/backup-tables";
 import {
-  compareManifests,
   dumpDatabase,
   exportTable,
-  fingerprint,
   listDumps,
   MAIN_CONTAINER,
   readManifest,
@@ -51,8 +50,10 @@ const JSON_TABLES = [
   "esco_skills",
 ];
 
+/** Sorts by time; the suffix keeps two backups in the same second apart. */
 function stamp(): string {
-  return new Date().toISOString().slice(0, 19).replace(/[-:]/g, "");
+  const time = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "");
+  return `${time}-${randomBytes(3).toString("hex")}`;
 }
 
 function copyOffComputer(files: string[]): void {
@@ -82,10 +83,10 @@ function removeOldest(files: string[]): void {
   }
 }
 
-function backupLocal(prune = true): string {
+async function backupLocal(prune = true): Promise<string> {
   const file = path.join(LOCAL_DIR, `wev-${stamp()}.dump`);
   console.log("▶ Backing up the local database...");
-  const manifest = dumpDatabase(MAIN_CONTAINER, file);
+  const manifest = await dumpDatabase(MAIN_CONTAINER, file);
   for (const [table, { rows }] of Object.entries(manifest)) {
     console.log(`  ${table}: ${rows}`);
   }
@@ -113,10 +114,19 @@ async function backupProd(): Promise<void> {
     auth: { persistSession: false },
   });
   console.log("▶ Backing up prod...");
-  const partial = path.join(BACKUPS, ".prod-partial");
-  fs.rmSync(partial, { recursive: true, force: true });
-  fs.mkdirSync(partial, { recursive: true });
+  fs.mkdirSync(BACKUPS, { recursive: true });
+  const partial = fs.mkdtempSync(path.join(BACKUPS, ".prod-partial-"));
+  try {
+    await exportProd(supabase, partial);
+  } finally {
+    fs.rmSync(partial, { recursive: true, force: true });
+  }
+}
 
+async function exportProd(
+  supabase: SupabaseClient,
+  partial: string,
+): Promise<void> {
   const written: string[] = [];
   for (const table of publicTables(path.join(ROOT, "supabase/migrations"))) {
     const { count, error: countError } = await supabase
@@ -154,7 +164,6 @@ async function backupProd(): Promise<void> {
   fs.mkdirSync(PROD_DIR, { recursive: true });
   const archive = path.join(PROD_DIR, `prod-${stamp()}.tar.gz`);
   execFileSync("tar", ["-czf", archive, "-C", partial, ...written]);
-  fs.rmSync(partial, { recursive: true, force: true });
   console.log(`✅ ${path.relative(ROOT, archive)} (${written.length} tables)`);
   copyOffComputer([archive]);
   removeOldest(
@@ -166,18 +175,14 @@ async function backupProd(): Promise<void> {
   );
 }
 
-function checkLatest(): void {
+async function checkLatest(): Promise<void> {
   const file = listDumps(LOCAL_DIR).at(-1);
   if (!file) throw new Error("No local backup yet. Run: npm run backup:local");
   console.log(`▶ Restoring ${path.basename(file)} into wev-test...`);
-  restoreDump(TEST_CONTAINER, file);
-  const expected = readManifest(file);
-  const different = compareManifests(expected, fingerprint(TEST_CONTAINER));
-  if (different.length > 0) {
-    throw new Error(`Restored data differs in: ${different.join(", ")}`);
-  }
+  // Undone afterwards, so main's data never stays in the sample database.
+  await restoreDump(TEST_CONTAINER, file, { commit: false });
   console.log(
-    `✅ All ${Object.keys(expected).length} tables restored with identical rows.`,
+    `✅ All ${Object.keys(readManifest(file)).length} tables restored with identical rows.`,
   );
 }
 
@@ -189,7 +194,7 @@ async function main(): Promise<void> {
   }
   if (target === "check") return checkLatest();
   // restore passes --no-prune, so the dump it is about to load stays.
-  if (target !== "prod") backupLocal(!args.includes("--no-prune"));
+  if (target !== "prod") await backupLocal(!args.includes("--no-prune"));
   if (target !== "local") await backupProd();
 }
 

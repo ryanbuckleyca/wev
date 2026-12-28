@@ -1,4 +1,5 @@
 /** Deciding what a publish changes. No database access here. */
+import { createHash } from "node:crypto";
 
 export type RowHashes = Record<string, string>;
 export type Fingerprints = {
@@ -49,15 +50,40 @@ export function planTable(
   };
 }
 
-/** Rows someone changed on the target since the last publish. */
+/**
+ * Rows someone changed on the target since the last publish, that publishing
+ * would undo. A row that already matches main is not an edit: it is what an
+ * interrupted publish committed before main recorded it.
+ */
 export function editedSincePublish(
   published: RowHashes,
   target: RowHashes,
+  main: RowHashes,
 ): string[] {
   return [
-    ...Object.keys(target).filter((key) => published[key] !== target[key]),
-    ...Object.keys(published).filter((key) => !(key in target)),
+    ...Object.keys(target).filter(
+      (key) => published[key] !== target[key] && main[key] !== target[key],
+    ),
+    ...Object.keys(published).filter((key) => !(key in target) && key in main),
   ];
+}
+
+/**
+ * The digest publish_fingerprints gives the target once it matches main,
+ * plus the `extra` rows it keeps. Keys sort by bytes, like collate "C".
+ */
+export function expectedDigest(
+  main: RowHashes,
+  target: RowHashes,
+  extra: string[],
+): string {
+  const rows: RowHashes = { ...main };
+  for (const key of extra) rows[key] = target[key];
+  const text = Object.keys(rows)
+    .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
+    .map((key) => `${key}:${rows[key]}`)
+    .join(",");
+  return createHash("md5").update(text).digest("hex");
 }
 
 const GUARDED_TABLES = ["jobs", "organizations"];

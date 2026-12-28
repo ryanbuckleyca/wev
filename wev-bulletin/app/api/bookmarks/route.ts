@@ -69,14 +69,29 @@ export async function GET(req: Request) {
       .filter((job): job is Record<string, unknown> => job != null);
 
     // The job is gone; the bookmark kept its title, employer and link.
-    const expired = (bookmarkRows ?? [])
-      .filter((row) => row.job_id && !jobsById.has(row.job_id))
-      .map(({ job_id, job_title, organization, listing_url }) => ({
-        job_id,
-        job_title,
-        organization,
-        listing_url,
-      }));
+    let expiredRows = (bookmarkRows ?? []).filter((row) => row.job_id && !jobsById.has(row.job_id));
+    // A job deleted between the two reads had its details saved after the first.
+    if (expiredRows.some((row) => row.job_title == null)) {
+      const { data: reread, error: rereadError } = await adminClient
+        .from('bookmarks')
+        .select('job_id, created_at, job_title, organization, listing_url')
+        .eq('user_id', user.id)
+        .in(
+          'job_id',
+          expiredRows.map((row) => row.job_id),
+        )
+        .order('created_at', { ascending: false });
+      if (rereadError) {
+        return NextResponse.json({ error: rereadError.message }, { status: 500 });
+      }
+      expiredRows = reread ?? [];
+    }
+    const expired = expiredRows.map(({ job_id, job_title, organization, listing_url }) => ({
+      job_id,
+      job_title,
+      organization,
+      listing_url,
+    }));
 
     const jobsWithSource = normalizeJobsWithSource(data);
     await resolveOrgSlugs(adminClient, jobsWithSource);
