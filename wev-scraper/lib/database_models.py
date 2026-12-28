@@ -178,6 +178,17 @@ class Jobs(BaseModel):
         ...,
         description='Hiring rounds: 1 when first saved, +1 each time the job is posted again more than 60 days after its last posting. A refresh within 60 days is the same round.',
     )
+    location_municipalities: List[str] = Field(
+        ...,
+        description="Every place's municipality, main place first; null for a province-wide place. Lines up with location_provinces and location_links. Kept current from job_locations.",
+    )
+    location_provinces: List[str]
+    location_links: List[str] = Field(
+        ...,
+        description="Each place's own posting, or null to use listing_url. Lines up with location_municipalities.",
+    )
+    search_municipalities: Optional[List[str]] = None
+    search_provinces: Optional[List[str]] = None
 
 
 class Profiles(BaseModel):
@@ -219,6 +230,19 @@ class EscoSkills(BaseModel):
     scope_note_fr: Optional[str] = None
     updated_at: Optional[str] = None
     embedding: Optional[str] = None
+
+
+class JobLocations(BaseModel):
+    job_id: UUID = Field(
+        ...,
+        description="Note:\nThis is a Primary Key.<pk/>\nThis is a Foreign Key to `jobs.id`.<fk table='jobs' column='id'/>",
+    )
+    place_key: str = Field(
+        ...,
+        description="Note:\nThis is a Primary Key.<pk/>\nThis is a Foreign Key to `places.key`.<fk table='places' column='key'/>",
+    )
+    is_primary: bool
+    listing_url: Optional[str] = None
 
 
 class MatchedJobs(BaseModel):
@@ -277,6 +301,11 @@ class MatchedJobs(BaseModel):
     language_needed: Optional[str] = None
     updated_at: Optional[str] = None
     posting_rounds: Optional[int] = None
+    location_municipalities: Optional[List[str]] = None
+    location_provinces: Optional[List[str]] = None
+    location_links: Optional[List[str]] = None
+    search_municipalities: Optional[List[str]] = None
+    search_provinces: Optional[List[str]] = None
     source: Optional[str] = None
     org_governance_category: Optional[str] = None
     org_governance_subtype: Optional[str] = None
@@ -293,6 +322,15 @@ class PublishChanges(BaseModel):
     table_name: str = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
     row_key: str = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
     doc: Optional[Any] = None
+
+
+class Places(BaseModel):
+    key: str = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    municipality: Optional[str] = None
+    province: Optional[str] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    geocode_accuracy_type: Optional[str] = None
 
 
 class JobSkillPhrases(BaseModel):
@@ -510,8 +548,10 @@ class Model(BaseModel):
     jobs: Optional[Jobs] = None
     profiles: Optional[Profiles] = None
     esco_skills: Optional[EscoSkills] = None
+    job_locations: Optional[JobLocations] = None
     matched_jobs: Optional[MatchedJobs] = None
     publish_changes: Optional[PublishChanges] = None
+    places: Optional[Places] = None
     job_skill_phrases: Optional[JobSkillPhrases] = None
     social_handles: Optional[SocialHandles] = None
     user_roles: Optional[UserRoles] = None

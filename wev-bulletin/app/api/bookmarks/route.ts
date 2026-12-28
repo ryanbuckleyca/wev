@@ -14,7 +14,7 @@ import {
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const BOOKMARK_JOB_FIELDS = `id, job_title, organization, organization_id, location, municipality, province, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, source_id, sources(name), skills, ${EMPLOYER_VALUES_EMBED}`;
+const BOOKMARK_JOB_FIELDS = `id, job_title, organization, organization_id, location, municipality, province, location_municipalities, location_provinces, location_links, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, source_id, sources(name), skills, ${EMPLOYER_VALUES_EMBED}`;
 
 export async function GET(req: Request) {
   try {

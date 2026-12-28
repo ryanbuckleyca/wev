@@ -35,10 +35,12 @@ export function publicTables(migrationsDir: string): string[] {
 const TABLE_KEYS: Record<string, string[]> = {
   bookmarks: ["user_id", "job_id"],
   esco_skills: ["concept_uri"],
+  job_locations: ["job_id", "place_key"],
   job_match_recalc_queue: ["job_id"],
   job_matches: ["user_id", "job_id"],
   job_skill_phrases: ["job_id", "phrase"],
   job_skills: ["job_id", "skill_id"],
+  places: ["key"],
   profile_skills: ["user_id", "skill_id"],
   publish_baseline: ["table_name"],
   publish_changes: ["batch", "table_name", "row_key"],

@@ -354,6 +354,7 @@
   "jobCard": {
     "remote": "Télétravail",
     "nA": "N/D",
+    "morePlaces": "{place} + {count, plural, one {# autre} other {# autres}}",
     "posted": "Publié",
     "who": "Qui :",
     "what": "Quoi :",

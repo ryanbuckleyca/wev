@@ -21,6 +21,7 @@ const { mockQuery, mockSupabase } = vi.hoisted(() => {
     gte: vi.fn(),
     or: vi.fn(),
     in: vi.fn(),
+    overlaps: vi.fn(),
     is: vi.fn(),
     eq: vi.fn(),
     order: vi.fn(),
@@ -36,6 +37,7 @@ const { mockQuery, mockSupabase } = vi.hoisted(() => {
     query.gte.mockReturnValue(query);
     query.or.mockReturnValue(query);
     query.in.mockReturnValue(query);
+    query.overlaps.mockReturnValue(query);
     query.is.mockReturnValue(query);
     query.eq.mockReturnValue(query);
     query.order.mockReturnValue(query);
@@ -80,6 +82,7 @@ describe('server-data', () => {
     mockQuery.gte.mockReturnValue(mockQuery);
     mockQuery.or.mockReturnValue(mockQuery);
     mockQuery.in.mockReturnValue(mockQuery);
+    mockQuery.overlaps.mockReturnValue(mockQuery);
     mockQuery.is.mockReturnValue(mockQuery);
     mockQuery.eq.mockReturnValue(mockQuery);
     mockQuery.order.mockReturnValue(mockQuery);
@@ -183,6 +186,12 @@ describe('server-data', () => {
       ).rejects.toThrow('20260419160000_add_locale_aware_job_fts.sql');
     });
 
+    it('finds a job by any of its places', async () => {
+      await fetchBulletinQueryPayload({ ...defaultInput, provs: ['Alberta'], munis: ['Montréal'] });
+      expect(mockQuery.overlaps).toHaveBeenCalledWith('search_provinces', ['alberta']);
+      expect(mockQuery.overlaps).toHaveBeenCalledWith('search_municipalities', ['montreal']);
+    });
+
     it('throws error if jobs fetch fails', async () => {
       mockQuery.then.mockImplementation((onFulfilled: any) => {
         return Promise.resolve({ data: null, error: { message: 'Jobs Error' } }).then(onFulfilled);
@@ -195,7 +204,7 @@ describe('server-data', () => {
         // Inspect query to target filter options fetch
         const isFilterQuery = mockQuery.select.mock.calls.some((call: any) =>
           call[0]?.includes(
-            'organization, province, municipality, employment_type, source, language',
+            'organization, province, municipality, location_municipalities, location_provinces',
           ),
         );
 

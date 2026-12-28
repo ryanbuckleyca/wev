@@ -27,7 +27,7 @@ export {
 
 export const BULLETIN_CACHE_TAG = 'bulletin-jobs';
 // `values` is the employer's values (a job's values are its employer's).
-export const BULLETIN_JOB_SELECT = `id, job_title, organization, organization_id, location, municipality, province, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, has_compensation, source, ${MATCHED_JOB_VALUES_COLUMN}, skills, unit_text, min_value, max_value, hours_per_week, language, language_needed, language_required`;
+export const BULLETIN_JOB_SELECT = `id, job_title, organization, organization_id, location, municipality, province, location_municipalities, location_provinces, location_links, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, has_compensation, source, ${MATCHED_JOB_VALUES_COLUMN}, skills, unit_text, min_value, max_value, hours_per_week, language, language_needed, language_required`;
 
 /**
  * Jobs "X of Y" denominator (`totalAvailable`):
@@ -83,7 +83,7 @@ function applySearchFilter(query: any, vectorColumn: string, searchQuery: string
 
 /** Columns used to build facet option lists (search + age window only). */
 export const BULLETIN_FACET_SELECT =
-  'organization, province, municipality, employment_type, source, language, language_needed';
+  'organization, province, municipality, location_municipalities, location_provinces, employment_type, source, language, language_needed';
 
 /**
  * Facet rows for the current search/age window.
@@ -132,11 +132,12 @@ function applyBulletinFilters(query: any, input: BulletinQueryInput) {
   }
   if (input.provs.length) {
     const normalizedProvs = input.provs.map(normalizeLocation);
-    query = query.in('search_province', normalizedProvs);
+    // Any of the job's places.
+    query = query.overlaps('search_provinces', normalizedProvs);
   }
   if (input.munis.length) {
     const normalizedMunis = input.munis.map(normalizeLocation);
-    query = query.in('search_municipality', normalizedMunis);
+    query = query.overlaps('search_municipalities', normalizedMunis);
   }
   if (input.emps.length) query = query.in('employment_type', input.emps);
   if (input.srcs.length) {

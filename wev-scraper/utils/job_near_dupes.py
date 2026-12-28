@@ -453,6 +453,53 @@ def is_confident_duplicate_pair(
     return False
 
 
+def places_differ(left: dict, right: dict) -> bool:
+    """True when two rows are clearly somewhere else: another province or another city.
+
+    Only the geocoded municipality counts as a city: a row that only names its
+    province ("Ontario") is not somewhere else than a city in that province.
+    """
+    pa = _normalize_ca_province_code(left.get("province"))
+    pb = _normalize_ca_province_code(right.get("province"))
+    if pa and pb and pa != pb:
+        return True
+    ma = normalize_location((left.get("municipality") or "").strip())
+    mb = normalize_location((right.get("municipality") or "").strip())
+    return bool(ma and mb and ma != mb)
+
+
+def is_other_office_pair(
+    left: dict,
+    right: dict,
+    *,
+    max_days: int = 21,
+) -> bool:
+    """One posting listed once per office: same role and text, another place.
+
+    Boards like Eco Canada list one requisition under a new link for each
+    city. The text must be identical or at least _CONFIDENT_DESC_MIN alike;
+    the looser cross-source rule in is_confident_duplicate_pair does not apply.
+    """
+    url_a = (left.get("listing_url") or "").strip().rstrip("/")
+    url_b = (right.get("listing_url") or "").strip().rstrip("/")
+    if not url_a or not url_b or url_a == url_b:
+        return False
+    if not dates_within(left.get("date_posted"), right.get("date_posted"), max_days=max_days):
+        return False
+    if not titles_same_role(left.get("job_title"), right.get("job_title")):
+        return False
+    if not places_differ(left, right):
+        return False
+    if material_role_conflict(left, right):
+        return False
+    desc_a = left.get("description")
+    desc_b = right.get("description")
+    norm_a = description_normalized(desc_a)
+    if norm_a and norm_a == description_normalized(desc_b) and len(norm_a) >= _THIN_DESC_CHARS:
+        return True
+    return description_ratio(desc_a, desc_b) >= _CONFIDENT_DESC_MIN
+
+
 def job_quality_score(job: dict) -> tuple:
     """Higher = better keeper. Prefers a real description over an empty shell.
 
@@ -508,8 +555,10 @@ def cluster_near_duplicate_jobs(
     jobs: Iterable[dict],
     *,
     max_days: int = 21,
+    pair=None,
 ) -> list[NearDupeCluster]:
     """Group jobs into near-dupe clusters (size >= 2) within the same employer."""
+    pair = pair or is_near_duplicate_pair
     by_org: dict[str, list[dict]] = {}
     labels: dict[str, str] = {}
     for job in jobs:
@@ -527,7 +576,7 @@ def cluster_near_duplicate_jobs(
         uf = _UnionFind(len(rows))
         for i in range(len(rows)):
             for j in range(i + 1, len(rows)):
-                if is_near_duplicate_pair(rows[i], rows[j], max_days=max_days):
+                if pair(rows[i], rows[j], max_days=max_days):
                     uf.union(i, j)
 
         buckets: dict[int, list[dict]] = {}

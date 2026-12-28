@@ -112,6 +112,65 @@ def test_near_duplicate_link_is_logged_as_recorded_only_when_saved(mock_sb, mock
 
 
 @patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_other_office")
+@patch("utils.db._find_confident_near_duplicate", return_value=None)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_another_office_adds_its_place_instead_of_a_row(mock_sb, mock_row, mock_find, mock_near, mock_office, mock_env):
+    """The same posting in another city adds the city to the job and records the link."""
+    job = {**_make_job(), "municipality": "Laval", "province": "QC", "lat": 45.6, "lng": -73.7}
+    mock_office.return_value = {"id": "existing-office", "listing_url": "https://ecoworks.eco.ca/jobs/111"}
+    tables = {}
+    mock_sb.table.side_effect = lambda name: tables.setdefault(name, MagicMock(name=name))
+    from utils.db import save_job
+
+    assert save_job(job, "source-id") == ("skipped", None)
+    name, args = mock_sb.rpc.call_args.args
+    assert name == "add_job_location"
+    assert args["p_job_id"] == "existing-office"
+    assert (args["p_municipality"], args["p_province"], args["p_lat"]) == ("Laval", "QC", 45.6)
+    assert args["p_listing_url"] == job["listing_url"]
+    assert tables["job_sightings"].upsert.call_args.args[0]["job_id"] == "existing-office"
+    for table in tables.values():
+        table.insert.assert_not_called()
+
+
+def test_newer_posting_at_another_office_moves_the_job_date_forward():
+    """A repost at an extra city keeps the job on the board; an older one changes nothing."""
+    from utils.db import _refresh_office_dates
+
+    existing = {"id": "job-1", "date_posted": "2026-11-01", "close_date": "2026-12-01"}
+    with patch("utils.db.supabase") as sb:
+        _refresh_office_dates(existing, {"date_posted": "2026-12-20", "close_date": "2027-01-15"})
+        update = sb.table.return_value.update.call_args.args[0]
+        assert update == {"date_posted": "2026-12-20", "close_date": "2027-01-15"}
+        sb.table.return_value.update.return_value.eq.return_value.eq.assert_called_with(
+            "date_posted", "2026-11-01"
+        )
+    with patch("utils.db.supabase") as sb:
+        _refresh_office_dates(existing, {"date_posted": "2026-10-01"})
+        sb.table.assert_not_called()
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_other_office", return_value={"id": "existing-office"})
+@patch("utils.db._find_confident_near_duplicate", return_value=None)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_another_office_is_inserted_when_its_place_cannot_be_added(
+    mock_sb, mock_row, mock_find, mock_near, mock_office, mock_env
+):
+    """Fail open: the posting is inserted if adding its place fails."""
+    mock_sb.rpc.side_effect = RuntimeError("db blip")
+    mock_sb.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[{"id": "inserted"}])
+    from utils.db import save_job
+
+    assert save_job(_make_job(), "source-id") == ("added", "inserted")
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
 @patch("utils.db._find_confident_near_duplicate", side_effect=RuntimeError("db blip"))
 @patch("utils.db._find_existing_job", return_value=None)
 @patch("utils.db._job_row", return_value={"job_title": "Test Job"})
@@ -446,3 +505,35 @@ def test_save_job_update_includes_organization_id_when_resolver_returns_id(mock_
     mock_build.assert_called_with(
         ANY, "source-id", ANY, organization_id=77
     )
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_other_office", return_value={"id": "existing-office", "date_posted": "2026-11-01"})
+@patch("utils.db._find_confident_near_duplicate", return_value=None)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_office_save_failures_after_the_place_never_insert_a_row(mock_sb, mock_row, mock_find, mock_near, mock_office, mock_env):
+    """A failed date refresh leaves the link unrecorded so it is retried; a failed
+    sighting is logged. Neither inserts a second job."""
+    job = {**_make_job(), "municipality": "Laval", "province": "QC", "date_posted": "2026-12-20"}
+    from utils.db import save_job
+
+    with patch("utils.db._refresh_office_dates", return_value=False), \
+         patch("utils.db._add_sighting") as sighting:
+        assert save_job(job, "source-id") == ("skipped", None)
+    sighting.assert_not_called()
+
+    with patch("utils.db._refresh_office_dates", return_value=True), \
+         patch("utils.db._add_sighting", side_effect=RuntimeError("db blip")):
+        assert save_job(job, "source-id") == ("skipped", None)
+    mock_sb.table.return_value.insert.assert_not_called()
+    mock_sb.table.return_value.upsert.assert_not_called()
+
+
+def test_failed_office_date_refresh_reports_failure():
+    from utils.db import _refresh_office_dates
+
+    with patch("utils.db.supabase") as sb, patch("utils.db.scraper_log"):
+        sb.table.return_value.update.return_value.eq.return_value.eq.return_value.execute.side_effect = RuntimeError("down")
+        assert _refresh_office_dates({"id": "j", "date_posted": "2026-11-01"}, {"date_posted": "2026-12-20"}) is False
