@@ -85,7 +85,11 @@ begin
   -- A kept organization can take over the slug, or the name and location
   -- (organizations_identity_key), of one merged into it, and two kept ones can
   -- swap them. Free them all first; step 2 writes the real values back.
-  update public.organizations o set slug = 'publishing-' || o.id, name = 'publishing-' || o.id
+  -- The placeholder has a space, a tilde and this batch's id, which no real
+  -- slug (letters, digits, hyphens) or name will ever match.
+  update public.organizations o
+  set slug = '~publishing ' || p_batch || ' ' || o.id,
+      name = '~publishing ' || p_batch || ' ' || o.id
   from public.publish_changes c
   where c.batch = p_batch and c.table_name = 'organizations' and c.row_key = o.id::text;
 

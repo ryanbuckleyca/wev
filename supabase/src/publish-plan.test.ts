@@ -106,6 +106,20 @@ test("asks again after a gateway timeout, but not after a real error", async () 
   await assert.rejects(untilAnswered(refused), /does not match/);
   assert.equal(calls, 1);
 
+  // An error with an empty message is still an error, never a success.
+  calls = 0;
+  const emptyThenDone = [{ status: 504, error: "" }, { status: 200 }];
+  await untilAnswered(async () => emptyThenDone[calls++], { waitMs: 0 });
+  assert.equal(calls, 2);
+  await assert.rejects(
+    untilAnswered(async () => ({ status: 500, error: "" })),
+    /HTTP 500/,
+  );
+  await assert.rejects(
+    untilAnswered(async () => ({ status: 401 })),
+    /HTTP 401/,
+  );
+
   const silent = async () => ({ status: 504, error: "timeout" });
   await assert.rejects(
     untilAnswered(silent, { limitMs: 0, waitMs: 0 }),
