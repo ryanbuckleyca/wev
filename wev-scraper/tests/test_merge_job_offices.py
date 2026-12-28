@@ -37,14 +37,29 @@ def test_other_openings_in_one_city_are_not_merged():
 def test_merge_adds_each_copys_places_then_removes_it():
     client = MagicMock()
     client.table.return_value.select.return_value.eq.return_value.execute.return_value.data = [
-        {"places": {"municipality": "Edmonton", "province": "AB", "lat": 53.5, "lng": -113.5,
+        {"is_primary": True, "listing_url": None,
+         "places": {"municipality": "Edmonton", "province": "AB", "lat": 53.5, "lng": -113.5,
                     "geocode_accuracy_type": "place"}},
+        {"is_primary": False, "listing_url": "https://ecoworks.eco.ca/jobs/9-civil",
+         "places": {"municipality": "Calgary", "province": "AB"}},
     ]
+    copies = [{"id": "a", "listing_url": "https://ecoworks.eco.ca/jobs/a-civil"}, {"id": "b"}]
     with patch.object(merge_job_offices, "supabase", client), \
          patch.object(merge_job_offices, "_remove", side_effect=[True, False]) as remove:
-        removed = merge_job_offices.merge_offices({"id": "keep"}, [{"id": "a"}, {"id": "b"}])
+        removed = merge_job_offices.merge_offices({"id": "keep"}, copies)
     assert removed == ["a"]
     assert [c.args[0] for c in remove.call_args_list] == ["keep", "keep"]
     name, args = client.rpc.call_args_list[0].args
     assert name == "add_job_location"
     assert (args["p_job_id"], args["p_municipality"], args["p_province"]) == ("keep", "Edmonton", "AB")
+    assert args["p_listing_url"] == "https://ecoworks.eco.ca/jobs/a-civil"
+    assert client.rpc.call_args_list[1].args[1]["p_listing_url"] == "https://ecoworks.eco.ca/jobs/9-civil"
+
+
+def test_groups_with_a_posting_on_a_skipped_site_are_left(capsys):
+    jobs = [_job("1", "Vancouver", "BC"), {**_job("2", "Edmonton", "AB"), "listing_url": "https://workinnonprofits.ca/jobs/2"}]
+    with patch.object(merge_job_offices, "fetch_all_rows", return_value=jobs), \
+         patch.object(merge_job_offices, "merge_offices") as merge:
+        assert merge_job_offices.main(["--apply", "--skip-host", "workinnonprofits.ca"]) == 0
+    merge.assert_not_called()
+    assert "Left for scripts.review_near_duplicate_jobs" in capsys.readouterr().out

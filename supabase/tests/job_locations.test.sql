@@ -3,7 +3,7 @@
 
 begin;
 
-select plan(12);
+select plan(13);
 
 insert into public.sources (id, name, url)
 values ('00000000-0000-0000-0000-00000000a101', 'pgTAP board', 'https://board.example');
@@ -36,6 +36,15 @@ select is(
   'another office is added by name'
 );
 select public.add_job_location('00000000-0000-0000-0000-00000000b101', null, 'AB');
+
+select public.add_job_location('00000000-0000-0000-0000-00000000b101', 'Edmonton', 'AB',
+  p_listing_url => 'https://board.example/jobs/101-edmonton');
+
+select is(
+  (select location_links from public.jobs where id = '00000000-0000-0000-0000-00000000b101'),
+  array[null, 'https://board.example/jobs/101-edmonton', null],
+  'each place keeps its own posting; the main place uses the job''s'
+);
 
 select is(
   (select location_municipalities from public.jobs where id = '00000000-0000-0000-0000-00000000b101'),

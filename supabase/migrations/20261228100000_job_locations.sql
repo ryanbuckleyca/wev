@@ -6,7 +6,8 @@
 -- place. A trigger keeps the main job_locations row in step with them, so code
 -- that only writes those columns keeps working. jobs.location_municipalities
 -- and location_provinces list every place, main first, for the job board's
--- filters and cards; a trigger on job_locations keeps them current.
+-- filters and cards, and location_links each place's own posting; a trigger
+-- on job_locations keeps them current.
 --
 -- A place's key is built from its name, so main and hosted databases give the
 -- same city the same key.
@@ -42,6 +43,8 @@ create table if not exists public.job_locations (
   job_id uuid not null references public.jobs(id) on delete cascade,
   place_key text not null references public.places(key),
   is_primary boolean not null default false,
+  -- The posting for this place, when it has its own; else the job's listing_url.
+  listing_url text,
   primary key (job_id, place_key),
   -- Deferred: a publish can move a job's main place in one statement.
   constraint job_locations_one_primary exclude using btree (job_id with =)
@@ -79,7 +82,8 @@ $$;
 
 alter table public.jobs
   add column if not exists location_municipalities text[] not null default '{}',
-  add column if not exists location_provinces text[] not null default '{}';
+  add column if not exists location_provinces text[] not null default '{}',
+  add column if not exists location_links text[] not null default '{}';
 
 alter table public.jobs
   add column if not exists search_municipalities text[]
@@ -92,7 +96,10 @@ create index if not exists idx_jobs_search_provinces on public.jobs using gin (s
 
 comment on column public.jobs.location_municipalities is
   'Every place''s municipality, main place first; null for a province-wide place. '
-  'Lines up with location_provinces. Kept current from job_locations.';
+  'Lines up with location_provinces and location_links. Kept current from job_locations.';
+
+comment on column public.jobs.location_links is
+  'Each place''s own posting, or null to use listing_url. Lines up with location_municipalities.';
 
 -- ---------------------------------------------------------------------------
 -- 3. Existing jobs: one place each, their current one
@@ -121,26 +128,31 @@ security definer
 set search_path = ''
 as $$
   update public.jobs j
-  set location_municipalities = x.municipalities, location_provinces = x.provinces
+  set location_municipalities = x.municipalities, location_provinces = x.provinces,
+    location_links = x.links
   from (
     select
       coalesce(array_agg(p.municipality order by l.is_primary desc, p.province, p.municipality), '{}') as municipalities,
-      coalesce(array_agg(p.province order by l.is_primary desc, p.province, p.municipality), '{}') as provinces
+      coalesce(array_agg(p.province order by l.is_primary desc, p.province, p.municipality), '{}') as provinces,
+      coalesce(array_agg(l.listing_url order by l.is_primary desc, p.province, p.municipality), '{}') as links
     from public.job_locations l
     join public.places p on p.key = l.place_key
     where l.job_id = p_job_id
   ) x
   where j.id = p_job_id
     and (j.location_municipalities is distinct from x.municipalities
-      or j.location_provinces is distinct from x.provinces)
+      or j.location_provinces is distinct from x.provinces
+      or j.location_links is distinct from x.links)
 $$;
 
 -- Before the triggers below exist, so this does not queue every job for re-scoring.
 update public.jobs j
-set location_municipalities = x.municipalities, location_provinces = x.provinces
+set location_municipalities = x.municipalities, location_provinces = x.provinces,
+  location_links = x.links
 from (
   select
     l.job_id,
+    array_agg(l.listing_url order by l.is_primary desc, p.province, p.municipality) as links,
     array_agg(p.municipality order by l.is_primary desc, p.province, p.municipality) as municipalities,
     array_agg(p.province order by l.is_primary desc, p.province, p.municipality) as provinces
   from public.job_locations l
@@ -247,7 +259,8 @@ create or replace function public.add_job_location(
   p_province text,
   p_lat float8 default null,
   p_lng float8 default null,
-  p_accuracy text default null
+  p_accuracy text default null,
+  p_listing_url text default null
 )
 returns text
 language plpgsql
@@ -259,8 +272,11 @@ declare
 begin
   v_key := private.upsert_place(p_municipality, p_province, p_lat, p_lng, p_accuracy);
   if v_key is not null then
-    insert into public.job_locations (job_id, place_key) values (p_job_id, v_key)
-    on conflict (job_id, place_key) do nothing;
+    insert into public.job_locations as l (job_id, place_key, listing_url)
+    values (p_job_id, v_key, p_listing_url)
+    on conflict (job_id, place_key) do update
+      set listing_url = coalesce(excluded.listing_url, l.listing_url)
+      where not l.is_primary and excluded.listing_url is distinct from l.listing_url;
   end if;
   return v_key;
 end;

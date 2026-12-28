@@ -27,7 +27,7 @@ export {
 
 export const BULLETIN_CACHE_TAG = 'bulletin-jobs';
 // `values` is the employer's values (a job's values are its employer's).
-export const BULLETIN_JOB_SELECT = `id, job_title, organization, organization_id, location, municipality, province, location_municipalities, location_provinces, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, has_compensation, source, ${MATCHED_JOB_VALUES_COLUMN}, skills, unit_text, min_value, max_value, hours_per_week, language, language_needed, language_required`;
+export const BULLETIN_JOB_SELECT = `id, job_title, organization, organization_id, location, municipality, province, location_municipalities, location_provinces, location_links, work_type, date_posted, close_date, wage, listing_url, employment_type, summary, is_sse, has_compensation, source, ${MATCHED_JOB_VALUES_COLUMN}, skills, unit_text, min_value, max_value, hours_per_week, language, language_needed, language_required`;
 
 /**
  * Jobs "X of Y" denominator (`totalAvailable`):

@@ -37,6 +37,7 @@ function toJobPosting(job: OrgJobPosting, org: { name: string; slug: string | nu
     province: job.province ?? null,
     location_municipalities: job.location_municipalities ?? null,
     location_provinces: job.location_provinces ?? null,
+    location_links: job.location_links ?? null,
     work_type: workType,
     date_posted: job.date_posted || '',
     close_date: null,

@@ -503,6 +503,7 @@ def _add_office(existing, job, source_id):
             "p_lat": job.get("lat"),
             "p_lng": job.get("lng"),
             "p_accuracy": job.get("geocode_accuracy_type"),
+            "p_listing_url": job.get("listing_url"),
         },
     ).execute()
     _add_sighting(existing, job, source_id)

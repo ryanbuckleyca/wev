@@ -122,16 +122,19 @@ export type Database = {
         Row: {
           is_primary: boolean;
           job_id: string;
+          listing_url: string | null;
           place_key: string;
         };
         Insert: {
           is_primary?: boolean;
           job_id: string;
+          listing_url?: string | null;
           place_key: string;
         };
         Update: {
           is_primary?: boolean;
           job_id?: string;
+          listing_url?: string | null;
           place_key?: string;
         };
         Relationships: [
@@ -396,6 +399,7 @@ export type Database = {
           listing_url: string;
           lng: number | null;
           location: string | null;
+          location_links: string[];
           location_municipalities: string[];
           location_provinces: string[];
           max_value: number | null;
@@ -452,6 +456,7 @@ export type Database = {
           listing_url: string;
           lng?: number | null;
           location?: string | null;
+          location_links?: string[];
           location_municipalities?: string[];
           location_provinces?: string[];
           max_value?: number | null;
@@ -508,6 +513,7 @@ export type Database = {
           listing_url?: string;
           lng?: number | null;
           location?: string | null;
+          location_links?: string[];
           location_municipalities?: string[];
           location_provinces?: string[];
           max_value?: number | null;
@@ -1131,6 +1137,7 @@ export type Database = {
           listing_url: string | null;
           lng: number | null;
           location: string | null;
+          location_links: string[] | null;
           location_municipalities: string[] | null;
           location_provinces: string[] | null;
           match_score: number | null;
@@ -1195,6 +1202,7 @@ export type Database = {
           p_accuracy?: string;
           p_job_id: string;
           p_lat?: number;
+          p_listing_url?: string;
           p_lng?: number;
           p_municipality: string;
           p_province: string;

@@ -89,10 +89,19 @@ describe('JobCard', () => {
       ...defaultJob,
       location_municipalities: ['Vancouver', 'Edmonton', 'Surrey'],
       location_provinces: ['BC', 'AB', 'BC'],
+      location_links: [null, 'https://example.com/jobs/1-edmonton', null],
     };
 
     const { unmount } = renderJobCard({ job });
-    expect(screen.getByText('Vancouver, BC · Edmonton, AB · Surrey, BC')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Vancouver, BC' })).toHaveAttribute(
+      'href',
+      'https://example.com/jobs/1',
+    );
+    expect(screen.getByRole('link', { name: 'Edmonton, AB' })).toHaveAttribute(
+      'href',
+      'https://example.com/jobs/1-edmonton',
+    );
+    expect(screen.getByRole('link', { name: 'Surrey, BC' })).toBeVisible();
     unmount();
 
     renderJobCard({ job, initialExpanded: false });

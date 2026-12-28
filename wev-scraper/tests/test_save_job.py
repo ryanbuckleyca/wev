@@ -130,6 +130,7 @@ def test_another_office_adds_its_place_instead_of_a_row(mock_sb, mock_row, mock_
     assert name == "add_job_location"
     assert args["p_job_id"] == "existing-office"
     assert (args["p_municipality"], args["p_province"], args["p_lat"]) == ("Laval", "QC", 45.6)
+    assert args["p_listing_url"] == job["listing_url"]
     assert tables["job_sightings"].upsert.call_args.args[0]["job_id"] == "existing-office"
     for table in tables.values():
         table.insert.assert_not_called()

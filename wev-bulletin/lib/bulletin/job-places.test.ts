@@ -11,8 +11,8 @@ describe('jobPlaces', () => {
         location_provinces: ['BC', 'AB', 'AB'],
       }),
     ).toEqual([
-      { municipality: 'Vancouver', province: 'BC' },
-      { municipality: 'Edmonton', province: 'AB' },
+      { municipality: 'Vancouver', province: 'BC', link: null },
+      { municipality: 'Edmonton', province: 'AB', link: null },
     ]);
   });
 
@@ -23,8 +23,8 @@ describe('jobPlaces', () => {
         location_provinces: ['BC', 'AB'],
       }),
     ).toEqual([
-      { municipality: 'Vancouver', province: 'BC' },
-      { municipality: null, province: 'AB' },
+      { municipality: 'Vancouver', province: 'BC', link: null },
+      { municipality: null, province: 'AB', link: null },
     ]);
   });
 
