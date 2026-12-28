@@ -625,6 +625,11 @@ class ScraperOrchestrator:
         sys.exit(1)
 
 
+# Some sources failed but what the others saved is good. Any other non-zero
+# status (a crash, a fatal error, bad options) means the run itself failed.
+PARTIAL_FAILURE_EXIT = 3
+
+
 def resolve_scrape_env(args) -> str:
     """Resolve target env from --env or legacy flags. Prod only gets published copies."""
     if args.prod or args.publish:
@@ -761,7 +766,8 @@ def main():
     orchestrator.run()
 
     if orchestrator.had_failures():
-        sys.exit(1)
+        # Not 1: a crash exits 1, and scrape:prod only carries on after this.
+        sys.exit(PARTIAL_FAILURE_EXIT)
 
 
 if __name__ == "__main__":

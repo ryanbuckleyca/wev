@@ -28,6 +28,14 @@ export function bulletinToday(now: Date = new Date()): string {
   }).format(now);
 }
 
-export function bulletinAgeCutoffIso(): string {
-  return new Date(Date.now() - BULLETIN_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+/**
+ * The oldest posting day still shown, as YYYY-MM-DD: the whole UTC day
+ * {@link BULLETIN_MAX_AGE_DAYS} days ago, like private.published_job_ids() and
+ * the organization pages. A date, not a timestamp, so a job whose
+ * `date_posted` is that bare day (text, compared as text) is kept too.
+ */
+export function bulletinAgeCutoffIso(now: number = Date.now()): string {
+  const day = new Date(now);
+  day.setUTCDate(day.getUTCDate() - BULLETIN_MAX_AGE_DAYS);
+  return day.toISOString().slice(0, 10);
 }

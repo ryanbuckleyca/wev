@@ -46,6 +46,15 @@ test("rows a publish committed before main recorded it are not edits", () => {
   );
 });
 
+test("rows only the target has, which publishing keeps, are not edits", () => {
+  const plan = planTable("scrape_runs", { a: "1" }, { a: "1", run: "new" });
+  assert.deepEqual(plan.extra, ["run"]);
+  assert.deepEqual(
+    editedSincePublish({ a: "1" }, { a: "1", run: "new" }, { a: "1" }, plan.extra),
+    [],
+  );
+});
+
 test("expects the target to hash like main plus the rows it keeps", () => {
   const md5 = (text: string) => createHash("md5").update(text).digest("hex");
   assert.equal(expectedDigest({}, {}, []), md5(""));

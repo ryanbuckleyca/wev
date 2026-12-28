@@ -36,6 +36,7 @@ test("publish tables are paged by their own keys", () => {
     "row_key",
   ]);
   assert.deepEqual(tableKey("publish_state"), ["target", "table_name"]);
+  assert.deepEqual(tableKey("publish_baseline"), ["table_name"]);
 });
 
 test("a restore check fails on changed, missing or absent tables", () => {

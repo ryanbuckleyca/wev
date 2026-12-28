@@ -436,6 +436,16 @@ def test_main_flow(mock_orch_class, mock_init):
 
 @patch("scrape.initialize_runtime_env")
 @patch("scrape.ScraperOrchestrator")
+def test_main_exits_3_when_only_some_sources_failed(mock_orch_class, mock_init):
+    """scrape:prod carries on after status 3 only; a crash exits 1."""
+    mock_orch_class.return_value.had_failures.return_value = True
+    with patch("sys.argv", ["scrape.py", "--env", "local"]), pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 3
+
+
+@patch("scrape.initialize_runtime_env")
+@patch("scrape.ScraperOrchestrator")
 def test_main_forwards_apis_flag(mock_orch_class, mock_init):
     """Cover main forwards apis flag."""
     mock_orch = mock_orch_class.return_value

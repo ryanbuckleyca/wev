@@ -31,7 +31,7 @@ const CLI = path.join(ROOT, "node_modules/.bin/supabase");
 const WORKDIR = path.join(ROOT, ".supabase-test");
 const COPIED = ["migrations", "templates", "tests", "seed.sql"];
 const EXCLUDED_SERVICES = "studio,edge-runtime,logflare,vector";
-const SAMPLE_ADMIN = {
+export const SAMPLE_ADMIN = {
   email: "admin@example.com",
   password: "sample-admin-1",
 };
@@ -172,11 +172,19 @@ async function hasJobs(status: Record<string, string>): Promise<boolean> {
   return data.length > 0;
 }
 
-/** An admin to sign in with. Only ever created in wev-test. */
+/**
+ * An admin to sign in with. Only ever created in wev-test. An account left
+ * from an earlier run gets the sample password back, so the one printed works.
+ */
 async function ensureSampleAdmin(
   status: Record<string, string>,
 ): Promise<void> {
-  const db = testClient(status);
+  await ensureSampleAdminIn(testClient(status));
+}
+
+export async function ensureSampleAdminIn(
+  db: Pick<ReturnType<typeof testClient>, "auth" | "from">,
+): Promise<void> {
   const { data, error } = await db.auth.admin.createUser({
     ...SAMPLE_ADMIN,
     email_confirm: true,
@@ -184,8 +192,19 @@ async function ensureSampleAdmin(
   if (error && error.code !== "email_exists") {
     throw new Error(`Creating the sample admin: ${error.message}`);
   }
+  let userId = data.user?.id;
+  if (!userId) {
+    // An earlier run created the account; its password may have changed since.
+    userId = await findUserId(db, SAMPLE_ADMIN.email);
+    const { error: resetError } = await db.auth.admin.updateUserById(userId, {
+      password: SAMPLE_ADMIN.password,
+      email_confirm: true,
+    });
+    if (resetError) {
+      throw new Error(`Resetting the sample admin: ${resetError.message}`);
+    }
+  }
   // An earlier run may have created the account but not its role.
-  const userId = data.user?.id ?? (await findUserId(db, SAMPLE_ADMIN.email));
   const { error: roleError } = await db
     .from("user_roles")
     .upsert({ user_id: userId, roles: ["admin"] });
@@ -193,7 +212,7 @@ async function ensureSampleAdmin(
 }
 
 async function findUserId(
-  db: ReturnType<typeof testClient>,
+  db: Pick<ReturnType<typeof testClient>, "auth">,
   email: string,
 ): Promise<string> {
   const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 });

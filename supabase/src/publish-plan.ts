@@ -51,16 +51,22 @@ export function planTable(
 /**
  * Rows someone changed on the target since the last publish, that publishing
  * would undo. A row that already matches main is not an edit: it is what an
- * interrupted publish committed before main recorded it.
+ * interrupted publish committed before main recorded it. Rows only the target
+ * has (`extra`) are left there, so changing them is not an edit either.
  */
 export function editedSincePublish(
   published: RowHashes,
   target: RowHashes,
   main: RowHashes,
+  extra: string[] = [],
 ): string[] {
+  const kept = new Set(extra);
   return [
     ...Object.keys(target).filter(
-      (key) => published[key] !== target[key] && main[key] !== target[key],
+      (key) =>
+        !kept.has(key) &&
+        published[key] !== target[key] &&
+        main[key] !== target[key],
     ),
     ...Object.keys(published).filter((key) => !(key in target) && key in main),
   ];

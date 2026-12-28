@@ -4,7 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { findRepoRoot } from "./parse-env";
-import { mirror, toTestConfig } from "./test-db";
+import {
+  ensureSampleAdminIn,
+  mirror,
+  SAMPLE_ADMIN,
+  toTestConfig,
+} from "./test-db";
 
 test("the test config shares no project name or port with the main one", () => {
   const main = fs.readFileSync(
@@ -37,4 +42,31 @@ test("mirror updates files in place and removes stale ones", () => {
   assert.equal(fs.statSync(path.join(target, "mail.html")).ino, inode);
   assert.deepEqual(fs.readdirSync(target), ["mail.html"]);
   fs.rmSync(dir, { recursive: true });
+});
+
+test("an existing sample admin gets the sample password back", async () => {
+  const calls: unknown[][] = [];
+  const db = {
+    auth: {
+      admin: {
+        createUser: async () => ({
+          data: { user: null },
+          error: { code: "email_exists", message: "exists" },
+        }),
+        listUsers: async () => ({
+          data: { users: [{ id: "u1", email: SAMPLE_ADMIN.email }] },
+          error: null,
+        }),
+        updateUserById: async (...args: unknown[]) => {
+          calls.push(args);
+          return { data: {}, error: null };
+        },
+      },
+    },
+    from: () => ({ upsert: async () => ({ error: null }) }),
+  };
+  await ensureSampleAdminIn(db as never);
+  assert.deepEqual(calls, [
+    ["u1", { password: SAMPLE_ADMIN.password, email_confirm: true }],
+  ]);
 });
