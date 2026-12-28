@@ -2,7 +2,7 @@
 
 begin;
 
-select plan(7);
+select plan(8);
 
 insert into public.organizations (id, name, slug, location)
 values (990101, 'pgTAP Alpha', 'pgtap-alpha', 'Ottawa'),
@@ -39,6 +39,17 @@ from public.organizations o where id in (990101, 990103);
 select lives_ok(
   $$select public.apply_publish('00000000-0000-0000-0000-00000000a002', '{}')$$,
   'publishes two organizations that swap names and slugs');
+
+-- A real organization whose slug and name look like a placeholder is no obstacle.
+insert into public.organizations (id, name, slug, location)
+values (990104, 'publishing-990101', 'publishing-990101', 'Ottawa');
+insert into public.publish_changes (batch, table_name, row_key, doc)
+select '00000000-0000-0000-0000-00000000a004', 'organizations', id::text,
+  to_jsonb(o) || '{"location": "Gatineau"}'::jsonb
+from public.organizations o where id = 990101;
+select lives_ok(
+  $$select public.apply_publish('00000000-0000-0000-0000-00000000a004', '{}')$$,
+  'publishes when another organization''s slug looks like a placeholder');
 
 -- A repeat of a call that already committed only checks the result.
 select lives_ok(
