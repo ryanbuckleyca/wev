@@ -55,11 +55,12 @@ def test_save_job_returns_tuple_on_insert(mock_sb, mock_row, mock_find, mock_nea
 
 
 @patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_other_office", return_value=None)
 @patch("utils.db._find_confident_near_duplicate")
 @patch("utils.db._find_existing_job", return_value=None)
 @patch("utils.db._job_row", return_value={"job_title": "Test Job"})
 @patch("utils.db.supabase")
-def test_save_job_records_a_near_duplicate_link_only(mock_sb, mock_row, mock_find, mock_near, mock_env):
+def test_save_job_records_a_near_duplicate_link_only(mock_sb, mock_row, mock_find, mock_near, mock_office, mock_env):
     """A near-duplicate short of the same-job rule: the row is left alone, only its link recorded."""
     job = _make_job()
     mock_near.return_value = {
@@ -92,11 +93,12 @@ def test_save_job_records_a_near_duplicate_link_only(mock_sb, mock_row, mock_fin
 
 
 @patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_other_office", return_value=None)
 @patch("utils.db._find_confident_near_duplicate")
 @patch("utils.db._find_existing_job", return_value=None)
 @patch("utils.db._job_row", return_value={"job_title": "Test Job"})
 @patch("utils.db.supabase")
-def test_near_duplicate_link_is_logged_as_recorded_only_when_saved(mock_sb, mock_row, mock_find, mock_near, mock_env):
+def test_near_duplicate_link_is_logged_as_recorded_only_when_saved(mock_sb, mock_row, mock_find, mock_near, mock_office, mock_env):
     """A failed sighting write is logged as a failure, never as "link recorded"."""
     job = _make_job()
     mock_near.return_value = {"id": "existing-near", "listing_url": "https://ecoworks.eco.ca/jobs/111"}
@@ -537,3 +539,69 @@ def test_failed_office_date_refresh_reports_failure():
     with patch("utils.db.supabase") as sb, patch("utils.db.scraper_log"):
         sb.table.return_value.update.return_value.eq.return_value.eq.return_value.execute.side_effect = RuntimeError("down")
         assert _refresh_office_dates({"id": "j", "date_posted": "2026-11-01"}, {"date_posted": "2026-12-20"}) is False
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_same_job", return_value=(None, False))
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_a_province_wide_posting_is_another_office_not_a_sighting(mock_sb, mock_row, mock_find, mock_same, mock_env):
+    """The same text at a Vancouver job and an Alberta-wide posting passes the
+    near-duplicate check too; the place is added rather than only the link."""
+    from utils import db
+    from utils.job_near_dupes import is_confident_duplicate_pair, is_other_office_pair
+
+    body = ("Design stormwater systems for municipal clients. " * 30).strip()
+    vancouver = {"id": "vancouver", "job_title": "Civil Engineer", "listing_url": "https://ecoworks.eco.ca/jobs/101",
+                 "date_posted": "2026-11-01", "municipality": "Vancouver", "province": "BC",
+                 "location": "Vancouver, BC", "description": body}
+    alberta = {"organization": "Eco", "job_title": "Civil Engineer", "listing_url": "https://ecoworks.eco.ca/jobs/103",
+               "date_posted": "2026-11-02", "municipality": None, "province": "AB", "location": "Alberta",
+               "description": body}
+    assert is_confident_duplicate_pair(alberta, vancouver) and is_other_office_pair(alberta, vancouver)
+
+    def candidates(job, *, organization_id=None, source_id=None, pair=None):
+        pair = pair or is_confident_duplicate_pair
+        return vancouver if pair({**job, "source_id": source_id}, vancouver) else None
+
+    with patch.object(db, "_find_confident_near_duplicate", side_effect=candidates), \
+         patch.object(db, "_add_office") as add_office, patch.object(db, "_add_sighting") as sighting:
+        assert db.save_job(alberta, "source-id") == ("skipped", None)
+    add_office.assert_called_once_with(vancouver, alberta, "source-id")
+    sighting.assert_not_called()
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_a_repost_at_an_extra_office_refreshes_that_office(mock_sb, mock_row, mock_find, mock_env):
+    """Found through the job's extra offices: the office's link and the dates
+    are refreshed; the main place, link and text are not touched."""
+    from utils import db
+
+    same = {"id": "vancouver", "date_posted": "2026-10-01", "at_extra_office": True}
+    with patch.object(db, "_find_same_job", return_value=(same, True)), \
+         patch.object(db, "_add_office") as add_office, \
+         patch.object(db, "_update_same_job") as update_same, \
+         patch.object(db, "_find_other_office") as other_office:
+        assert db.save_job(_make_job(), "source-id") == ("reposted", None)
+    add_office.assert_called_once_with(same, ANY, "source-id")
+    update_same.assert_not_called()
+    other_office.assert_not_called()
+    mock_sb.table.return_value.insert.assert_not_called()
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_a_repost_at_an_extra_office_that_cannot_be_saved_is_not_inserted(mock_sb, mock_row, mock_find, mock_env):
+    from utils import db
+
+    same = {"id": "vancouver", "at_extra_office": True}
+    with patch.object(db, "_find_same_job", return_value=(same, False)), \
+         patch.object(db, "_add_office", side_effect=RuntimeError("db blip")):
+        assert db.save_job(_make_job(), "source-id") == ("error", None)
+    mock_sb.table.return_value.insert.assert_not_called()

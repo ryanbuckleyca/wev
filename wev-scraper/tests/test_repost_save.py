@@ -65,6 +65,36 @@ def test_without_cities_another_province_is_another_job():
         assert db._find_same_job({**_job(), **no_city}, organization_id="o1")[0]["id"] == "old"
 
 
+def _merged(city="Vancouver", province="BC", **extra):
+    """A Vancouver job with an Edmonton office merged into it (job_locations)."""
+    return {**_row(city=city, **extra), "province": province, "location": f"{city}, {province}",
+            "location_municipalities": [city, "Edmonton"], "location_provinces": [province, "AB"]}
+
+
+def test_a_repost_at_an_extra_office_is_the_same_job():
+    """Weeks after Edmonton was merged into a Vancouver job, Edmonton posts again."""
+    row, changed = _find(_merged(day="2026-09-01"))
+    assert row["id"] == "old" and row["at_extra_office"] is True and changed is False
+
+
+def test_the_main_place_is_not_marked_as_an_extra_office():
+    row, _ = _find({**_row(), "location_municipalities": ["Edmonton", "Calgary"], "location_provinces": ["AB", "AB"]})
+    assert row["id"] == "old" and "at_extra_office" not in row
+
+
+def test_a_city_that_is_none_of_the_jobs_places_is_another_job():
+    assert _find({**_merged(), "location_municipalities": ["Vancouver", "Calgary"]}) == (None, False)
+
+
+def test_a_city_less_main_place_is_not_taken_for_an_extra_office():
+    """A Vancouver job whose list starts with its main place: a posting with no
+    city in BC is not matched through that first entry."""
+    no_city = {"location": None, "municipality": None, "province": "BC"}
+    row = {**_merged(), "location_municipalities": ["Vancouver"], "location_provinces": ["BC"]}
+    with patch.object(db, "supabase", _client([row])):
+        assert db._find_same_job({**_job(), **no_city}, organization_id="o1") == (None, False)
+
+
 def _update(existing, job, *, text_changed=False):
     client = _client([{"id": existing["id"]}])
     with patch.object(db, "supabase", client):

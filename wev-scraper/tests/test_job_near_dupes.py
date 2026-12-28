@@ -733,3 +733,13 @@ def test_a_row_naming_only_its_province_is_not_another_office():
     toronto = _office("Toronto", "ON", "https://jobs.jobvite.com/von/job/a")
     ontario = {**_office(None, "ON", "https://jobs.jobvite.com/von/job/b"), "location": "Ontario, Canada"}
     assert not is_other_office_pair(toronto, ontario)
+
+
+def test_the_same_board_listing_in_two_places_is_one_posting_not_two_offices():
+    """One listing id on a board is one posting, even if its copies show other places."""
+    from utils.job_near_dupes import board_listing_id
+
+    a = _office("Vancouver", "BC", "https://www.charityvillage.com/job/civil-engineer-324389")
+    b = _office("Edmonton", "AB", "https://www.charityvillage.com/jobs?locality=Edmonton&jobId=324389")
+    assert board_listing_id(a["listing_url"]) == board_listing_id(b["listing_url"]) == "324389"
+    assert not is_other_office_pair(a, b)

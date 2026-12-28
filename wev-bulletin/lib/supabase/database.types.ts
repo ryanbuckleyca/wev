@@ -1306,6 +1306,7 @@ export type Database = {
         Returns: Json;
       };
       is_valid_cv_import_metadata: { Args: { payload: Json }; Returns: boolean };
+      join_words: { Args: { p_values: string[] }; Returns: string };
       job_location_score: {
         Args: {
           p_job_accuracy_type: string;
@@ -1395,6 +1396,15 @@ export type Database = {
       recalculate_matches_for_user: {
         Args: { p_user_id: string };
         Returns: undefined;
+      };
+      remove_job_copy: {
+        Args: {
+          p_date_posted: string;
+          p_keep_id: string;
+          p_listing_url: string;
+          p_remove_id: string;
+        };
+        Returns: boolean;
       };
       reset_restore_identity_sequences: { Args: never; Returns: undefined };
       search_esco_skills: {

@@ -19,9 +19,9 @@ link is the one still live. Two steps, so a person sees everything first:
      ones that really are the same job. Unconfirmed ones are never removed.
      Copies that differ only in wording and are at least 95% alike come
      pre-marked "confirmed": true; set false on any that are separate jobs.
-2. Apply: --apply-plan <that .json> moves each older copy's sightings to the
-   kept job, then deletes the copy (its skills and matches go with it). Run
-   the job_sightings migration first. Hiring rounds (jobs.posting_rounds) are
+2. Apply: --apply-plan <that .json> moves each older copy's sightings and
+   bookmarks to the kept job, then deletes the copy (its skills and matches
+   go with it), in one database call. Run the migrations first. Hiring rounds (jobs.posting_rounds) are
    not worked out for copies already saved; they count from now on. A copy is skipped if its kept copy is gone or
    either has changed since the plan (listing_url or date_posted).
 
@@ -285,64 +285,30 @@ def _still_plain(keep: dict, remove: dict) -> str | None:
 
 
 def _remove(keep_id: str, remove: dict) -> bool:
-    """Move the copy's sightings to the kept job, then delete the copy only if
-    its link and date are still the ones checked. If the delete hits nothing (a
-    scrape moved it meanwhile), the sightings go back. True when deleted."""
-    moved = _sighting_ids(remove["id"])
-    _move_sightings(moved, keep_id)
-    query = supabase.table("jobs").delete().eq("id", remove["id"]).eq("listing_url", remove["listing_url"])
-    query = query.eq("date_posted", remove["date_posted"]) if remove.get("date_posted") else query.is_("date_posted", "null")
-    if query.execute().data:
-        _move_bookmarks(keep_id, remove["id"])
-        return True
-    _move_sightings(moved, remove["id"])
-    return False
+    """Delete the copy only if its link and date are still the ones checked.
 
-
-def _sighting_ids(job_id: str) -> list[int]:
-    """Every job_sightings id for the job, page by page (a request returns at
-    most 1,000 rows, and any left behind would go with the deleted copy)."""
-    ids: list[int] = []
-    while True:
-        query = supabase.table("job_sightings").select("id").eq("job_id", job_id).order("id").limit(PAGE)
-        if ids:
-            query = query.gt("id", ids[-1])
-        page = [r["id"] for r in query.execute().data or []]
-        ids.extend(page)
-        if len(page) < PAGE:
-            return ids
-
-
-def _move_sightings(ids: list[int], job_id: str) -> None:
-    """Point the sightings at job_id, a page of ids per request (keeps the URL short)."""
-    for i in range(0, len(ids), PAGE):
-        supabase.table("job_sightings").update({"job_id": job_id}).in_("id", ids[i : i + PAGE]).execute()
-
-
-def _move_bookmarks(keep_id: str, remove_id: str) -> None:
-    """Saved jobs follow the job: a bookmark on the removed copy moves to the
-    kept one. Someone who saved both keeps one bookmark, with the kept job's
-    notes (or the copy's when it had none) and both sets of tags."""
-    for mark in supabase.table("bookmarks").select("*").eq("job_id", remove_id).execute().data or []:
-        user = mark["user_id"]
-        both = supabase.table("bookmarks").select("*").eq("user_id", user).eq("job_id", keep_id).execute().data or []
-        if not both:
-            supabase.table("bookmarks").update({"job_id": keep_id}).eq("user_id", user).eq("job_id", remove_id).execute()
-            continue
-        kept = both[0]
-        merged = {
-            "notes": kept.get("notes") or mark.get("notes"),
-            "tags": sorted(set(kept.get("tags") or []) | set(mark.get("tags") or [])),
-        }
-        supabase.table("bookmarks").update(merged).eq("user_id", user).eq("job_id", keep_id).execute()
-        supabase.table("bookmarks").delete().eq("user_id", user).eq("job_id", remove_id).execute()
+    One database call (remove_job_copy) moves the copy's sightings and
+    bookmarks to the kept job, then deletes it, so a stop part-way never leaves
+    bookmarks on a deleted job. Someone who saved both keeps one bookmark, with
+    the kept job's notes (or the copy's when it had none) and both sets of
+    tags. If a scrape moved the copy meanwhile, nothing changes. True when deleted."""
+    resp = supabase.rpc(
+        "remove_job_copy",
+        {
+            "p_keep_id": keep_id,
+            "p_remove_id": remove["id"],
+            "p_listing_url": remove["listing_url"],
+            "p_date_posted": remove.get("date_posted") or None,
+        },
+    ).execute()
+    return resp.data is True
 
 
 def apply_plan(path: Path) -> int:
     """Delete the plain older copies and the confirmed ones. Exit 1 if any were skipped.
 
-    Run it while no scrape is running: each copy is checked, then removed in
-    separate requests."""
+    Run it while no scrape is running: each copy is checked here, then removed
+    in one database call that checks its link and date again."""
     plan = json.loads(path.read_text())
     confirmed = [e for e in plan.get("to_confirm", []) if e.get("confirmed") is True]
     left = len(plan.get("to_confirm", [])) - len(confirmed)
