@@ -157,11 +157,24 @@ def test_earlier_tags_count_for_this_draft_before_anything_is_saved(tmp_path, mo
     ],
 )
 def test_write_copy_retries_copy_of_the_wrong_shape(monkeypatch, reply):
-    class Provider:
+    good = '{"quote": "Article.", "intro": "In this issue.", "hashtags": ["#A"]}'
+    calls = []
+
+    class Recovers:
+        def complete(self, prompt):
+            calls.append(prompt)
+            return reply if len(calls) == 1 else good
+
+    monkeypatch.setattr("llm.factory.get_fallback_llm_provider", Recovers)
+    copy = newsletter_social.write_copy("Title", "Article.", [])
+    assert len(calls) == 2
+    assert (copy["intro"], copy["hashtags"]) == ("In this issue.", ["#A"])
+
+    class AlwaysBad:
         def complete(self, prompt):
             return reply
 
-    monkeypatch.setattr("llm.factory.get_fallback_llm_provider", Provider)
+    monkeypatch.setattr("llm.factory.get_fallback_llm_provider", AlwaysBad)
     with pytest.raises(SystemExit, match="run again"):
         newsletter_social.write_copy("Title", "Article.", [])
 
