@@ -448,6 +448,16 @@ def test_main_flow(mock_orch_class, mock_init):
 
 @patch("scrape.initialize_runtime_env")
 @patch("scrape.ScraperOrchestrator")
+def test_main_exits_3_when_only_some_sources_failed(mock_orch_class, mock_init):
+    """scrape:prod carries on after status 3 only; a crash exits 1."""
+    mock_orch_class.return_value.had_failures.return_value = True
+    with patch("sys.argv", ["scrape.py", "--env", "local"]), pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 3
+
+
+@patch("scrape.initialize_runtime_env")
+@patch("scrape.ScraperOrchestrator")
 def test_main_forwards_apis_flag(mock_orch_class, mock_init):
     """Cover main forwards apis flag."""
     mock_orch = mock_orch_class.return_value
@@ -569,3 +579,21 @@ def test_options_must_be_spelled_out(argv):
     with patch("sys.argv", ["scrape.py", *argv]), pytest.raises(SystemExit) as exc:
         parse_args()
     assert exc.value.code == 2
+
+
+@patch("scrape.initialize_runtime_env")
+@patch("scrape.ScraperOrchestrator")
+def test_main_reports_archive_failure_as_partial(mock_orch_class, mock_init):
+    """A failed Headcount archive pull is a partial failure, not a crash."""
+    from scrape import PARTIAL_FAILURE_EXIT
+
+    mock_orch_class.return_value.had_failures.return_value = False
+    with (
+        patch.dict("os.environ"),
+        patch("sys.argv", ["scrape.py"]),
+        patch("scrape.run_headcount_canada_download", return_value=1),
+        pytest.raises(SystemExit) as exc,
+    ):
+        main()
+    assert exc.value.code == PARTIAL_FAILURE_EXIT
+    mock_orch_class.return_value.run.assert_called_once()

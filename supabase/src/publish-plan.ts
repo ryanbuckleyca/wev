@@ -51,16 +51,22 @@ export function planTable(
 /**
  * Rows someone changed on the target since the last publish, that publishing
  * would undo. A row that already matches main is not an edit: it is what an
- * interrupted publish committed before main recorded it.
+ * interrupted publish committed before main recorded it. Rows only the target
+ * has (`extra`) are left there, so changing them is not an edit either.
  */
 export function editedSincePublish(
   published: RowHashes,
   target: RowHashes,
   main: RowHashes,
+  extra: string[] = [],
 ): string[] {
+  const kept = new Set(extra);
   return [
     ...Object.keys(target).filter(
-      (key) => published[key] !== target[key] && main[key] !== target[key],
+      (key) =>
+        !kept.has(key) &&
+        published[key] !== target[key] &&
+        main[key] !== target[key],
     ),
     ...Object.keys(published).filter((key) => !(key in target) && key in main),
   ];
@@ -107,6 +113,21 @@ export function expectedDigest(
     .map((key) => `${key}:${rows[key]}`)
     .join(",");
   return createHash("md5").update(text).digest("hex");
+}
+
+/**
+ * Why a non-prod target must be refused, or null: its address is prod's
+ * (from .env.production), so publishing would skip prod's YES and backup.
+ */
+export function prodLookalike(
+  target: string,
+  targetUrl: string,
+  prodUrl: string | undefined,
+): string | null {
+  if (target === "prod" || !prodUrl?.trim()) return null;
+  const host = (url: string) => new URL(url.trim()).host.toLowerCase();
+  if (host(targetUrl) !== host(prodUrl)) return null;
+  return `The ${target} settings point at prod (${host(targetUrl)}). Publish to prod with npm run publish:prod.`;
 }
 
 const GUARDED_TABLES = ["jobs", "organizations"];

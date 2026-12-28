@@ -13,6 +13,8 @@ import { findRepoRoot } from "./parse-env";
 const TARGET_FLAGS = ["--env", "--staging", "--prod", "--publish"];
 const INFO_FLAGS = ["--help", "-h", "--list-sources"];
 const DRY_FLAGS = ["--dry-run", "--dry", "--compare"];
+/** wev-scraper/scrape.py: some sources failed, what the others saved is good. */
+export const PARTIAL_FAILURE = 3;
 
 export type Step = { args: string[]; mayFail?: boolean };
 
@@ -34,24 +36,30 @@ export function planSteps(argv: string[]): Step[] {
     ];
   }
   return [
-    // Exits 1 when any one source fails; what the others saved is still good.
+    // Exits PARTIAL_FAILURE when only some sources failed.
     { args: scrape, mayFail: true },
     { args: ["run", "backup:local"] },
     { args: ["run", "publish:prod"] },
   ];
 }
 
+/** Whether to go on to the next step after one exited with this status. */
+export function mayContinue(step: Step, status: number | null): boolean {
+  return status === 0 || (step.mayFail === true && status === PARTIAL_FAILURE);
+}
+
 function main(): void {
-  for (const { args, mayFail } of planSteps(process.argv.slice(2))) {
-    const { status } = spawnSync("npm", args, {
+  for (const step of planSteps(process.argv.slice(2))) {
+    const { status } = spawnSync("npm", step.args, {
       cwd: findRepoRoot(__dirname),
       stdio: "inherit",
     });
-    if (status === 0) continue;
-    if (!mayFail || status !== 1) process.exit(status ?? 1);
-    console.warn(
-      "⚠️  Part of the scrape failed (see above). Continuing with what was saved.",
-    );
+    if (!mayContinue(step, status)) process.exit(status || 1);
+    if (status !== 0) {
+      console.warn(
+        "⚠️  Part of the scrape failed (see above). Continuing with what was saved.",
+      );
+    }
   }
 }
 

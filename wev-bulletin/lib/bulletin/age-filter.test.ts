@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { applyBulletinAgeFilter, postedWithinToDays } from './age-filter';
-import { bulletinToday } from './constants';
+import { BULLETIN_MAX_AGE_DAYS, bulletinAgeCutoffIso, bulletinToday } from './constants';
 
 describe('postedWithinToDays', () => {
   it('maps known windows, caps at the hard ceiling, and ignores any', () => {
@@ -30,6 +30,17 @@ describe('applyBulletinAgeFilter', () => {
     expect(query.gte).toHaveBeenCalledTimes(1);
     expect(query.gte.mock.calls[0]?.[0]).toBe('date_posted');
     expect(typeof query.gte.mock.calls[0]?.[1]).toBe('string');
+  });
+
+  it('keeps jobs posted any time on the cutoff day, like the publisher', () => {
+    const now = Date.parse('2026-12-28T23:30:00Z');
+    const cutoff = bulletinAgeCutoffIso(now);
+    expect(BULLETIN_MAX_AGE_DAYS).toBe(42);
+    expect(cutoff).toBe('2026-11-16');
+    // date_posted is text: both a bare day and an early timestamp that day pass.
+    expect('2026-11-16' >= cutoff).toBe(true);
+    expect('2026-11-16T00:05:00Z' >= cutoff).toBe(true);
+    expect('2026-11-15T23:59:00Z' >= cutoff).toBe(false);
   });
 
   it('leaves out jobs whose closing date has passed', () => {

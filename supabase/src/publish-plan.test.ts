@@ -6,6 +6,7 @@ import {
   expectedDigest,
   expectedRows,
   planTable,
+  prodLookalike,
   removalProblem,
   rowsBefore,
   untilAnswered,
@@ -41,6 +42,20 @@ test("rows a publish committed before main recorded it are not edits", () => {
       { changed: "1", removed: "1" },
       { changed: "2", added: "1" },
       { changed: "2", added: "1" },
+    ),
+    [],
+  );
+});
+
+test("rows only the target has, which publishing keeps, are not edits", () => {
+  const plan = planTable("scrape_runs", { a: "1" }, { a: "1", run: "new" });
+  assert.deepEqual(plan.extra, ["run"]);
+  assert.deepEqual(
+    editedSincePublish(
+      { a: "1" },
+      { a: "1", run: "new" },
+      { a: "1" },
+      plan.extra,
     ),
     [],
   );
@@ -125,4 +140,18 @@ test("asks again after a gateway timeout, but not after a real error", async () 
     untilAnswered(silent, { limitMs: 0, waitMs: 0 }),
     /No answer from the database/,
   );
+});
+
+test("refuses staging settings that point at prod", () => {
+  const prod = "https://prodref.supabase.co";
+  assert.match(
+    prodLookalike("staging", "https://PRODREF.supabase.co/", prod) ?? "",
+    /point at prod/,
+  );
+  assert.equal(
+    prodLookalike("staging", "https://stagingref.supabase.co", prod),
+    null,
+  );
+  assert.equal(prodLookalike("prod", prod, prod), null);
+  assert.equal(prodLookalike("staging", prod, undefined), null);
 });

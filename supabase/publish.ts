@@ -22,10 +22,10 @@ import {
   type Answer,
   editedSincePublish,
   expectedDigest,
-  expectedRows,
   rowsBefore,
   type Fingerprints,
   planTable,
+  prodLookalike,
   PUBLISHED_TABLES,
   removalProblem,
   type RowHashes,
@@ -106,6 +106,14 @@ function connectTarget(target: Target) {
       : !isLocalDatabaseUrl(connection.url);
   if (!valid)
     throw new Error(`${connection.url} is not the ${target} database`);
+  // A label is not enough: staging settings holding prod's address and key
+  // would publish to prod without its YES or its backup.
+  const prodFile = path.join(ROOT, ".env.production");
+  const prodUrl = fs.existsSync(prodFile)
+    ? parse(fs.readFileSync(prodFile)).SUPABASE_URL
+    : undefined;
+  const problem = prodLookalike(target, connection.url, prodUrl);
+  if (problem) throw new Error(problem);
   return connection;
 }
 
@@ -244,22 +252,53 @@ async function upload(
   }
 }
 
-/** How many of these jobs main still has as SSE, so they are only too old. */
+/**
+ * How many of these jobs main still has, SSE, with a readable date, and only
+ * left out for being closed or older than 6 weeks: routine, not a removal.
+ */
 async function countExpired(
   main: SupabaseClient,
   removedJobs: string[],
 ): Promise<number> {
   let expired = 0;
   for (const ids of chunks(removedJobs, CHUNK)) {
-    const { count, error } = await main
-      .from("jobs")
-      .select("id", { count: "exact", head: true })
-      .in("id", ids)
-      .is("is_sse", true);
-    if (error) throw new Error(`jobs: ${error.message}`);
-    expired += count ?? 0;
+    expired += await rpc<number>(main, "publish_expired_jobs", { p_ids: ids });
   }
   return expired;
+}
+
+/** What main recorded after a publish, before targets recorded it themselves. */
+async function legacyBaseline(
+  main: SupabaseClient,
+  target: Target,
+  table: string,
+): Promise<RowHashes | undefined> {
+  const { data, error } = await main
+    .from("publish_state")
+    .select("row_hashes")
+    .eq("target", target)
+    .eq("table_name", table)
+    .maybeSingle();
+  if (error) throw new Error(`publish_state: ${error.message}`);
+  return (data?.row_hashes as RowHashes | undefined) ?? undefined;
+}
+
+/** What the last publish left on the target, by table, as the target recorded it. */
+async function readBaseline(
+  target: SupabaseClient,
+): Promise<Record<string, RowHashes>> {
+  const { data, error } = await target
+    .from("publish_baseline")
+    .select("table_name, row_hashes");
+  if (error?.code === "42P01" || error?.code === "PGRST205") {
+    throw new Error(
+      "publish_baseline is missing. Apply the migrations there first.",
+    );
+  }
+  if (error) throw new Error(`publish_baseline: ${error.message}`);
+  return Object.fromEntries(
+    (data ?? []).map((row) => [row.table_name, row.row_hashes as RowHashes]),
+  );
 }
 
 /**
@@ -309,11 +348,10 @@ async function main(): Promise<void> {
 
   const plans: TablePlan[] = [];
   const expected: Record<string, string> = {};
-  // What each table will hold once published, saved as the next baseline.
-  const published: Record<string, RowHashes> = {};
   const before: Record<string, Record<string, string | null>> = {};
   const targetRows: Record<string, number> = {};
   const edits: string[] = [];
+  const baseline = await readBaseline(targetDb);
   for (const table of TABLES) {
     const local = await fingerprints(mainDb, table, true);
     const remote = await fingerprints(targetDb, table, false);
@@ -330,24 +368,20 @@ async function main(): Promise<void> {
     plans.push(plan);
     targetRows[table] = Object.keys(remote.rows).length;
     expected[table] = expectedDigest(local.rows, remote.rows, plan.extra);
-    published[table] = expectedRows(local.rows, remote.rows, plan.extra);
     before[table] = rowsBefore(plan, remote.rows);
     if (plan.extra.length === 0 && expected[table] !== local.digest) {
       throw new Error(`${table}: the expected digest does not match main's`);
     }
 
-    const { data: state, error } = await mainDb
-      .from("publish_state")
-      .select("row_hashes")
-      .eq("target", target)
-      .eq("table_name", table)
-      .maybeSingle();
-    if (error) throw new Error(`publish_state: ${error.message}`);
-    if (!state) continue;
+    // Targets published before the record moved there: main's older one.
+    const lastPublished =
+      baseline[table] ?? (await legacyBaseline(mainDb, target, table));
+    if (!lastPublished) continue;
     const edited = editedSincePublish(
-      state.row_hashes as RowHashes,
+      lastPublished,
       remote.rows,
       local.rows,
+      plan.extra,
     );
     if (edited.length > 0) {
       const names = await describeRows([mainDb, targetDb], table, edited);
@@ -395,31 +429,24 @@ async function main(): Promise<void> {
       if (backup.status !== 0)
         throw new Error("The prod backup failed; nothing was published");
     }
-    const batch = randomUUID();
-    try {
+  }
+  // Even with nothing to change, apply checks the result and records it on the
+  // target, so the next publish compares with what is there now.
+  const batch = randomUUID();
+  try {
+    if (total > 0) {
       console.log(`▶ Uploading ${total} changes...`);
       await upload(mainDb, targetDb, batch, plans);
-      console.log("▶ Applying them in one transaction...");
-      await apply(targetDb, batch, expected, before);
-    } catch (error) {
-      // Also stops an apply that is still running: without its changes the
-      // result cannot match, so it rolls back.
-      await targetDb.from("publish_changes").delete().eq("batch", batch);
-      throw error;
     }
+    console.log("▶ Applying them in one transaction...");
+    await apply(targetDb, batch, expected, before);
+  } catch (error) {
+    // Also stops an apply that is still running: without its changes the
+    // result cannot match, so it rolls back.
+    await targetDb.from("publish_changes").delete().eq("batch", batch);
+    throw error;
   }
 
-  // The rows apply_publish verified, not a fresh read of the target: an edit
-  // made there after the apply must still be caught by the next publish.
-  for (const table of TABLES) {
-    const { error } = await mainDb.from("publish_state").upsert({
-      target,
-      table_name: table,
-      row_hashes: published[table],
-      published_at: new Date().toISOString(),
-    });
-    if (error) throw new Error(`publish_state: ${error.message}`);
-  }
   console.log(
     total > 0
       ? `✅ Published. ${target} now matches main's SSE jobs and organizations.`
