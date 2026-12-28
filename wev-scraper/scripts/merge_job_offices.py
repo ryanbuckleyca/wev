@@ -37,13 +37,39 @@ from utils.job_near_dupes import (  # noqa: E402
 _JOB_COLUMNS = (
     "id, organization, organization_id, job_title, listing_url, date_posted, "
     "description, summary, scraped_at, location, municipality, province, "
-    "employment_type, source_id"
+    "employment_type, source_id, close_date"
 )
 
 
-def find_office_groups(jobs: list[dict], *, max_days: int = 21) -> list[NearDupeCluster]:
-    """Groups of one posting at several places, best row first."""
-    return cluster_near_duplicate_jobs(jobs, max_days=max_days, pair=is_other_office_pair)
+def _split(group: NearDupeCluster, max_days: int) -> list[NearDupeCluster]:
+    """Split a cluster into groups where every pair is the same posting.
+
+    Matching isn't transitive: full time ~ unknown and unknown ~ part time
+    don't make full time ~ part time. Best rows go first; a row joins the first
+    group it matches every member of. Rows left alone aren't merged."""
+    parts: list[list[dict]] = []
+    for job in group.jobs:  # already best row first
+        for part in parts:
+            if all(is_other_office_pair(job, other, max_days=max_days) for other in part):
+                part.append(job)
+                break
+        else:
+            parts.append([job])
+    return [NearDupeCluster(group.org_key, group.org_label, p) for p in parts if len(p) > 1]
+
+
+def find_office_groups(
+    jobs: list[dict], *, max_days: int = 21
+) -> tuple[list[NearDupeCluster], list[NearDupeCluster]]:
+    """Groups of one posting at several places, and the clusters that had to be split."""
+    groups: list[NearDupeCluster] = []
+    split: list[NearDupeCluster] = []
+    for cluster in cluster_near_duplicate_jobs(jobs, max_days=max_days, pair=is_other_office_pair):
+        parts = _split(cluster, max_days)
+        if len(parts) != 1 or len(parts[0].jobs) != len(cluster.jobs):
+            split.append(cluster)
+        groups += parts
+    return groups, split
 
 
 def _on_host(job: dict, hosts: list[str]) -> bool:
@@ -66,19 +92,59 @@ def _places(job: dict) -> list[dict]:
         or []
     )
     return [
-        {**r["places"], "listing_url": job.get("listing_url") if r.get("is_primary") else r.get("listing_url")}
+        # A secondary place without its own link uses the job's main link
+        # ("fallback"), which it keeps when it moves, unless the kept job
+        # already has a link of its own for that place.
+        {
+            **r["places"],
+            "listing_url": job.get("listing_url") if r.get("is_primary") else r.get("listing_url") or job.get("listing_url"),
+            "fallback": not r.get("is_primary") and not r.get("listing_url"),
+        }
         for r in rows
         if r.get("places")
     ]
 
 
+def _carry_dates(keep: dict, copies: list[dict]) -> None:
+    ids = [keep["id"], *(c["id"] for c in copies)]
+    rows = supabase.table("jobs").select("id, date_posted, close_date").in_("id", ids).execute().data or []
+    current = next((r for r in rows if r["id"] == keep["id"]), None)
+    if current is None:
+        return
+    update = {}
+    for field in ("date_posted", "close_date"):
+        # ISO date text sorts in date order.
+        values = [r[field] for r in rows if r.get(field)]
+        if values and max(values) != current.get(field):
+            update[field] = max(values)
+    if update:
+        # Only if the kept job still has the date read above, so a scrape that
+        # moved it forward meanwhile isn't undone.
+        query = supabase.table("jobs").update(update).eq("id", keep["id"])
+        old = current.get("date_posted")
+        query = query.eq("date_posted", old) if old else query.is_("date_posted", "null")
+        query.execute()
+        keep.update(update)
+
+
 def merge_offices(keep: dict, copies: list[dict]) -> list[str]:
     """Add each copy's places to keep, then remove the copy. Returns the ids removed.
 
-    A copy that changed since it was read (a scrape moved it) is left in place."""
+    A copy that changed since it was read (a scrape moved it) is left in place.
+    The kept job takes the newest posting date and latest deadline of the group
+    first, so merging never makes a live posting look old or closed."""
+    _carry_dates(keep, copies)
+    kept_links = {
+        (p.get("municipality"), p.get("province")): p["listing_url"]
+        for p in _places(keep)
+        if p.get("listing_url")
+    }
     removed = []
     for copy in copies:
         for place in _places(copy):
+            link = place.get("listing_url")
+            if place.get("fallback") and kept_links.get((place.get("municipality"), place.get("province"))):
+                link = None  # the kept job's own link for this place stays
             supabase.rpc(
                 "add_job_location",
                 {
@@ -88,7 +154,7 @@ def merge_offices(keep: dict, copies: list[dict]) -> list[str]:
                     "p_lat": place.get("lat"),
                     "p_lng": place.get("lng"),
                     "p_accuracy": place.get("geocode_accuracy_type"),
-                    "p_listing_url": place.get("listing_url"),
+                    "p_listing_url": link,
                 },
             ).execute()
         if _remove(keep["id"], copy):
@@ -111,7 +177,13 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Using {database_name()}")
     jobs = fetch_all_rows("jobs", _JOB_COLUMNS)
-    groups = find_office_groups(jobs, max_days=args.days)
+    groups, split = find_office_groups(jobs, max_days=args.days)
+    if split:
+        print("Split, since not every pair matches (check the rest with scripts.review_near_duplicate_jobs):")
+        for group in split:
+            print(f"  {group.org_label} — {group.jobs[0].get('job_title')}: "
+                  f"{'; '.join(sorted({place_label(j) for j in group.jobs}))}")
+        print()
     left = [g for g in groups if any(_on_host(j, args.skip_host) for j in g.jobs)]
     groups = [g for g in groups if g not in left]
     if left:

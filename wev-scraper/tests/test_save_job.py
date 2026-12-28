@@ -505,3 +505,35 @@ def test_save_job_update_includes_organization_id_when_resolver_returns_id(mock_
     mock_build.assert_called_with(
         ANY, "source-id", ANY, organization_id=77
     )
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_other_office", return_value={"id": "existing-office", "date_posted": "2026-11-01"})
+@patch("utils.db._find_confident_near_duplicate", return_value=None)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_office_save_failures_after_the_place_never_insert_a_row(mock_sb, mock_row, mock_find, mock_near, mock_office, mock_env):
+    """A failed date refresh leaves the link unrecorded so it is retried; a failed
+    sighting is logged. Neither inserts a second job."""
+    job = {**_make_job(), "municipality": "Laval", "province": "QC", "date_posted": "2026-12-20"}
+    from utils.db import save_job
+
+    with patch("utils.db._refresh_office_dates", return_value=False), \
+         patch("utils.db._add_sighting") as sighting:
+        assert save_job(job, "source-id") == ("skipped", None)
+    sighting.assert_not_called()
+
+    with patch("utils.db._refresh_office_dates", return_value=True), \
+         patch("utils.db._add_sighting", side_effect=RuntimeError("db blip")):
+        assert save_job(job, "source-id") == ("skipped", None)
+    mock_sb.table.return_value.insert.assert_not_called()
+    mock_sb.table.return_value.upsert.assert_not_called()
+
+
+def test_failed_office_date_refresh_reports_failure():
+    from utils.db import _refresh_office_dates
+
+    with patch("utils.db.supabase") as sb, patch("utils.db.scraper_log"):
+        sb.table.return_value.update.return_value.eq.return_value.eq.return_value.execute.side_effect = RuntimeError("down")
+        assert _refresh_office_dates({"id": "j", "date_posted": "2026-11-01"}, {"date_posted": "2026-12-20"}) is False

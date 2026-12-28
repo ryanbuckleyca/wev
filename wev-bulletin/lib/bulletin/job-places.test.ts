@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jobPlaces, jobWhere } from './job-places';
+import { jobPlaces, jobWhere, shownPlaces } from './job-places';
 
 describe('jobPlaces', () => {
   it('lists every place, main first, without a province it names a city in', () => {
@@ -55,5 +55,26 @@ describe('jobWhere', () => {
         location_provinces: ['ON', 'ON', 'ON'],
       }),
     ).toBe('Hamilton, ON · Ottawa, ON · Toronto, ON');
+  });
+});
+
+describe('shownPlaces', () => {
+  it('shows the city left after dropping its province, not the old location text', () => {
+    const job = {
+      location: 'BC',
+      municipality: null,
+      province: 'BC',
+      location_municipalities: [null, 'Vancouver'],
+      location_provinces: ['BC', 'BC'],
+      location_links: [null, 'https://example.org/vancouver'],
+    };
+    expect(shownPlaces(job)).toEqual([
+      { municipality: 'Vancouver', province: 'BC', link: 'https://example.org/vancouver' },
+    ]);
+    expect(jobWhere(job)).toBe('Vancouver, BC');
+  });
+
+  it('leaves a one-place job to its location text', () => {
+    expect(shownPlaces({ location: 'Remote', location_municipalities: ['Toronto'], location_provinces: ['ON'] })).toBeNull();
   });
 });

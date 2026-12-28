@@ -40,13 +40,25 @@ export function jobPlaces(job: PlacedJob): JobPlace[] {
   return [];
 }
 
+/**
+ * The places to show one by one, or null when the job's own location text
+ * says it. A single place left after dropping a province (a BC job merged with
+ * a Vancouver office) is shown itself, since the location text would hide it.
+ */
+export function shownPlaces(job: PlacedJob): JobPlace[] | null {
+  const places = jobPlaces(job);
+  if (places.length > 1) return places;
+  if (places.length === 1 && (job.location_municipalities?.length ?? 0) > 1) return places;
+  return null;
+}
+
 export function placeLabel(place: JobPlace): string {
   return [place.municipality, place.province].filter(Boolean).join(', ');
 }
 
 /** Where the job is: its own location text, or every place when it has several. */
 export function jobWhere(job: PlacedJob): string {
-  const places = jobPlaces(job);
-  if (places.length < 2) return job.location ?? '';
+  const places = shownPlaces(job);
+  if (!places) return job.location ?? '';
   return places.map(placeLabel).join(' · ');
 }

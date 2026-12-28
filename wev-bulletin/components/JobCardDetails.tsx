@@ -4,7 +4,7 @@ import { Fragment } from 'react';
 import NextLink from 'next/link';
 import { type JobPosting } from '@/lib/supabase';
 import { formatCompensation } from '@/lib/compensation/helpers';
-import { jobPlaces, placeLabel } from '@/lib/bulletin/job-places';
+import { placeLabel, shownPlaces } from '@/lib/bulletin/job-places';
 import { safeUrl } from '@/lib/url';
 
 interface JobCardDetailsProps {
@@ -16,8 +16,8 @@ interface JobCardDetailsProps {
 
 /** Every place, each linking to its own posting (the job's for the main place). */
 function JobWhere({ job, t }: { job: JobPosting; t: JobCardDetailsProps['t'] }) {
-  const places = jobPlaces(job);
-  if (places.length < 2) {
+  const places = shownPlaces(job);
+  if (!places) {
     return <span className="job-value">{job.location || t('jobCard.nA')}</span>;
   }
   return (

@@ -24,14 +24,56 @@ def test_one_posting_in_several_cities_is_one_group_best_row_first():
         _job("4", None, "AB"),
         _job("5", "Edmonton", "AB", title="Project Manager"),
     ]
-    [group] = merge_job_offices.find_office_groups(jobs)
+    [group], split = merge_job_offices.find_office_groups(jobs)
     assert [j["id"] for j in group.jobs][0] == "2"
-    assert {j["id"] for j in group.jobs} == {"1", "2", "3", "4"}
+    # "AB" alone isn't another place than Edmonton, AB, so row 4 stays apart.
+    assert {j["id"] for j in group.jobs} == {"1", "2", "3"}
+    assert len(split) == 1
 
 
 def test_other_openings_in_one_city_are_not_merged():
     other = "Lead site inspections for highway projects across the region. " * 30
-    assert merge_job_offices.find_office_groups([_job("1", "Vancouver", "BC"), _job("2", "Edmonton", "AB", other)]) == []
+    assert merge_job_offices.find_office_groups([_job("1", "Vancouver", "BC"), _job("2", "Edmonton", "AB", other)]) == ([], [])
+
+
+def test_a_group_with_one_conflicting_pair_is_split():
+    """Full time ~ unknown ~ part time chains into one cluster, but isn't one posting."""
+    jobs = [
+        _job("1", "Vancouver", "BC"),
+        {**_job("2", "Edmonton", "AB"), "employment_type": None},
+        {**_job("3", "Calgary", "AB"), "employment_type": "part_time"},
+    ]
+    groups, split = merge_job_offices.find_office_groups(jobs)
+    assert len(split) == 1
+    for group in groups:
+        types = {j["employment_type"] for j in group.jobs}
+        assert not {"full_time", "part_time"} <= types
+
+
+def test_merge_gives_the_kept_job_the_newest_date_and_latest_deadline():
+    client = MagicMock()
+    client.table.return_value.select.return_value.in_.return_value.execute.return_value.data = [
+        {"id": "keep", "date_posted": "2026-12-01", "close_date": "2027-01-10"},
+        {"id": "a", "date_posted": "2026-12-20", "close_date": None},
+        {"id": "b", "date_posted": "2026-11-30", "close_date": "2027-02-01"},
+    ]
+    keep = {"id": "keep"}
+    with patch.object(merge_job_offices, "supabase", client):
+        merge_job_offices._carry_dates(keep, [{"id": "a"}, {"id": "b"}])
+    client.table.return_value.update.assert_called_once_with(
+        {"date_posted": "2026-12-20", "close_date": "2027-02-01"}
+    )
+    assert keep["date_posted"] == "2026-12-20"
+
+
+def test_a_secondary_place_without_a_link_keeps_its_old_jobs_link():
+    client = MagicMock()
+    client.table.return_value.select.return_value.eq.return_value.execute.return_value.data = [
+        {"is_primary": False, "listing_url": None, "places": {"municipality": "Calgary", "province": "AB"}},
+    ]
+    with patch.object(merge_job_offices, "supabase", client):
+        [place] = merge_job_offices._places({"id": "a", "listing_url": "https://ecoworks.eco.ca/jobs/a-civil"})
+    assert place["listing_url"] == "https://ecoworks.eco.ca/jobs/a-civil"
 
 
 def test_merge_adds_each_copys_places_then_removes_it():
@@ -45,6 +87,7 @@ def test_merge_adds_each_copys_places_then_removes_it():
     ]
     copies = [{"id": "a", "listing_url": "https://ecoworks.eco.ca/jobs/a-civil"}, {"id": "b"}]
     with patch.object(merge_job_offices, "supabase", client), \
+         patch.object(merge_job_offices, "_carry_dates"), \
          patch.object(merge_job_offices, "_remove", side_effect=[True, False]) as remove:
         removed = merge_job_offices.merge_offices({"id": "keep"}, copies)
     assert removed == ["a"]

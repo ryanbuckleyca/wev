@@ -508,11 +508,18 @@ def _add_office(existing, job, source_id):
             "p_listing_url": job.get("listing_url"),
         },
     ).execute()
-    _add_sighting(existing, job, source_id)
-    _refresh_office_dates(existing, job)
+    # The place is in now, so nothing below may raise: that would insert a
+    # second row. Dates go before the sighting, because a recorded sighting
+    # makes the next scrape skip this link; a failed step is redone next time.
+    if not _refresh_office_dates(existing, job):
+        return
+    try:
+        _add_sighting(existing, job, source_id)
+    except Exception as e:
+        scraper_log(f"Added a place to job {existing['id']} but could not record its link: {e}")
 
 
-def _refresh_office_dates(existing, job):
+def _refresh_office_dates(existing, job) -> bool:
     """A newer posting at any office keeps the job's date (and a later deadline) current.
 
     Without this, a job reposted only at an extra city would age off the board
@@ -528,15 +535,16 @@ def _refresh_office_dates(existing, job):
     if close_date and (not old_close or close_date > str(old_close)):
         update["close_date"] = close_date
     if not update:
-        return
+        return True
     # Only if the row still has the date read above, so a newer save is not undone.
     query = supabase.table("jobs").update(update).eq("id", existing["id"])
     query = query.eq("date_posted", old_date) if old_date else query.is_("date_posted", "null")
     try:
         query.execute()
     except Exception as e:
-        # The place is already added; a failed date refresh must not insert a second row.
         scraper_log(f"Added a place to job {existing['id']} but could not refresh its date: {e}")
+        return False
+    return True
 
 
 def _build_update_row(job, source_id, existing_data, *, organization_id=None):
