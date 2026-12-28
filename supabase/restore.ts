@@ -5,6 +5,7 @@
  *   npm run restore -- <file.dump>       a specific one
  *
  * The current data is backed up first, so a restore can itself be undone.
+ * Sign-in accounts' profiles and roles stay as they are now.
  * Prod is never restored from here: fix main, then npm run publish:prod.
  */
 import { spawnSync } from "node:child_process";
@@ -13,11 +14,10 @@ import path from "node:path";
 import * as readline from "node:readline/promises";
 import { findRepoRoot } from "../scripts/parse-env";
 import {
-  compareManifests,
-  fingerprint,
+  ACCOUNT_TABLES,
   listDumps,
   MAIN_CONTAINER,
-  readManifest,
+  manifestPath,
   restoreDump,
 } from "./src/local-dump";
 
@@ -31,7 +31,9 @@ async function main(): Promise<void> {
   if (!file || !fs.existsSync(file)) {
     throw new Error(`No backup found${chosen ? ` at ${chosen}` : ""}`);
   }
-  const expected = readManifest(file);
+  if (!fs.existsSync(manifestPath(file))) {
+    throw new Error(`${path.basename(file)} has no manifest to check it with`);
+  }
   if (!process.stdin.isTTY) {
     throw new Error("Restoring needs a terminal, to confirm with YES");
   }
@@ -49,11 +51,7 @@ async function main(): Promise<void> {
   if (backup.status !== 0) {
     throw new Error("Could not back up the current data; nothing was changed");
   }
-  restoreDump(MAIN_CONTAINER, file);
-  const different = compareManifests(expected, fingerprint(MAIN_CONTAINER));
-  if (different.length > 0) {
-    throw new Error(`Restored data differs in: ${different.join(", ")}`);
-  }
+  await restoreDump(MAIN_CONTAINER, file, { keep: ACCOUNT_TABLES });
   console.log("✅ Main restored; every table matches the backup.");
 }
 

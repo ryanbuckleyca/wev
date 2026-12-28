@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
   editedSincePublish,
+  expectedDigest,
+  expectedRows,
   planTable,
   removalProblem,
+  rowsBefore,
   untilAnswered,
 } from "./publish-plan";
 
@@ -25,9 +29,48 @@ test("notices rows edited, added or deleted on the target", () => {
     editedSincePublish(
       { same: "1", edited: "1", deleted: "1" },
       { same: "1", edited: "2", added: "1" },
+      { same: "1", edited: "1", deleted: "1" },
     ),
     ["edited", "added", "deleted"],
   );
+});
+
+test("rows a publish committed before main recorded it are not edits", () => {
+  assert.deepEqual(
+    editedSincePublish(
+      { changed: "1", removed: "1" },
+      { changed: "2", added: "1" },
+      { changed: "2", added: "1" },
+    ),
+    [],
+  );
+});
+
+test("expects the target to hash like main plus the rows it keeps", () => {
+  const md5 = (text: string) => createHash("md5").update(text).digest("hex");
+  assert.equal(expectedDigest({}, {}, []), md5(""));
+  assert.equal(
+    expectedDigest({ b: "2", a: "1", B: "3" }, { a: "x", c: "4" }, ["c"]),
+    md5("B:3,a:1,b:2,c:4"),
+  );
+});
+
+test("the baseline is what was published, and apply checks the rows it replaces", () => {
+  const main = { a: "1", b: "2" };
+  const target = { b: "old", c: "3", d: "kept" };
+  const plan = {
+    table: "x",
+    add: ["a"],
+    change: ["b"],
+    remove: ["c"],
+    extra: ["d"],
+  };
+  assert.deepEqual(expectedRows(main, target, plan.extra), {
+    a: "1",
+    b: "2",
+    d: "kept",
+  });
+  assert.deepEqual(rowsBefore(plan, target), { a: null, b: "old", c: "3" });
 });
 
 test("large removals need the exact numbers confirmed", () => {

@@ -118,8 +118,9 @@ begin
     using p_batch, spec.table_name;
   end loop;
 
-  -- A kept organization can take over the slug of one merged into it.
-  update public.organizations o set slug = 'removed-' || o.id
+  -- A kept organization can take over the slug, or the name and location
+  -- (organizations_identity_key), of one merged into it.
+  update public.organizations o set slug = 'removed-' || o.id, name = 'removed-' || o.id
   from public.publish_changes c
   where c.batch = p_batch and c.table_name = 'organizations' and c.doc is null and c.row_key = o.id::text;
 

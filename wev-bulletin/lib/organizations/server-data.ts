@@ -275,7 +275,9 @@ const getOrganizationJobsCached = unstable_cache(
       .eq('organization_id', orgId);
 
     if (minDate) {
-      query = applyOpenJobsFilter(query).gte('date_posted', minDate);
+      // date_posted is text: compare from the cutoff's date, so a date-only
+      // posting on the cutoff day counts, as it does in the directory.
+      query = applyOpenJobsFilter(query).gte('date_posted', minDate.slice(0, 10));
     }
 
     const {

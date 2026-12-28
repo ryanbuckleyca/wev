@@ -307,7 +307,7 @@ describe('organizations/server-data', () => {
 
     expect(mockFrom).toHaveBeenCalledWith('jobs');
     expect(jobsQuery.eq).toHaveBeenCalledWith('organization_id', 42);
-    expect(jobsQuery.gte).toHaveBeenCalledWith('date_posted', '2026-05-02T00:00:00.000Z');
+    expect(jobsQuery.gte).toHaveBeenCalledWith('date_posted', '2026-05-02');
     expect(jobsQuery.or).toHaveBeenCalledWith(
       expect.stringMatching(/^close_date\.is\.null,close_date\.gte\.\d{4}-\d{2}-\d{2}$/),
     );
@@ -343,7 +343,7 @@ describe('organizations/server-data', () => {
 
     await getOrganizationJobs({ orgId: 42, page: 1, activityDays: 90 });
 
-    expect(jobsQuery.gte).toHaveBeenCalledWith('date_posted', '2026-03-15T00:00:00.000Z');
+    expect(jobsQuery.gte).toHaveBeenCalledWith('date_posted', '2026-03-15');
   });
 
   describe('fetchOrganizationFilterOptions', () => {

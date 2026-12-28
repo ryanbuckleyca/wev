@@ -30,3 +30,32 @@ export function isTestDatabaseUrl(
   if (new URL(url).port === String(TEST_API_PORT)) return true;
   return env.CI === "true" || env.CI === "1";
 }
+
+/** What scripts/test-db.ts sets to point a command at wev-test. */
+export const TEST_DATABASE_ENV = [
+  "SUPABASE_URL",
+  "NEXT_PUBLIC_SUPABASE_URL",
+  "SUPABASE_SECRET_KEY",
+  "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+  "SUPABASE_PROJECT_REF",
+  "MAILPIT_BASE_URL",
+] as const;
+
+/**
+ * Run `load` (which may override variables from .env files) without losing
+ * the wev-test database that scripts/test-db.ts chose.
+ */
+export function keepTestDatabase(
+  load: () => void,
+  env: Record<string, string | undefined> = process.env,
+): void {
+  const url = env.SUPABASE_URL;
+  const kept =
+    url && isTestDatabaseUrl(url, env)
+      ? TEST_DATABASE_ENV.filter((name) => env[name] !== undefined).map(
+          (name) => [name, env[name]] as const,
+        )
+      : [];
+  load();
+  for (const [name, value] of kept) env[name] = value;
+}
