@@ -85,7 +85,10 @@ export function expectedRows(
  * The target's current hash of every row a publish replaces or removes (null
  * for a row it adds). apply_publish refuses if any row no longer matches.
  */
-export function rowsBefore(plan: TablePlan, target: RowHashes): Record<string, string | null> {
+export function rowsBefore(
+  plan: TablePlan,
+  target: RowHashes,
+): Record<string, string | null> {
   const before: Record<string, string | null> = {};
   for (const key of [...plan.add, ...plan.change, ...plan.remove]) {
     before[key] = target[key] ?? null;

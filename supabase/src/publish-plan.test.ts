@@ -58,8 +58,18 @@ test("expects the target to hash like main plus the rows it keeps", () => {
 test("the baseline is what was published, and apply checks the rows it replaces", () => {
   const main = { a: "1", b: "2" };
   const target = { b: "old", c: "3", d: "kept" };
-  const plan = { table: "x", add: ["a"], change: ["b"], remove: ["c"], extra: ["d"] };
-  assert.deepEqual(expectedRows(main, target, plan.extra), { a: "1", b: "2", d: "kept" });
+  const plan = {
+    table: "x",
+    add: ["a"],
+    change: ["b"],
+    remove: ["c"],
+    extra: ["d"],
+  };
+  assert.deepEqual(expectedRows(main, target, plan.extra), {
+    a: "1",
+    b: "2",
+    d: "kept",
+  });
   assert.deepEqual(rowsBefore(plan, target), { a: null, b: "old", c: "3" });
 });
 
