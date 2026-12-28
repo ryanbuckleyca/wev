@@ -154,8 +154,12 @@ export async function untilAnswered(
 ): Promise<void> {
   const deadline = Date.now() + limitMs;
   for (;;) {
-    const { status, error, code } = await call();
-    if (!error) return;
+    const answer = await call();
+    const { status, code } = answer;
+    // Only a 2xx with no error is a success. An error can come with an empty
+    // message (a gateway's empty body), so fall back to the status.
+    if (!answer.error && status >= 200 && status < 300) return;
+    const error = answer.error || `HTTP ${status}`;
     if (!UNANSWERED.includes(status) && code !== LOCK_TIMEOUT) {
       throw new Error(error);
     }

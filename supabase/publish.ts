@@ -280,7 +280,11 @@ async function apply(
       p_expected: expected,
       p_before: before,
     });
-    return { status, error: error?.message, code: error?.code };
+    return {
+      status,
+      error: error ? error.message || `HTTP ${status}` : undefined,
+      code: error?.code,
+    };
   });
   console.log(`  took ${Math.round((Date.now() - started) / 1000)}s`);
 }
