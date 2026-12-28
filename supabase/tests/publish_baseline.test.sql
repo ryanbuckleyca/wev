@@ -2,7 +2,7 @@
 
 begin;
 
-select plan(7);
+select plan(8);
 
 delete from public.jobs;
 delete from public.organizations;
@@ -30,6 +30,12 @@ select pg_temp.add_job('no-date', 'sometime last spring');
 select is(
   public.publish_expired_jobs(array(select id from public.jobs)),
   2, 'only closed or too-old jobs count as expired, not one whose date cannot be read');
+
+set local role service_role;
+select is(
+  public.publish_expired_jobs(array(select id from public.jobs)),
+  2, 'publish.ts can call it with the service key');
+reset role;
 
 -- An empty batch only checks the result, and records it.
 select lives_ok(

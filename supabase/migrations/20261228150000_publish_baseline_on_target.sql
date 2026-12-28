@@ -21,16 +21,20 @@ comment on table public.publish_baseline is
   'Row hashes of each published table after the last publish to this database, '
   'saved by apply_publish(). Service role only.';
 comment on table public.publish_state is
-  'No longer used: publish_baseline on each target replaced it.';
+  'Superseded by publish_baseline on each target; read only for a target '
+  'that has not been published to since.';
 
 alter table public.publish_baseline enable row level security;
 revoke all on public.publish_baseline from public, anon, authenticated;
 grant select on public.publish_baseline to service_role;
 
+-- Security definer: it reads private.published_job_ids(), and service_role has
+-- no access to the private schema. Only service_role may call it.
 create or replace function public.publish_expired_jobs(p_ids uuid[])
 returns integer
 language sql
 stable
+security definer
 set search_path = ''
 as $$
   select count(*)::int

@@ -267,6 +267,22 @@ async function countExpired(
   return expired;
 }
 
+/** What main recorded after a publish, before targets recorded it themselves. */
+async function legacyBaseline(
+  main: SupabaseClient,
+  target: Target,
+  table: string,
+): Promise<RowHashes | undefined> {
+  const { data, error } = await main
+    .from("publish_state")
+    .select("row_hashes")
+    .eq("target", target)
+    .eq("table_name", table)
+    .maybeSingle();
+  if (error) throw new Error(`publish_state: ${error.message}`);
+  return (data?.row_hashes as RowHashes | undefined) ?? undefined;
+}
+
 /** What the last publish left on the target, by table, as the target recorded it. */
 async function readBaseline(
   target: SupabaseClient,
@@ -355,9 +371,12 @@ async function main(): Promise<void> {
       throw new Error(`${table}: the expected digest does not match main's`);
     }
 
-    if (!baseline[table]) continue;
+    // Targets published before the record moved there: main's older one.
+    const lastPublished =
+      baseline[table] ?? (await legacyBaseline(mainDb, target, table));
+    if (!lastPublished) continue;
     const edited = editedSincePublish(
-      baseline[table],
+      lastPublished,
       remote.rows,
       local.rows,
       plan.extra,
