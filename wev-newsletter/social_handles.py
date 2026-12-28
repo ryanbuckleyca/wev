@@ -33,6 +33,26 @@ def compact(text: str) -> str:
     return "".join(c for c in plain.lower() if c.isalnum())
 
 
+def _words(text: str) -> str:
+    """Lowercase words, accents removed, padded with spaces for whole-word search."""
+    plain = unicodedata.normalize("NFKD", text or "")
+    letters = "".join(c if c.isalnum() else " " for c in plain.lower() if not unicodedata.combining(c))
+    return f" {' '.join(letters.split())} "
+
+
+def mentions_host(text: str, host: str) -> bool:
+    """True when the page names this website (www. or another subdomain included),
+    not a longer one that merely contains it."""
+    pattern = rf"(?<![\w.-])(?:[\w-]+\.)*{re.escape(host)}(?![\w-]|\.\w)"
+    return bool(host) and re.search(pattern, text.lower()) is not None
+
+
+def mentions_place(text: str, hint: str) -> bool:
+    """True when the page names this town as a whole word ("Laval", not "Lavaltrie")."""
+    words = _words(hint).strip()
+    return bool(words) and f" {words} " in _words(text)
+
+
 def aliases(name: str, *, drop_article: bool = False) -> set[str]:
     """The forms of a name a profile may use: "A / B", "Long Name (LN)"."""
     parts = re.findall(r"\(([^)]+)\)", name)
@@ -73,9 +93,9 @@ def _score(
     head = re.split(r"\(@|\||•|·|\s[-–—]\s|:\s", page.get("title") or "")[0]
     text = f"{page.get('title', '')} {page.get('text', '')}"
     host = (urlparse(website or "").hostname or "").removeprefix("www.")
-    context = 3 if host and host in text.lower() else 0
+    context = 3 if mentions_host(text, host) else 0
     # Accents vary between sources: "Montreal" and "Montréal" are one place.
-    context += sum(1 for hint in hints if compact(hint) and compact(hint) in compact(text))
+    context += sum(1 for hint in hints if mentions_place(text, hint))
 
     def matches(wanted: set[str]) -> int:
         by_title = 2 if compact(head) in wanted else 0

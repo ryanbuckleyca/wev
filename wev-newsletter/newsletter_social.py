@@ -263,7 +263,9 @@ ARTICLE:
         if (
             all(copy.get(k) for k in ("quote", "intro", "hashtags"))
             and isinstance(copy["quote"], str)
+            and isinstance(copy["intro"], str)
             and isinstance(copy["hashtags"], list)
+            and all(isinstance(tag, str) for tag in copy["hashtags"])
         ):
             copy["quote"] = copy["quote"].strip().strip('"“”')
             copy["verbatim"] = _plain(copy["quote"]) in _plain(article)
@@ -321,8 +323,9 @@ def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
     )
     # A stored profile (entered by hand or imported) wins, unless a refresh
     # finds a new one.
+    # "" means "none", set by hand: it stays even through a refresh.
     found = {
-        p: (url if refresh else None) or (row or {}).get(p) or url
+        p: "" if (row or {}).get(p) == "" else (url if refresh else None) or (row or {}).get(p) or url
         for p, url in found.items()
     }
     return cache.save(
@@ -342,7 +345,8 @@ def set_handles(cache: HandleCache, name: str, pairs: list[str]) -> None:
         if platform not in PLATFORMS or not value:
             sys.exit(f"Use instagram=, linkedin= or facebook= (got {pair!r})")
         if value == "none":
-            fields[platform] = None
+            # "" (not null) marks a deliberate "none", so a search never fills it in.
+            fields[platform] = ""
             continue
         if platform == "instagram" and not value.startswith("http"):
             value = f"https://www.instagram.com/{value.lstrip('@')}/"
@@ -362,17 +366,32 @@ def used_hashtags(slug: str) -> list[str]:
     return sorted(set(tags))
 
 
-def mark_earlier_posted(cache: HandleCache, post_date: str) -> None:
-    """Record the tags of earlier issues' drafts.
+def earlier_posted(post_date: str) -> list[tuple]:
+    """Earlier issues' drafts not yet counted as posted, as (path, manifest).
 
     Only older issues, so redrafting one (or an old one) marks nothing newer.
     """
-    for path in OUT.glob("*/manifest.json"):
+    pending = []
+    for path in sorted(OUT.glob("*/manifest.json")):
         manifest = json.loads(path.read_text())
-        if manifest.get("marked"):
-            continue
-        if manifest["post_date"] >= post_date:
-            continue
+        if not manifest.get("marked") and manifest["post_date"] < post_date:
+            pending.append((path, manifest))
+    return pending
+
+
+def apply_earlier_tags(rows: dict[str, dict], pending: list[tuple]) -> None:
+    """Count earlier drafts' tags in memory, so this draft's choice already sees them."""
+    now = datetime.now(timezone.utc).isoformat()
+    for _, manifest in pending:
+        for platform, keys in manifest["tagged"].items():
+            for key in keys:
+                if compact(key) in rows:
+                    rows[compact(key)][f"{platform}_tagged_at"] = now
+
+
+def mark_earlier_posted(cache: HandleCache, pending: list[tuple]) -> None:
+    """Save earlier drafts' tags, once this draft has been written."""
+    for path, manifest in pending:
         for platform, names in manifest["tagged"].items():
             cache.mark_tagged(names, platform)
         path.write_text(json.dumps({**manifest, "marked": True}, indent=2))
@@ -412,7 +431,7 @@ def main() -> None:
     folder = OUT / slug
     manifest_path = folder / "manifest.json"
 
-    mark_earlier_posted(cache, post["post_date"])
+    pending = earlier_posted(post["post_date"])
     mentions, photos, article = parse_post(post["body_html"])
     photo = choose_photo(photos, args.photo)
     dropped = {compact(n) for n in args.drop}
@@ -430,6 +449,7 @@ def main() -> None:
         compact(m.name): resolve(m, cache, orgs, compact(m.name) in refresh)
         for m in mentions
     }
+    apply_earlier_tags(rows, pending)
 
     copy = write_copy(post["title"], article, used_hashtags(slug))
     folder.mkdir(parents=True, exist_ok=True)
@@ -439,7 +459,10 @@ def main() -> None:
     for mention in mentions:
         row = rows[compact(mention.name)]
         review.append(f"## {mention.name} ({mention.section})")
-        review += [f"- {p}: {row.get(p) or 'not found'}" for p in PLATFORMS]
+        review += [
+            f"- {p}: {row.get(p) or ('none (set by hand)' if row.get(p) == '' else 'not found')}"
+            for p in PLATFORMS
+        ]
         review.append("")
     tagged = {}
     for platform in PLATFORMS:
@@ -460,6 +483,8 @@ def main() -> None:
             indent=2,
         )
     )
+    # Only now that this draft is written do earlier drafts count as posted.
+    mark_earlier_posted(cache, pending)
     print(f"\nDrafts in {folder}\nCheck review.md before posting.")
     print("LinkedIn and Facebook: retype each @Name and pick it from the dropdown.")
 
