@@ -31,13 +31,23 @@ export function afterKeyFilter(key: string[], row: Row): string {
     .join(",");
 }
 
-async function readOnce(source: TableSource): Promise<Row[]> {
+/**
+ * One pass, stopping at `limit` rows so a table that keeps growing can't keep
+ * the read going forever; the caller then counts again and retries or gives up.
+ */
+async function readOnce(source: TableSource, limit: number): Promise<Row[]> {
   const rows: Row[] = [];
-  for (;;) {
+  while (rows.length <= limit) {
     const page = await source.page(rows.at(-1));
     if (page.length === 0) return rows;
     rows.push(...page);
   }
+  return rows;
+}
+
+/** Room for rows added during one pass before it counts as runaway growth. */
+function passLimit(count: number): number {
+  return Math.max(count * 2, count + 10_000);
 }
 
 /**
@@ -50,7 +60,7 @@ export async function readWholeTable(
 ): Promise<Row[]> {
   for (let attempt = 1; ; attempt++) {
     const before = await source.count();
-    const rows = await readOnce(source);
+    const rows = await readOnce(source, passLimit(before));
     if (changing) return rows;
     const after = await source.count();
     if (before === after && rows.length === after) return rows;

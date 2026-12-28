@@ -66,3 +66,15 @@ test("gives up on a table that never stops changing", async () => {
   // Unless it is expected to: a queue being drained.
   assert.ok((await readWholeTable(source, { changing: true })).length > 0);
 });
+
+test("a table that grows on every page still stops and reports the change", async () => {
+  let pages = 0;
+  const source = memoryTable([{ id: 1 }], (rows) => {
+    pages++;
+    rows.push({ id: rows.length + 1 });
+  });
+  await assert.rejects(readWholeTable(source, { tries: 2 }), /kept changing/);
+  // Each pass stops once it has about twice the counted rows (at least
+  // 10,000 more), rather than paging forever.
+  assert.ok(pages < 50_000, `read ${pages} pages`);
+});
