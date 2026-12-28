@@ -51,7 +51,12 @@ test("rows only the target has, which publishing keeps, are not edits", () => {
   const plan = planTable("scrape_runs", { a: "1" }, { a: "1", run: "new" });
   assert.deepEqual(plan.extra, ["run"]);
   assert.deepEqual(
-    editedSincePublish({ a: "1" }, { a: "1", run: "new" }, { a: "1" }, plan.extra),
+    editedSincePublish(
+      { a: "1" },
+      { a: "1", run: "new" },
+      { a: "1" },
+      plan.extra,
+    ),
     [],
   );
 });
@@ -143,7 +148,10 @@ test("refuses staging settings that point at prod", () => {
     prodLookalike("staging", "https://PRODREF.supabase.co/", prod) ?? "",
     /point at prod/,
   );
-  assert.equal(prodLookalike("staging", "https://stagingref.supabase.co", prod), null);
+  assert.equal(
+    prodLookalike("staging", "https://stagingref.supabase.co", prod),
+    null,
+  );
   assert.equal(prodLookalike("prod", prod, prod), null);
   assert.equal(prodLookalike("staging", prod, undefined), null);
 });

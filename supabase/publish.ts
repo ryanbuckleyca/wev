@@ -291,7 +291,9 @@ async function readBaseline(
     .from("publish_baseline")
     .select("table_name, row_hashes");
   if (error?.code === "42P01" || error?.code === "PGRST205") {
-    throw new Error("publish_baseline is missing. Apply the migrations there first.");
+    throw new Error(
+      "publish_baseline is missing. Apply the migrations there first.",
+    );
   }
   if (error) throw new Error(`publish_baseline: ${error.message}`);
   return Object.fromEntries(
