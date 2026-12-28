@@ -251,7 +251,10 @@ export async function restoreDump(
   try {
     if (expected[MIGRATIONS]) {
       const [current] = await session.run(fingerprintSql([]));
-      if (parseFingerprint([current])[MIGRATIONS].hash !== expected[MIGRATIONS].hash) {
+      if (
+        parseFingerprint([current])[MIGRATIONS].hash !==
+        expected[MIGRATIONS].hash
+      ) {
         throw new Error(
           `${path.basename(dumpFile)} was made with other migrations than this database has`,
         );

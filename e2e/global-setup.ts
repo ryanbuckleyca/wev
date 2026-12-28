@@ -1,8 +1,5 @@
 import { resetAndSeedDatabase } from "@supabase/seeder";
-import {
-  isTestDatabaseUrl,
-  keepTestDatabase,
-} from "@supabase/test-database";
+import { isTestDatabaseUrl, keepTestDatabase } from "@supabase/test-database";
 import { config as loadEnv } from "dotenv";
 import fs from "node:fs";
 import path from "node:path";

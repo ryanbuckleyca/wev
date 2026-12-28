@@ -77,9 +77,7 @@ export default function OrganizationFilters({
       { value: 'all', label: t('activityAll') },
       { value: '42d', label: t('activity42d') },
       // Only for links made when it was offered; the filter still applies it.
-      ...(controls.activityWindow === '90d'
-        ? [{ value: '90d', label: t('activity90d') }]
-        : []),
+      ...(controls.activityWindow === '90d' ? [{ value: '90d', label: t('activity90d') }] : []),
     ],
     [t, controls.activityWindow],
   );
