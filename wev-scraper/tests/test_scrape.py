@@ -558,3 +558,12 @@ def test_main_without_headcount_key_skips_archive_and_succeeds(mock_orch_class, 
     download.assert_called_once()
     run.assert_not_called()
     mock_orch_class.return_value.run.assert_called_once()
+
+
+@pytest.mark.parametrize("argv", [["--dry-r"], ["--comp"], ["--list-sour"], ["--en=staging"], ["--stagin"]])
+def test_options_must_be_spelled_out(argv):
+    from scrape import parse_args
+
+    with patch("sys.argv", ["scrape.py", *argv]), pytest.raises(SystemExit) as exc:
+        parse_args()
+    assert exc.value.code == 2

@@ -1,4 +1,5 @@
 /** Deciding what a publish changes. No database access here. */
+import { createHash } from "node:crypto";
 
 export type RowHashes = Record<string, string>;
 export type Fingerprints = {
@@ -47,15 +48,65 @@ export function planTable(
   };
 }
 
-/** Rows someone changed on the target since the last publish. */
+/**
+ * Rows someone changed on the target since the last publish, that publishing
+ * would undo. A row that already matches main is not an edit: it is what an
+ * interrupted publish committed before main recorded it.
+ */
 export function editedSincePublish(
   published: RowHashes,
   target: RowHashes,
+  main: RowHashes,
 ): string[] {
   return [
-    ...Object.keys(target).filter((key) => published[key] !== target[key]),
-    ...Object.keys(published).filter((key) => !(key in target)),
+    ...Object.keys(target).filter(
+      (key) => published[key] !== target[key] && main[key] !== target[key],
+    ),
+    ...Object.keys(published).filter((key) => !(key in target) && key in main),
   ];
+}
+
+/**
+ * The digest publish_fingerprints gives the target once it matches main,
+ * plus the `extra` rows it keeps. Keys sort by bytes, like collate "C".
+ */
+/** The target's rows after publishing: main's, plus the target-only rows it keeps. */
+export function expectedRows(
+  main: RowHashes,
+  target: RowHashes,
+  extra: string[],
+): RowHashes {
+  const rows: RowHashes = { ...main };
+  for (const key of extra) rows[key] = target[key];
+  return rows;
+}
+
+/**
+ * The target's current hash of every row a publish replaces or removes (null
+ * for a row it adds). apply_publish refuses if any row no longer matches.
+ */
+export function rowsBefore(
+  plan: TablePlan,
+  target: RowHashes,
+): Record<string, string | null> {
+  const before: Record<string, string | null> = {};
+  for (const key of [...plan.add, ...plan.change, ...plan.remove]) {
+    before[key] = target[key] ?? null;
+  }
+  return before;
+}
+
+export function expectedDigest(
+  main: RowHashes,
+  target: RowHashes,
+  extra: string[],
+): string {
+  const rows = expectedRows(main, target, extra);
+  const text = Object.keys(rows)
+    .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
+    .map((key) => `${key}:${rows[key]}`)
+    .join(",");
+  return createHash("md5").update(text).digest("hex");
 }
 
 const GUARDED_TABLES = ["jobs", "organizations"];

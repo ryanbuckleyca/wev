@@ -2,17 +2,20 @@ import { defineConfig, devices } from "@playwright/test";
 import * as dotenv from "dotenv";
 import * as path from "path";
 import * as fs from "fs";
+import { keepTestDatabase } from "@supabase/test-database";
 
 const rootDir = path.resolve(__dirname, "..");
 const envPath = path.join(rootDir, ".env");
 const envTestPath = path.join(rootDir, ".env.test");
 
-// Load base env without overriding vars already set in the process
-dotenv.config({ path: envPath });
-// Overlay test-specific overrides
-if (fs.existsSync(envTestPath)) {
-  dotenv.config({ path: envTestPath, override: true });
-}
+keepTestDatabase(() => {
+  // Load base env without overriding vars already set in the process
+  dotenv.config({ path: envPath });
+  // Overlay test-specific overrides
+  if (fs.existsSync(envTestPath)) {
+    dotenv.config({ path: envTestPath, override: true });
+  }
+});
 
 const PLAYWRIGHT_PORT = Number(process.env.E2E_PORT || 3100);
 const PLAYWRIGHT_BASE_URL = `http://localhost:${PLAYWRIGHT_PORT}`;

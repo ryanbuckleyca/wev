@@ -2,7 +2,7 @@
 
 begin;
 
-select plan(4);
+select plan(5);
 
 insert into public.sources (id, name, url)
 values ('00000000-0000-0000-0000-0000000000e1', 'pgTAP Expiry', 'https://expiry.example.com');
@@ -27,6 +27,11 @@ select is((select job_title from public.bookmarks where job_id = '00000000-0000-
   null, 'bookmarks of other jobs are unchanged');
 select is((select count(*)::int from public.job_sightings where job_id = '00000000-0000-0000-0000-0000000000a1'),
   0, 'nothing else of the job is kept');
+select throws_ok(
+  $$insert into public.bookmarks (user_id, job_id)
+    values ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000a1')$$,
+  '23503', 'This job is no longer listed',
+  'a deleted job cannot be bookmarked');
 
 select * from finish();
 rollback;
