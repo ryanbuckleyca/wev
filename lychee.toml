@@ -34,6 +34,8 @@ exclude = [
   "^https://ec\\.europa\\.eu/esco/api",
   # Sources cited in shared/taxonomy/DECISIONS.md that refuse automated
   # checkers (403) or rate-limit them (503); the pages load in a browser.
+  # chantier.qc.ca refuses GitHub's servers only some of the time.
+  "^https://chantier\\.qc\\.ca/",
   "^https://timscamps\\.com/",
   "^https://www\\.ipcc\\.ch/",
   "^https://www\\.nature\\.com/",
