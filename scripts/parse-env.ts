@@ -3,14 +3,13 @@ import path from "node:path";
 import { config as loadEnv } from "dotenv";
 
 export type TargetEnv = "local" | "staging" | "prod";
-export type ScrapeEnv = TargetEnv | "publish";
 
 type ParseEnvOptions = {
   allow?: readonly string[];
   defaultEnv?: string;
 };
 
-/** Parse `--env <name>` with legacy `--staging` / `--prod` / `--publish` support. */
+/** Parse `--env <name>` with legacy `--staging` / `--prod` support. */
 export function parseEnvFlag(
   argv: string[],
   {
@@ -36,11 +35,18 @@ export function parseEnvFlag(
     return value;
   }
 
-  if (args.includes("--staging")) return "staging";
-  if (args.includes("--prod")) return "prod";
-  if (args.includes("--publish") && allow.includes("publish")) return "publish";
-
-  return defaultEnv;
+  const legacy = args.includes("--staging")
+    ? "staging"
+    : args.includes("--prod")
+      ? "prod"
+      : null;
+  if (legacy && !allow.includes(legacy)) {
+    console.error(
+      `Error: --${legacy} is not allowed. Allowed: ${allow.join(", ")}`,
+    );
+    process.exit(1);
+  }
+  return legacy ?? defaultEnv;
 }
 
 /** Walk up from start until the monorepo root package (`name: wev`) is found. */
@@ -86,7 +92,7 @@ export function loadEnvFiles(
   if (target === "staging") {
     loadEnv({ path: path.join(root, ".env.staging"), override: true });
   }
-  if (target === "prod" || target === "publish") {
+  if (target === "prod") {
     loadEnv({ path: path.join(root, ".env.production"), override: true });
   }
 }

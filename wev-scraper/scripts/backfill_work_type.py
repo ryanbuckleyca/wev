@@ -14,10 +14,8 @@ record of what changed. A second CSV, ``*_applied.csv``, lists only the rows
 actually updated: to undo, set each listed id back to "office".
 
 Usage:
-    python -m scripts.backfill_work_type                  # test DB, dry run
+    python -m scripts.backfill_work_type                  # main, dry run
     python -m scripts.backfill_work_type --write
-    CONFIRM_PROD_RUN=YES python -m scripts.backfill_work_type --prod
-    CONFIRM_PROD_RUN=YES python -m scripts.backfill_work_type --prod --write
 """
 
 from __future__ import annotations

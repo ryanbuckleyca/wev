@@ -1,27 +1,16 @@
 #!/usr/bin/env python3
-"""Query prod DB for unprocessed orgs and jobs."""
-import os
+"""Query the database for unprocessed orgs and jobs."""
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRAPER_DIR = SCRIPT_DIR.parent if SCRIPT_DIR.name == "scripts" else SCRIPT_DIR
-REPO_ROOT = SCRAPER_DIR.parent
 
 sys.path.insert(0, str(SCRAPER_DIR))
 
-# ── Load dotenv files FIRST so they can't override mandatory prod settings ─
-for env_file in [REPO_ROOT / ".env", REPO_ROOT / ".env.production"]:
-    if env_file.exists():
-        load_dotenv(env_file, override=True)
+from utils.prod_env import bootstrap_prod_from_argv  # noqa: E402
 
-# ── Env setup: target PROD DB with confirmation bypass (set AFTER dotenv) ──
-os.environ["USE_PROD_DB"] = "1"
-os.environ["PROD_CONFIRMED"] = "1"
-os.environ["CONFIRM_PROD_RUN"] = "YES"
-os.environ["ENV_MODE"] = "prod"
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
 
 from settings import get_supabase_settings  # noqa: E402
 from utils.db import supabase  # noqa: E402

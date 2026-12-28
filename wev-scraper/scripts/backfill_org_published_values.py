@@ -6,7 +6,7 @@ Values-only: runs utils.org_values (Tavily on the employer domain → small mode
 assessment. Rows with values_raw IS NULL (never checked) are processed;
 --recheck also redoes rows already checked.
 
-Local DB by default. Production needs --prod (same guard as other scripts).
+Uses main, the local database. --prod is refused (see utils/prod_env.py).
 
     python scripts/backfill_org_published_values.py --limit 50 --dry-run
     python scripts/backfill_org_published_values.py --ids 530,3270,8
@@ -24,9 +24,6 @@ from pathlib import Path
 # The database is decided here, from --prod alone, before any DB client loads.
 # Also used by scripts/review_org_values.py (it imports this module).
 DB_TARGET = "prod" if "--prod" in sys.argv[1:] else "local"
-if DB_TARGET == "prod" and os.environ.get("CONFIRM_PROD_RUN") != "YES":
-    print("Refusing to write production. Set CONFIRM_PROD_RUN=YES with --prod.")
-    sys.exit(1)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 

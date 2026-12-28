@@ -9,10 +9,9 @@ Work values are not read from postings: a job's values are its employer's
 
 Usage:
     python unified_post_processor.py [--task sse|summary|all] [--page-limit N]
-        [--staging] [--prod|--publish] [--job-id ID ...] [--dry-run] [--verbose]
+        [--staging] [--job-id ID ...] [--dry-run] [--verbose]
 
-    Targets local DB by default. Use --staging for .env.staging or --prod/--publish
-    for the production database.
+    Targets local DB by default. Use --staging for .env.staging.
 """
 
 import argparse
@@ -27,7 +26,7 @@ from typing import Any, Dict, List, Literal
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 # Load env before any DB import. We can't rely on dotenv-cli at the npm layer
-# because it is first-wins (won't override .env values from .env.production).
+# because it is first-wins (won't override .env values from .env.staging).
 # Mirror scrape.py: always load .env; --staging loads .env.staging overrides.
 from settings import (  # noqa: E402
     ensure_env_loaded,
@@ -37,36 +36,12 @@ ensure_env_loaded()
 from utils.prod_env import (  # noqa: E402
     bootstrap_prod_from_argv,
     bootstrap_staging_from_argv,
-    confirm_prod_run,
 )
 
 bootstrap_staging_from_argv(sys.argv, Path(__file__))
 
 
-def _has_prod_target(argv: list[str]) -> bool:
-    if "--prod" in argv or "--publish" in argv:
-        return True
-    if "--env" not in argv:
-        return False
-
-    try:
-        env_index = argv.index("--env")
-    except ValueError:
-        return False
-
-    if env_index + 1 >= len(argv):
-        return False
-    return argv[env_index + 1] in {"prod", "publish"}
-
-
-def _bootstrap_prod_mode(argv: list[str] | None = None) -> None:
-    if argv is None:
-        argv = sys.argv
-    if _has_prod_target(argv):
-        confirm_prod_run(full_prod="--prod" in argv or any(arg == "prod" for arg in argv))
-        bootstrap_prod_from_argv(argv, Path(__file__))
-
-_bootstrap_prod_mode(sys.argv)
+bootstrap_prod_from_argv(sys.argv, Path(__file__))
 
 # Deferred imports: `utils.db`, `llm.factory`, and `utils.log` transitively load clients
 # that read `os.environ` (Supabase URL/keys, LLM provider config). Import them only after
@@ -735,7 +710,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Don't save to database")
     parser.add_argument(
         "--env",
-        choices=["local", "staging", "prod", "publish"],
+        choices=["local", "staging"],
         default="local",
         help="Target environment (default: local)",
     )
@@ -743,16 +718,6 @@ def main():
         "--staging",
         action="store_true",
         help=argparse.SUPPRESS,
-    )
-    parser.add_argument(
-        "--prod",
-        action="store_true",
-        help="Target the production database (requires confirmation)",
-    )
-    parser.add_argument(
-        "--publish",
-        action="store_true",
-        help="Target the production database using local LLMs/embeddings",
     )
     parser.add_argument("--verbose", action="store_true", help="Detailed logging")
     parser.add_argument(

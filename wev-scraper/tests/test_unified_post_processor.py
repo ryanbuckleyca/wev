@@ -1,4 +1,3 @@
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -15,16 +14,6 @@ from scripts.unified_post_processor import (
     main,
     process_jobs_unified,
 )
-from utils.prod_env import resolve_prod_env_path
-
-
-def test_resolve_prod_env_path_finds_repo_root_env(tmp_path: Path):
-    repo_root = tmp_path / "repo"
-    script_path = repo_root / "wev-scraper" / "scripts" / "unified_post_processor.py"
-    script_path.parent.mkdir(parents=True, exist_ok=True)
-    (repo_root / ".env.production").write_text("ENV=prod\n")
-
-    assert resolve_prod_env_path(script_path) == repo_root / ".env.production"
 
 
 def test_build_update_data():
@@ -494,22 +483,6 @@ def test_main_cli_accepts_limit_alias(mock_process):
             force_reextract_skills=False,
         )
     )
-
-
-@patch("scripts.unified_post_processor.process_jobs_unified")
-def test_main_cli_accepts_prod_flag(mock_process):
-    mock_process.return_value = {
-        "processed": 0,
-        "skipped": 0,
-        "provider_used": "groq",
-        "updated": {"summary": 0, "values": 0, "sse": 0, "language": 0, "skills_raw": 0},
-        "errors": 0,
-    }
-
-    with patch("sys.argv", ["unified_post_processor.py", "--task", "sse", "--prod", "--dry-run"]):
-        main()
-
-    mock_process.assert_called_once()
 
 
 def test_terms_leaves_columns_null_when_model_omits_them():

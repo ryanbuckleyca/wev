@@ -12,16 +12,11 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
-# --prod must load .env.production before utils.db is imported, or the
-# client is built from the local .env settings.
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    print("🔥 Using PRODUCTION database")
-else:
-    print("🧪 Using TEST database")
+# --prod is refused: prod only changes through npm run publish:prod.
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+print(f"Using {database_name()}")
 
 # USE_PROD_DB must be set before importing utils.db, which creates the Supabase client at module load time.
 from utils.db import fetch_all_rows, supabase  # noqa: E402
@@ -432,7 +427,7 @@ def main():
     parser.add_argument(
         "--prod",
         action="store_true",
-        help="Use production database (confirmed at startup).",
+        help="No longer available: use npm run publish:prod",
     )
     args = parser.parse_args()
 

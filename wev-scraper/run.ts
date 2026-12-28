@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import fs from "node:fs";
-import * as readline from "node:readline";
 
 import { fileURLToPath } from "node:url";
 
@@ -29,37 +28,6 @@ function pickPythonInterpreter(): string {
     if (probe.status === 0) return candidate;
   }
   return process.platform === "win32" ? "python" : "python3";
-}
-
-async function confirmProd(mode: "prod" | "publish"): Promise<boolean> {
-  const label =
-    mode === "prod"
-      ? "PRODUCTION (full)"
-      : "PRODUCTION DB (publish — local LLMs)";
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({
-      input: process.stdin,
-      output: process.stderr,
-    });
-    rl.question(
-      `⚠️  RUNNING AGAINST ${label}. Type 'YES' to continue: `,
-      (answer) => {
-        rl.close();
-        resolve(answer === "YES");
-      },
-    );
-  });
-}
-
-function hasProdConfirmation(): boolean {
-  return (
-    process.env.PROD_CONFIRMED === "1" || process.env.CONFIRM_PROD_RUN === "YES"
-  );
-}
-
-function markProdConfirmed(): void {
-  process.env.PROD_CONFIRMED = "1";
-  process.env.CONFIRM_PROD_RUN = "YES";
 }
 
 async function main() {
@@ -90,30 +58,17 @@ async function main() {
   const envIndex = scriptArgs.indexOf("--env");
   const scriptEnv =
     envIndex >= 0 && scriptArgs[envIndex + 1] ? scriptArgs[envIndex + 1] : null;
-  const isProd = scriptArgs.includes("--prod") || scriptEnv === "prod";
-  const isPublish =
-    (scriptArgs.includes("--publish") || scriptEnv === "publish") &&
-    task !== "unified-post";
-
-  // Prompt before any output is piped — readline uses stderr so it's visible
-  // even when stdout is piped (e.g. `npm run scrape -- --prod 2>&1 | head`).
-  // unified-post (npm run process) is local/staging only — no prod confirmation here.
-  if (isProd || isPublish) {
-    if (hasProdConfirmation()) {
-      markProdConfirmed();
-    } else if (process.stdin.isTTY) {
-      const confirmed = await confirmProd(isProd ? "prod" : "publish");
-      if (!confirmed) process.exit(0);
-      // Signal to Python children that the prod confirmation has already been handled.
-      markProdConfirmed();
-    } else {
-      console.error(
-        "Refusing production run in non-interactive mode. Set CONFIRM_PROD_RUN=YES to override.",
-      );
-      process.exit(1);
-    }
+  if (
+    scriptArgs.includes("--prod") ||
+    scriptArgs.includes("--publish") ||
+    scriptEnv === "prod" ||
+    scriptEnv === "publish"
+  ) {
+    console.error(
+      "❌ Production is a published copy of the main local database, so scripts can't use it directly. Run this without --prod, then: npm run publish:prod",
+    );
+    process.exit(1);
   }
-
   // Map task names to script paths
   const taskMap: Record<string, string> = {
     scrape: "scrape.py",
@@ -135,10 +90,8 @@ async function main() {
       (scriptArgs.includes("--help") ||
         scriptArgs.includes("-h") ||
         (scriptArgs.includes("--list-sources") &&
-          !scriptArgs.some((flag) =>
-            ["--staging", "--prod", "--publish"].includes(flag),
-          ) &&
-          !["staging", "prod", "publish"].includes(scriptEnv ?? "local")));
+          !scriptArgs.some((flag) => flag === "--staging") &&
+          scriptEnv !== "staging"));
 
     // Ensure dependencies are synced if we're running a main task
     if (

@@ -6,13 +6,12 @@ embeds them in batches of 128 via JinaEmbeddingService, and upserts the vectors
 back to esco_skills.embedding keyed on concept_uri.
 
 Usage:
-    python -m scripts.seed_esco_embeddings [--dry-run] [--prod] [--retag] [--limit N]
+    python -m scripts.seed_esco_embeddings [--dry-run] [--retag] [--limit N]
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import time
 from pathlib import Path
@@ -25,22 +24,15 @@ from settings import ensure_env_loaded  # noqa: E402
 from utils.prod_env import (  # noqa: E402
     bootstrap_prod_from_argv,
     bootstrap_staging_from_argv,
-    confirm_prod_run,
+    database_name,
 )
 
 ensure_env_loaded()
 bootstrap_staging_from_argv(sys.argv, Path(__file__))
 
-# --prod must load .env.production before utils.db is imported, or the
-# client is built from the local .env settings.
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    print("🔥 Using PRODUCTION database")
-elif os.environ.get("USE_PROD_DB") == "1":
-    print("🔥 Using PRODUCTION database (USE_PROD_DB=1)")
-else:
-    print("🧪 Using TEST database")
+# --prod is refused: prod only changes through npm run publish:prod.
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+print(f"Using {database_name()}")
 
 # USE_PROD_DB must be set before importing utils.db, which creates the Supabase client at module load time.
 from llm.jina_embedding import (  # noqa: E402
@@ -241,7 +233,7 @@ def main() -> None:
         description="Seed ESCO skill embeddings via Jina v3"
     )
     parser.add_argument("--dry-run", action="store_true", help="Fetch and batch but skip API calls and DB writes")
-    parser.add_argument("--prod", action="store_true", help="Target production DB (handled at module load)")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument(
         "--staging",
         action="store_true",

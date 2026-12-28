@@ -44,7 +44,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Log output but do not update database")
     parser.add_argument("--include-non-sse", action="store_true", help="Include organizations where is_sse is false/null (default: SSE-only)")
     parser.add_argument("--staging", action="store_true", help="Use staging environment")
-    parser.add_argument("--prod", action="store_true", help="Use production environment")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     args = parser.parse_args()
 
     # By default, only process SSE organizations unless explicitly opted out

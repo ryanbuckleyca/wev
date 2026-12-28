@@ -1,8 +1,8 @@
 import os
 from supabase import Client, create_client  # type: ignore
 
-url = os.environ.get("SUPABASE_PROD_URL")
-key = os.environ.get("SUPABASE_PROD_SECRET_KEY")
+url = os.environ.get("SUPABASE_URL")
+key = os.environ.get("SUPABASE_SECRET_KEY")
 
 if not url or not key:
     print("Missing credentials")

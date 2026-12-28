@@ -1,58 +1,15 @@
 #!/usr/bin/env python3
 """Interactive CLI tool for reviewing and managing unprocessed jobs and organizations."""
 import argparse
-import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from dotenv import dotenv_values, load_dotenv
-
 # --- Environment Setup ---
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRAPER_DIR = SCRIPT_DIR.parent if SCRIPT_DIR.name == "scripts" else SCRIPT_DIR
-REPO_ROOT = SCRAPER_DIR.parent
 
 sys.path.insert(0, str(SCRAPER_DIR))
-
-from utils.prod_env import resolve_prod_env_path  # noqa: E402
-
-# Explicitly discover and verify production credentials
-prod_env_file = resolve_prod_env_path(Path(__file__))
-has_prod_env = prod_env_file.exists()
-explicit_prod_url = os.environ.get("SUPABASE_PROD_URL")
-
-if has_prod_env:
-    prod_values = dotenv_values(prod_env_file)
-    explicit_prod_url = (
-        prod_values.get("SUPABASE_PROD_URL")
-        or prod_values.get("SUPABASE_URL")
-        or explicit_prod_url
-    )
-
-if not explicit_prod_url:
-    print(
-        f"❌ Error: No explicit production credentials found.\n"
-        f"Expected {prod_env_file} or SUPABASE_PROD_URL to define production database credentials.\n"
-        f"Startup rejected to prevent accidental fallback to development credentials.",
-        file=sys.stderr,
-    )
-    sys.exit(1)
-
-# Load base .env first (for non-DB settings)
-base_env_file = REPO_ROOT / ".env"
-if base_env_file.exists():
-    load_dotenv(base_env_file)
-
-# Load prod env to override
-if has_prod_env:
-    load_dotenv(prod_env_file, override=True)
-
-# Target PROD DB with confirmation bypass
-os.environ["USE_PROD_DB"] = "1"
-os.environ["PROD_CONFIRMED"] = "1"
-os.environ["CONFIRM_PROD_RUN"] = "YES"
-os.environ["ENV_MODE"] = "prod"
 
 # --- Import Supabase and Catch-Up Utilities ---
 from scripts.process_unprocessed import (  # noqa: E402
@@ -69,22 +26,6 @@ from utils.db import supabase  # noqa: E402
 from utils.log import scraper_log as _log  # noqa: E402
 
 config = get_supabase_settings()
-
-# Verify that credentials selected by get_supabase_settings() match expected prod credentials
-if config.url.rstrip("/") != explicit_prod_url.rstrip("/"):
-    print(
-        f"❌ Error: Active Supabase URL ({config.url}) does not match configured production URL ({explicit_prod_url}).\n"
-        f"Refusing to proceed with production actions.",
-        file=sys.stderr,
-    )
-    sys.exit(1)
-
-if any(h in config.url for h in ("localhost", "127.0.0.1", "0.0.0.0")):
-    print(
-        f"❌ Error: Configured production URL points to a local instance ({config.url}). Aborting.",
-        file=sys.stderr,
-    )
-    sys.exit(1)
 
 _log(f"Connected to DB: {config.url}")
 

@@ -23,10 +23,10 @@ Known limit: a sector set by hand in the admin form leaves no record, so add
 it to that file when it matters.
 
 Usage (from wev-scraper/):
-    venv/bin/python -m scripts.resort_org_sectors --prod \
+    venv/bin/python -m scripts.resort_org_sectors \
         --sector housing-collective-real-estate              # assess (report only)
-    venv/bin/python -m scripts.resort_org_sectors --prod --all   # every SSE org with a sector
-    venv/bin/python -m scripts.resort_org_sectors --prod \
+    venv/bin/python -m scripts.resort_org_sectors --all   # every SSE org with a sector
+    venv/bin/python -m scripts.resort_org_sectors \
         --apply-plan reviews/sector_resort_<time>.json       # write
 """
 
@@ -48,8 +48,7 @@ from utils.env import is_truthy_env  # noqa: E402
 from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run  # noqa: E402
 
 
-# Ask before writing to production however it was chosen: --prod, or
-# USE_PROD_DB=1 already set in the environment.
+# --prod and USE_PROD_DB=1 are refused: prod only changes through publish:prod.
 def _writes(argv: list[str]) -> bool:
     """True for --apply-plan FILE and --apply-plan=FILE alike."""
     return any(a == "--apply-plan" or a.startswith("--apply-plan=") for a in argv)
@@ -267,7 +266,7 @@ def apply_plan(path: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0], allow_abbrev=False)
-    parser.add_argument("--prod", action="store_true", help="Use the production database")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     scope = parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--sector", action="append", metavar="ID", help="re-sort organizations in this sector (repeatable)")
     scope.add_argument("--all", action="store_true", help="re-sort every SSE organization that has a sector")

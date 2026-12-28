@@ -22,9 +22,9 @@ failed batches in a row stop the run (quota spent or Gemini down).
 
 Usage (from wev-scraper/):
     venv/bin/python -m scripts.backfill_language_required --dry-run --limit 40   # local, shows answers
-    venv/bin/python -m scripts.backfill_language_required --prod                 # SSE postings
-    venv/bin/python -m scripts.backfill_language_required --prod --all-jobs      # every posting
-    venv/bin/python -m scripts.backfill_language_required --prod --job-ids ID ...
+    venv/bin/python -m scripts.backfill_language_required                 # SSE postings
+    venv/bin/python -m scripts.backfill_language_required --all-jobs      # every posting
+    venv/bin/python -m scripts.backfill_language_required --job-ids ID ...
 """
 
 from __future__ import annotations
@@ -43,8 +43,7 @@ ensure_env_loaded()
 from utils.env import is_truthy_env  # noqa: E402
 from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run  # noqa: E402
 
-# Ask before writing to production however it was chosen: --prod, or
-# USE_PROD_DB=1 already set in the environment. A dry run writes nothing.
+# --prod and USE_PROD_DB=1 are refused: prod only changes through publish:prod.
 _argv = sys.argv[1:]
 if "--dry-run" not in _argv and ("--prod" in _argv or is_truthy_env("USE_PROD_DB")):
     confirm_prod_run(full_prod=True)
@@ -209,7 +208,7 @@ def write(job: dict, update: dict, args, tally: Counter) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
-    parser.add_argument("--prod", action="store_true", help="Production database")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument("--dry-run", action="store_true", help="Print what would be written; write nothing")
     parser.add_argument("--all-jobs", action="store_true", help="Every posting, not only SSE ones")
     parser.add_argument("--redo", action="store_true", help="Also postings that already have language_required")
