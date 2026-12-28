@@ -56,7 +56,9 @@ async function main(): Promise<void> {
     keep: ACCOUNT_TABLES,
     rescore: true,
   });
-  console.log("✅ Main restored; every table matches the backup.");
+  console.log(
+    "✅ Main restored from the backup; accounts kept and match scores recalculated.",
+  );
 }
 
 main().catch((error: unknown) => {
