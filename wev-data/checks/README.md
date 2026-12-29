@@ -94,9 +94,9 @@ as one page.
 3. **Details** (50 jobs). Qualifications and benefits have never been
    measured. About 3 minutes each, in job files you already know from the
    skills block.
-4. **Profile re-read** (6 left, then more). Descriptions were right 3 times
-   in 10: the weakest answer we have. To check more employers (it calls the
-   model, writes nothing to the database):
+4. **Profile re-read** (16 reviewed, more to add). Descriptions were right
+   about 1 time in 5: the weakest answer we have. To check more employers (it
+   calls the model, writes nothing to the database):
    `cd wev-scraper && venv/bin/python -m scripts.check_employers --limit 30`
 
 About 25–30 reviewed blocks per check is where a score stops moving by 10
