@@ -1706,8 +1706,10 @@ def _org_assessment_evidence_blob(result: AssessedOrgResult) -> str:
         result.get("sse_reasoning_en") or "",
         result.get("sse_reasoning_fr") or "",
         " ".join(str(x) for x in (result.get("flags") or [])),
-        " ".join(str(x) for x in (result.get("must_haves_met") or [])),
-        " ".join(str(x) for x in (result.get("nice_to_haves_met") or [])),
+        # A label that denies something ("Registered charity: not found") is
+        # not evidence for it.
+        " ".join(str(x) for x in (result.get("must_haves_met") or []) if not _says_not_met(str(x))),
+        " ".join(str(x) for x in (result.get("nice_to_haves_met") or []) if not _says_not_met(str(x))),
     ]
     blob = _HYPHEN_VARIANTS_RE.sub("-", " ".join(parts))
     return re.sub(r"\s+", " ", blob)
@@ -2658,59 +2660,37 @@ def _criterion_label_key(label: str) -> str:
 _NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]governmental)\b")
 _NEGATION = r"(?:no|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
 _NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented)")
-# An explanation that only denies the criterion: "not evident", "no evidence
-# found", "not explicitly stated", "could not be verified", "nothing found",
-# "evidence lacking", "n/a".
-_EVIDENCE_WORDS = (
-    r"(?:evident|evidence|evidenced|found|met|clear|clearly|shown|present|demonstrated"
-    r"|stated|documented|mentioned|mention|visible|applicable|described|confirmed|confirm"
-    r"|verified|verify|available|information|info|enough|sufficient|indicated|indication"
-    r"|indications|identified|apparent|known|data|sign|signs|trace|appear|appears|satisfied)"
+# Any doubt in a label's explanation means the label isn't counted as met. A
+# kept denial can lift a rating, while a dropped met label only loses a detail,
+# so when in doubt the label goes. The exceptions are contrasts the prompt
+# itself uses for met criteria: "not CSR/greenwashing", "not just marketing",
+# "not private shareholders", "not as an afterthought".
+_CONTRAST = re.compile(
+    r"\bnot\s+(?:just|only|merely|simply|as\s+(?:an?\s+)?afterthought|csr\b|greenwashing"
+    r"|marketing|(?:private\s+)?shareholders|investors?\b|investor-owned)[^,;]*"
 )
-_DENIAL_START = (
-    rf"(?:there\s+(?:is|are|was|were)\s+no|{_NEGATION}|insufficient|limited|cannot|could\s+not"
-    r"|unable\s+to|nothing|absence\s+of|lack\s+of|lacking)"
-)
-_DENIAL = re.compile(
-    rf"^(?:{_DENIAL_START}(?:\s+[\w'/-]+)?\s+{_EVIDENCE_WORDS}\b"
-    rf"|{_NEGATION}\W*$|unconfirmed\b|unverified\b|n/?a\b"
-    r"|.*\b(?:lacking|missing|absent)\W*$)"
-)
-
-
-# "lacks", "absent" or "missing" only count at the start ("lacks a board"); the
-# end is covered by _DENIAL. Elsewhere they may describe the work ("supports
-# families of missing children").
-_UNSURE = re.compile(
-    r"\b(?:unclear|unknown|unproven|unconfirmed|unverified)\b|^(?:lacks?|lacking|absent|missing)\b"
-    r"|\bnot\s+(?:evident|evidenced|found|met|shown|demonstrated|documented|confirmed|verified)\b"
-    # These also appear in met wording ("not established for profit"), so only at the end.
-    r"|\bnot\s+(?:established|proven|supported)\W*$"
+_DOUBT = re.compile(
+    rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented|confirmed|verified)\b"
+    r"|\b(?:cannot|unable|nothing|absence|lack|insufficient|n/a|na)\b"
 )
 
 
 def _says_not_met(label: str) -> bool:
-    """Whether a label says its criterion is not met.
+    """Whether a label doubts or denies its criterion.
 
-    The criterion's own words decide ("Unclear purpose beyond profit"). An
-    explanation only counts when it is a plain denial ("Participatory governance:
-    not evident"), so "Impact described intentionally - not CSR/greenwashing"
-    is still met.
+    "Unclear purpose beyond profit", "Participatory governance: not evident" and
+    "…: unclear whether members vote" all do; "Impact described intentionally -
+    not CSR/greenwashing" doesn't. A met label whose explanation happens to use
+    such a word ("supports families of missing children") is dropped too: a
+    detail lost, never a rating lifted.
     """
     text = _NONPROFIT_WORDS.sub(" ", label.strip().lower().replace("\u2019", "'"))
     text = re.sub(r"^\d+\s*[.)]\s*", "", text)
     parts = re.split(r"\s*[:,\u2013\u2014]\s*|\s+-\s+|\s*\(", text, maxsplit=1)
     if _NOT_MET.search(parts[0]):
         return True
-    if len(parts) < 2:
-        return False
-    # "no, not evident" is the same denial as "not evident".
-    explanation = re.sub(r"^no\s*[,;]\s*", "", parts[1].strip(" )"))
-    if _DENIAL.match(explanation) or explanation in {"no", "none"}:
-        return True
-    # Words that only ever mean "not met", anywhere in the explanation:
-    # "unclear whether members vote", "lacks a board", "…, not evidenced".
-    return bool(_UNSURE.search(explanation))
+    explanation = parts[1] if len(parts) > 1 else ""
+    return bool(_DOUBT.search(_CONTRAST.sub(" ", explanation)))
 
 
 def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
