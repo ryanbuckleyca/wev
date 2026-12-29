@@ -3401,6 +3401,11 @@ def test_where_a_doubtful_label_goes(label, expected):
         ("Registered charity: No 12345", False),
         ("Registered charity: no", True),
         ("Participatory governance: no members vote", True),
+        ("Registered charity: no #12345", False),
+        ("Impact described intentionally: no 2023 report found", True),
+        ("Investment in people: no 401k or benefits listed", True),
+        ("Participatory governance: no 1-member-1-vote structure", True),
+        ("Participatory governance: no. of members unknown", True),
     ],
 )
 def test_no_followed_by_a_number_is_not_a_denial(label, denies):

@@ -2660,8 +2660,10 @@ def _criterion_label_key(label: str) -> str:
 
 
 _NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]governmental)\b")
-# "no" followed by a number is "number" ("Registered charity: no. 12345").
-_NEGATION = r"(?:no(?!\.?\s*\d)|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
+# "no" before a registration number is "number" ("Registered charity: no. 12345",
+# "no #12345", "no 123456789"); before a year or a short number it's still a
+# denial ("no 2023 report found", "no 3rd-party certification").
+_NEGATION = r"(?:no(?!\.\s*\d|\s*#|\s+\d{5})|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
 _NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented|confirmed|verified)")
 # Any doubt in a label's explanation means the label isn't counted as met:
 # a kept denial can lift a rating. The exceptions are met wordings the prompt
