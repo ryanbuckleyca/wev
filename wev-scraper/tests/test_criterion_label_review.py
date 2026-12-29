@@ -150,3 +150,33 @@ def test_an_older_doubtful_entry_does_not_count_as_listed():
                "flags": ["criterion_to_confirm=Participatory governance: unclear"]}
     updated, _ = review.apply_verdicts(3, details, {"3|Participatory governance: unclear": "met"})
     assert updated["nice_to_haves_met"][-1] == "Participatory governance"
+
+
+def test_a_not_met_verdict_shows_a_clash_with_a_plain_met_entry():
+    details = {"must_haves_met": ["Clear purpose beyond profit"],
+               "flags": ["criterion_to_confirm=Clear purpose beyond profit: unclear"]}
+    updated, changes = review.apply_verdicts(3, details, {"3|Clear purpose beyond profit: unclear": "not met"})
+    assert updated["must_haves_met"] == ["Clear purpose beyond profit"]
+    assert any("still listed as met" in c for c in changes)
+
+
+def test_oddly_stored_lists_are_skipped_not_rewritten():
+    details = {"must_haves_met": "Clear purpose beyond profit",
+               "flags": ["criterion_to_confirm=Social good: unclear"]}
+    updated, changes = review.apply_verdicts(3, details, {"3|Social good: unclear": "met"})
+    assert updated is None and changes[0].startswith("skipped")
+
+
+def test_a_dry_run_writes_nothing(monkeypatch, tmp_path):
+    from unittest.mock import MagicMock
+
+    db = MagicMock()
+    monkeypatch.setattr("utils.db.get_supabase_client", lambda: db)
+    monkeypatch.setattr(review, "OUT", tmp_path / "out")
+    monkeypatch.setattr(review, "ARCHIVE", tmp_path / "out" / "verdicts.json")
+    monkeypatch.setattr(review, "REVIEW", tmp_path / "list.md")
+    monkeypatch.setattr(review, "load_employers", lambda: [_row(7, ["Social good: unclear"])])
+    monkeypatch.setattr("sys.argv", ["criterion_label_review", "--apply", "--dry-run"])
+    assert review.main() == 0
+    assert list(tmp_path.iterdir()) == []
+    db.table.assert_not_called()

@@ -161,6 +161,9 @@ def build_review(rows: list[dict], verdicts: Verdicts) -> str:
 def apply_verdicts(org_id: int, sse_details: dict, verdicts: Verdicts) -> tuple[dict | None, list[str]]:
     """(updated sse_details, or None if nothing was decided; what changed)."""
     details = dict(sse_details)
+    for field in ("flags", "must_haves_met", "nice_to_haves_met"):
+        if details.get(field) is not None and not isinstance(details[field], list):
+            return None, [f"skipped: {field} is stored as {type(details[field]).__name__}, not a list"]
     flags = list(details.get("flags") or [])
     changes: list[str] = []
     for label in labels_to_confirm(details):
@@ -179,6 +182,11 @@ def apply_verdicts(org_id: int, sse_details: dict, verdicts: Verdicts) -> tuple[
             changes.append(f"met: {name} ({field}) from {label!r}")
         else:
             changes.append(f"not met: {label}")
+            # The model may also have listed the same criterion plainly as met.
+            # Which one is right is for a person to say, so it's shown, not removed.
+            placed = confirmed_criterion(label)
+            if placed and lists_criterion(list(details.get(placed[0]) or []), placed[1]):
+                changes.append(f"  still listed as met in {placed[0]}: {placed[1]} (remove it by hand if wrong)")
         flags = [
             f for f in flags
             if not (isinstance(f, str) and f.startswith(CRITERION_TO_CONFIRM_FLAG)
@@ -227,12 +235,12 @@ def main() -> int:
     if args.dry_run and not args.apply:
         ap.error("--dry-run goes with --apply")
     rows = load_employers()
-    OUT.mkdir(parents=True, exist_ok=True)
     verdicts = load_verdicts(REVIEW, ARCHIVE)
+    if args.dry_run:
+        apply_all(rows, verdicts, dry_run=True)
+        return 0
+    OUT.mkdir(parents=True, exist_ok=True)
     if args.apply:
-        if args.dry_run:
-            apply_all(rows, verdicts, dry_run=True)
-            return 0
         ARCHIVE.write_text(json.dumps(dict(sorted(verdicts.items())), ensure_ascii=False, indent=1) + "\n",
                            encoding="utf-8")
         apply_all(rows, verdicts, dry_run=False)
