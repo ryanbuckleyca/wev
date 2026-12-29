@@ -22,6 +22,7 @@ import argparse
 import contextlib
 import fcntl
 import json
+import os
 import re
 import shutil
 import sys
@@ -523,7 +524,11 @@ def mark_earlier_posted(cache: HandleCache, pending: list[tuple]) -> None:
                 except (FileNotFoundError, json.JSONDecodeError):
                     unchanged = False
                 if unchanged:
-                    path.write_text(json.dumps({**manifest, "marked": True}, indent=2))
+                    # Written whole or not at all: a half-written manifest would
+                    # stop every later run.
+                    tmp = path.with_name(".manifest.json.tmp")
+                    tmp.write_text(json.dumps({**manifest, "marked": True}, indent=2))
+                    os.replace(tmp, path)
     if pending:
         print(f"Counted as posted: {len(pending)} earlier draft(s)")
 
@@ -663,7 +668,7 @@ def main() -> None:
     rows = resolve_all(mentions, cache, orgs, refresh)
     apply_earlier_tags(rows, pending)
 
-    # Read after the search, so hashtags another run used meanwhile count too.
+    # Read after the search, so hashtags from runs that finished meanwhile count too.
     with drafts_lock():
         hashtags = used_hashtags(slug)
     copy = write_copy(post["title"], article, hashtags)
