@@ -224,6 +224,13 @@ class HandleCache:
             query = query.is_(platform, "null") if old is None else query.eq(platform, old)
             if not query.execute().data:
                 kept.append(platform)
+        # A platform marked set by hand while the search ran is kept too, even
+        # where the search left it alone (it found nothing, or the same profile).
+        now = (self.get(name) or {}).get("checked_for") or {}
+        earlier = ((before or {}).get("checked_for") or {}).get("set_by_hand", [])
+        for platform in now.get("set_by_hand", []):
+            if platform not in earlier and platform not in kept:
+                kept.append(platform)
         row = self._table().update(fields).eq("name_key", short).execute().data[0]
         return row, kept
 

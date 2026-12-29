@@ -297,6 +297,10 @@ def fetch_post(url: str) -> tuple[dict, str]:
     if not match:
         sys.exit("Expected a post link like https://name.substack.com/p/slug")
     slug = match.group(1)
+    # The slug names the drafts folder: letters, digits, dashes and underscores only, so it
+    # can never be "." or ".." and point at the drafts folder or above it.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", slug):
+        sys.exit(f"Not a post slug: {slug!r}")
     resp = requests.get(f"https://{parsed.netloc}/api/v1/posts/{slug}", timeout=30)
     resp.raise_for_status()
     return resp.json(), slug
@@ -392,6 +396,23 @@ def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
             mention.name, checked_for={**subject, "set_by_hand": sorted(by_hand | set(kept))}
         )
     return saved
+
+
+def resolve_all(mentions: list[Mention], cache: HandleCache, orgs, refresh: set[str]) -> dict:
+    """Each mention's row, by short name.
+
+    Two mentions can share a short name (an artist and a job). If either one is
+    a conflict, the conflict is kept: a wrong tag is worse than none.
+    """
+    rows: dict[str, dict] = {}
+    for m in mentions:
+        key = compact(m.name)
+        # A refresh searches once, for the first mention. A second mention of
+        # the name is then checked against what that search saved.
+        row = resolve(m, cache, orgs, key in refresh and key not in rows)
+        if key not in rows or row.get("conflict"):
+            rows[key] = row
+    return rows
 
 
 def set_handles(cache: HandleCache, name: str, pairs: list[str]) -> None:
@@ -505,6 +526,10 @@ def recover_drafts(slug: str = "*") -> None:
             shutil.rmtree(old)
         else:
             old.rename(folder)
+    if slug == "*":
+        # Half-written drafts are only removed for one issue at a time: another
+        # run may be writing its own right now.
+        return
     for new in OUT.glob(f".{slug}.new"):
         shutil.rmtree(new)
 
@@ -608,10 +633,7 @@ def main() -> None:
 
     orgs = OrganizationRepository(client)
     refresh = {compact(n) for n in args.refresh}
-    rows = {
-        compact(m.name): resolve(m, cache, orgs, compact(m.name) in refresh)
-        for m in mentions
-    }
+    rows = resolve_all(mentions, cache, orgs, refresh)
     apply_earlier_tags(rows, pending)
 
     copy = write_copy(post["title"], article, used_hashtags(slug))

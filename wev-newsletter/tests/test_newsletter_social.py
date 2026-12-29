@@ -497,7 +497,9 @@ def test_a_redraft_replaces_the_whole_set_or_nothing(tmp_path, monkeypatch):
     # Interrupted between the two renames: the old set comes back.
     folder.rename(tmp_path / ".issue.old")
     newsletter_social.recover_drafts()
-    assert (folder / "review.md").read_text() == "old" and not partial.exists()
+    assert (folder / "review.md").read_text() == "old"
+    # Another run may be writing its own, so a half-written set waits for its issue.
+    assert partial.exists()
 
     newsletter_social.write_drafts(folder, {"instagram.txt": "new", "manifest.json": "{}"})
     assert sorted(p.name for p in tmp_path.iterdir()) == ["issue"]
@@ -597,3 +599,52 @@ def test_a_profile_set_before_any_search_stays_set_by_hand(monkeypatch):
     band = Mention("CAP", "art", website="https://capband.com")
     row = newsletter_social.resolve(band, cache, NoOrgs(), refresh=False)
     assert row["instagram"] == "https://www.instagram.com/capcharity/"
+
+
+def test_a_post_link_must_have_a_plain_slug(monkeypatch):
+    """A "." or ".." slug would make the drafts folder itself the one replaced."""
+    monkeypatch.setattr(newsletter_social.requests, "get", lambda *a, **kw: pytest.fail("fetched"))
+    for url in ("https://x.substack.com/p/.", "https://x.substack.com/p/..", "https://x.substack.com/p/.issue"):
+        with pytest.raises(SystemExit):
+            newsletter_social.fetch_post(url)
+
+
+def test_a_shared_name_keeps_the_conflict(monkeypatch):
+    """The band is a conflict, the charity's job is not: the band must stay untagged."""
+    monkeypatch.setattr(newsletter_social, "find_profiles", lambda name, **kw: pytest.fail("searched"))
+    cache = HandleCache(FakeClient([_cap_charity_row()]))
+    band = Mention("CAP", "art", website="https://capband.com")
+    job = Mention("CAP", "jobs", website="https://cap-charity.org")
+    for mentions in ([band, job], [job, band]):
+        rows = newsletter_social.resolve_all(mentions, cache, NoOrgs(), set())
+        assert rows["cap"].get("conflict") and rows["cap"]["instagram"] is None
+
+
+def test_a_set_during_a_search_that_found_nothing_stays_set_by_hand(monkeypatch):
+    cache = HandleCache(FakeClient())
+
+    def search_while_set_runs(name, **kw):
+        newsletter_social.set_handles(cache, "CAP", ["instagram=@capband"])
+        return {p: None for p in newsletter_social.PLATFORMS}
+
+    monkeypatch.setattr(newsletter_social, "find_profiles", search_while_set_runs)
+    charity = Mention("CAP", "jobs", website="https://cap-charity.org")
+    newsletter_social.resolve(charity, cache, NoOrgs(), refresh=False)
+    saved = cache.get("CAP")
+    assert saved["instagram"] == "https://www.instagram.com/capband/"
+    assert saved["checked_for"]["set_by_hand"] == ["instagram"]
+
+
+def test_a_refreshed_shared_name_searches_once_and_keeps_the_conflict(monkeypatch):
+    searches = []
+    band_found = {"instagram": "https://www.instagram.com/capband/", "linkedin": None, "facebook": None}
+    monkeypatch.setattr(
+        newsletter_social, "find_profiles", lambda name, **kw: searches.append(name) or band_found
+    )
+    cache = HandleCache(FakeClient([_cap_charity_row()]))
+    band = Mention("CAP", "art", website="https://capband.com")
+    job = Mention("CAP", "jobs", website="https://cap-charity.org")
+    rows = newsletter_social.resolve_all([band, job], cache, NoOrgs(), {"cap"})
+    assert searches == ["CAP"]
+    assert rows["cap"].get("conflict") and rows["cap"]["instagram"] is None
+    assert cache.get("CAP")["instagram"] == band_found["instagram"]
