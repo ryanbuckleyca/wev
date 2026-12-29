@@ -637,8 +637,8 @@ def main() -> None:
     folder = OUT / slug
     with drafts_lock():
         recover_drafts()
-
-    pending = earlier_posted(post["post_date"])
+        # Read earlier drafts while no other run is swapping one of them.
+        pending = earlier_posted(post["post_date"])
     mentions, photos, article = parse_post(post["body_html"])
     photo = choose_photo(photos, args.photo)
     dropped = {compact(n) for n in args.drop}

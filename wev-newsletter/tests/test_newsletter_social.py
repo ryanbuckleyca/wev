@@ -666,15 +666,18 @@ def test_a_swap_waits_for_another_run_holding_the_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(newsletter_social, "OUT", tmp_path)
     events = []
 
+    holding = threading.Event()
+
     def other_run():
         with newsletter_social.drafts_lock():
             events.append("other starts")
+            holding.set()
             time.sleep(0.2)
             events.append("other ends")
 
     thread = threading.Thread(target=other_run)
     thread.start()
-    time.sleep(0.05)
+    holding.wait(5)
     newsletter_social.write_drafts(tmp_path / "issue", {"review.md": "x"})
     events.append("this wrote")
     thread.join()
@@ -691,3 +694,23 @@ def test_another_searchs_profile_is_not_marked_set_by_hand():
         "CAP", before, {"instagram": "https://www.instagram.com/mine/"}, searched_at="2026-12-29"
     )
     assert kept == []
+
+
+def test_a_set_during_a_refresh_stays_set_by_hand(monkeypatch):
+    """Instagram was set by hand; a refresh runs and a new --set lands during it."""
+    cache = HandleCache(FakeClient([{
+        "name_key": "cap", "name": "CAP", "instagram": "https://www.instagram.com/oldhand/",
+        "searched_at": "2026-12-01",
+        "checked_for": {"kind": "organization", "organization_id": None, "website": None,
+                        "set_by_hand": ["instagram"]},
+    }]))
+
+    def search_while_set_runs(name, **kw):
+        newsletter_social.set_handles(cache, "CAP", ["instagram=@newhand"])
+        return {"instagram": "https://www.instagram.com/found/", "linkedin": None, "facebook": None}
+
+    monkeypatch.setattr(newsletter_social, "find_profiles", search_while_set_runs)
+    newsletter_social.resolve(Mention("CAP", "jobs"), cache, NoOrgs(), refresh=True)
+    saved = cache.get("CAP")
+    assert saved["instagram"] == "https://www.instagram.com/newhand/"
+    assert "instagram" in saved["checked_for"].get("set_by_hand", [])

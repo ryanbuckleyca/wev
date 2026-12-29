@@ -212,7 +212,7 @@ class HandleCache:
         short = compact(name)
         first = {"name_key": short, "name": name}
         self._table().upsert(first, on_conflict="name_key", ignore_duplicates=True).execute()
-        kept, written = [], []
+        kept, written, failed = [], [], []
         for platform, value in profiles.items():
             old = (before or {}).get(platform)
             if value == old:
@@ -224,6 +224,8 @@ class HandleCache:
             query = query.is_(platform, "null") if old is None else query.eq(platform, old)
             if query.execute().data:
                 written.append(platform)
+            else:
+                failed.append(platform)
         # A platform someone set by hand while the search ran is kept: one whose
         # write failed because of that change, or one the search left alone (it
         # found nothing, or the same profile). A write that failed because
@@ -231,7 +233,9 @@ class HandleCache:
         current = self.get(name) or {}
         earlier = ((before or {}).get("checked_for") or {}).get("set_by_hand", [])
         for platform in (current.get("checked_for") or {}).get("set_by_hand", []):
-            if platform not in earlier and platform not in written:
+            # A failed write to a platform set by hand is that --set (even one
+            # that was set by hand before); a search that wins clears the mark.
+            if platform in failed or (platform not in earlier and platform not in written):
                 kept.append(platform)
         row = self._table().update(fields).eq("name_key", short).execute().data[0]
         return row, kept
