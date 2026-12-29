@@ -276,6 +276,9 @@ async function pipeRestore(
     { stdio: ["pipe", "pipe", "inherit"] },
   );
   const input = fs.createReadStream(dumpFile);
+  // A file that can't be read stops pg_restore, so untilFed rejects and the
+  // caller rolls the restore back, instead of an unhandled error ending the run.
+  input.on("error", () => child.kill());
   input.pipe(child.stdin);
   child.stdin.on("error", () => {});
   child.stdout.pipe(session.stdin, { end: false });
