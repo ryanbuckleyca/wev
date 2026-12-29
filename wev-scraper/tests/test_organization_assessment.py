@@ -3186,6 +3186,7 @@ def test_org_parse_keeps_criterion_labels_written_a_little_differently():
                 "Clear purpose beyond profit: mission first",
                 "Work contributes to social/community/environmental good",
                 "Strong brand",
+                "No clear purpose beyond profit",
             ],
             nice_to_haves_met=[
                 "Participatory governance.",
@@ -3207,3 +3208,12 @@ def test_org_parse_keeps_criterion_labels_written_a_little_differently():
         "Investment in people\u2014training budget",
         "Explicit SSE governance model in public materials and bylaws",
     ]
+
+
+def test_a_shortened_third_must_have_still_counts():
+    result = _parse_response(
+        _assessment_json(must_haves_met=["Clear purpose beyond profit", "Contributes to social good"]),
+        "Nature Visuals",
+    )
+    assert result is not None
+    assert result["must_haves_met"] == ["Clear purpose beyond profit", "Contributes to social good"]

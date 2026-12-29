@@ -2654,8 +2654,13 @@ def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
     key = _criterion_label_key(label)
     if key in allowed:
         return key
-    if len(key) < 12:
+    # "No participatory governance found" says the criterion is not met.
+    if len(key) < 12 or re.match(r"(no|not|lacks?|without)\b", key):
         return None
+    # The third must-have is long; a shortened form of it usually drops its start.
+    if "social/community/environmental good" in key or "social good" in key:
+        key = "organization's work contributes to social/community/environmental good"
+        return key if key in allowed else None
     matches = [a for a in allowed if key in a or (len(a) >= 12 and a in key)]
     # Several matches are short and long names of the same criterion
     # ("sse governance model" inside "explicit sse governance model"): take the longest.
