@@ -2739,7 +2739,23 @@ def _named_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
     return max(matches, key=len) if matches else None
 
 
-# A label that names one of the criteria but whose explanation doubts it
+# "Unclear", "unknown"… doubt a criterion; "no", "not", "lacks"… deny it.
+_UNSURE_WORDS = re.compile(r"\b(?:unclear|unknown|unproven|unstated|undocumented|unconfirmed|unverified)\b")
+
+
+def _only_doubted(label: str) -> bool:
+    """Whether a label doubts its criterion without denying it outright.
+
+    "Participatory governance: not evident" (doubt in the explanation) and
+    "Unclear purpose beyond profit" both do; "No participatory governance" denies it.
+    """
+    criterion = _label_parts(label)[0]
+    if not _NOT_MET.search(criterion):
+        return _explanation_doubts(label)
+    return not _NOT_MET.search(_UNSURE_WORDS.sub(" ", criterion))
+
+
+# A label that names one of the criteria but doubts it
 # ("Social good: supports families of missing children", "Participatory
 # governance: not evident") isn't counted as met. It is recorded as
 # "criterion_to_confirm=<label>" in the flags, and scripts/criterion_label_review.py
@@ -2762,8 +2778,7 @@ def _keep_allowed_criterion_labels(
     for label in labels:
         if _allowed_criterion_key(label, allowed):
             kept.append(label)
-        elif (_explanation_doubts(label) and not _NOT_MET.search(_label_parts(label)[0])
-              and _named_criterion_key(label, allowed)):
+        elif _only_doubted(label) and _named_criterion_key(label, allowed):
             logger.info("OrganizationAssessor: criterion label to confirm %r", label)
             to_confirm.append(label)
         else:

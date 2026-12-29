@@ -3358,3 +3358,18 @@ def test_a_doubted_criterion_label_goes_to_review_not_away():
         f"criterion_to_confirm={doubted}",
         "criterion_to_confirm=Participatory governance: not evident",
     ]
+
+
+def test_an_unclear_criterion_goes_to_review_but_a_denied_one_is_dropped():
+    result = _parse_response(
+        _assessment_json(
+            must_haves_met=["Unclear purpose beyond profit", "No clear purpose beyond profit"],
+            nice_to_haves_met=["Made-up criterion: unclear", "No participatory governance"],
+        ),
+        "Example Org",
+    )
+    assert result is not None
+    assert result["must_haves_met"] == [] and result["nice_to_haves_met"] == []
+    assert [f for f in result["flags"] if f.startswith("criterion_to_confirm=")] == [
+        "criterion_to_confirm=Unclear purpose beyond profit",
+    ]
