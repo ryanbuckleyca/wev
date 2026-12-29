@@ -3338,3 +3338,23 @@ def test_without_shareholders_is_still_evidence_for_an_inc_company():
     )
     assert result is not None
     assert result["sse_rating"] != "no"
+
+
+def test_a_doubted_criterion_label_goes_to_review_not_away():
+    """A label naming a criterion with a doubtful explanation is flagged to confirm."""
+    doubted = "Organization's work contributes to social/community/environmental good: supports families of missing children"
+    result = _parse_response(
+        _assessment_json(
+            nice_to_haves_met=["Participatory governance: not evident", "Made-up criterion: no"],
+            must_haves_met=["Clear purpose beyond profit", doubted],
+        ),
+        "Example Org",
+    )
+    assert result is not None
+    assert doubted not in result["must_haves_met"]
+    assert result["nice_to_haves_met"] == []
+    to_confirm = [f for f in result["flags"] if f.startswith("criterion_to_confirm=")]
+    assert to_confirm == [
+        f"criterion_to_confirm={doubted}",
+        "criterion_to_confirm=Participatory governance: not evident",
+    ]
