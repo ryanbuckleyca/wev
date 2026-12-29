@@ -3460,6 +3460,10 @@ def test_a_business_number_alone_does_not_keep_an_inc_company_yes():
         ("Participatory governance n/a", "to confirm"),
         ("Participatory governance: without ownership by workers", "to confirm"),
         ("Mission reinvestment: without shareholders", "kept"),
+        ("Clear purpose beyond profit: uncertain", "to confirm"),
+        ("Impact described intentionally: not just marketing. No impact evidence was found.", "to confirm"),
+        ("Impact described intentionally - not CSR/greenwashing", "kept"),
+        ("Participatory governance: members elect the board, not just the founders", "kept"),
     ],
 )
 def test_contrasts_need_whole_words_and_doubt_in_the_name_goes_to_review(label, expected):

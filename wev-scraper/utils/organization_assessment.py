@@ -2679,7 +2679,7 @@ _CONTRAST = re.compile(
     r"|(?:primarily\s+)?profit[- ](?:driven|motivated|maximi[sz]ing))\b"
     r"|\bwithout\s+(?:private\s+)?(?:shareholders?|owners?|investors?)\b"
     r"|\bnon[- ](?:hierarchical|distribution|distributing))"
-    r"(?:(?!\s(?:but|and|or|yet)\b)[^,;])*"
+    r"(?:(?!\s(?:but|and|or|yet)\b)[^,;.])*"
 )
 _DOUBT = re.compile(
     rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented|confirmed|verified)\b"
@@ -2697,7 +2697,8 @@ def _label_parts(label: str) -> tuple[str, str]:
 
 def _explanation_doubts(label: str) -> bool:
     """Whether a label's explanation has a doubt word outside the prompt's own contrasts."""
-    return bool(_DOUBT.search(_CONTRAST.sub(" ", _label_parts(label)[1])))
+    explanation = _CONTRAST.sub(" ", _label_parts(label)[1])
+    return bool(_DOUBT.search(explanation) or _UNSURE_WORDS.search(explanation))
 
 
 def _says_not_met(label: str) -> bool:
@@ -2748,7 +2749,8 @@ def _named_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
 
 # "Unclear", "unknown"… doubt a criterion; "no", "not", "lacks"… deny it.
 _UNSURE_WORDS = re.compile(
-    r"\b(?:unclear|unknown|unproven|unstated|undocumented|unconfirmed|unverified)\b"
+    r"\b(?:unclear|unknown|unproven|unstated|undocumented|unconfirmed|unverified"
+    r"|uncertain|uncertainty|unsure|doubtful|questionable)\b"
     # "Cannot assess …", "Unable to find …": any verb after these is doubt.
     r"|\b(?:cannot|can't|could\s+not|couldn't|unable\s+to|failed\s+to)\s+\w+\b"
     r"|\b(?:insufficient|absence|n/a)\b"
