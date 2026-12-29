@@ -2648,15 +2648,22 @@ _NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]
 _NEGATION = r"(?:no|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
 _NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented)")
 # An explanation that only denies the criterion: "not evident", "no evidence
-# found", "not explicitly stated", "insufficient evidence", "n/a".
+# found", "not explicitly stated", "could not be verified", "nothing found",
+# "evidence lacking", "n/a".
 _EVIDENCE_WORDS = (
     r"(?:evident|evidence|evidenced|found|met|clear|clearly|shown|present|demonstrated"
-    r"|stated|documented|mentioned|visible|applicable|described|confirmed|available"
-    r"|information|info|enough|sufficient|indicated|identified|apparent|known|data|sign|signs)"
+    r"|stated|documented|mentioned|mention|visible|applicable|described|confirmed|confirm"
+    r"|verified|verify|available|information|info|enough|sufficient|indicated|indication"
+    r"|indications|identified|apparent|known|data|sign|signs|trace|appear|appears|satisfied)"
+)
+_DENIAL_START = (
+    rf"(?:there\s+(?:is|are|was|were)\s+no|{_NEGATION}|insufficient|limited|cannot|could\s+not"
+    r"|unable\s+to|nothing|absence\s+of|lack\s+of|lacking)"
 )
 _DENIAL = re.compile(
-    rf"^(?:(?:{_NEGATION}|insufficient|limited)(?:\s+[\w'/-]+){{0,3}}?\s+{_EVIDENCE_WORDS}\b"
-    rf"|{_NEGATION}\W*$|unconfirmed\b|unverified\b|n/?a\b)"
+    rf"^(?:{_DENIAL_START}(?:\s+[\w'/-]+){{0,3}}?\s+{_EVIDENCE_WORDS}\b"
+    rf"|{_NEGATION}\W*$|unconfirmed\b|unverified\b|n/?a\b"
+    r"|.*\b(?:lacking|missing|absent)\W*$)"
 )
 
 
@@ -2673,7 +2680,11 @@ def _says_not_met(label: str) -> bool:
     parts = re.split(r"\s*[:,\u2013\u2014]\s*|\s+-\s+|\s*\(", text, maxsplit=1)
     if _NOT_MET.search(parts[0]):
         return True
-    return len(parts) > 1 and bool(_DENIAL.match(parts[1].strip(" )")))
+    if len(parts) < 2:
+        return False
+    # "no, not evident" is the same denial as "not evident".
+    explanation = re.sub(r"^no\s*[,;]\s*", "", parts[1].strip(" )"))
+    return bool(_DENIAL.match(explanation)) or explanation in {"no", "none"}
 
 
 def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:

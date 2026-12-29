@@ -3241,6 +3241,16 @@ def test_a_shortened_third_must_have_still_counts():
         "Investment in people: unconfirmed",
         "Mission reinvestment: no",
         "Clear purpose beyond profit, not evident",
+        "Participatory governance: could not be verified",
+        "Participatory governance: cannot confirm",
+        "Participatory governance: there is no evidence",
+        "Participatory governance: no mention",
+        "Participatory governance: no indication",
+        "Participatory governance: nothing found",
+        "Participatory governance: doesn't appear",
+        "Participatory governance: absence of evidence",
+        "Participatory governance \u2014 evidence lacking",
+        "Participatory governance: no, not evident",
     ],
 )
 def test_a_label_saying_a_criterion_is_not_met_is_dropped(label):
