@@ -2750,7 +2750,8 @@ def _named_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
 # "Unclear", "unknown"… doubt a criterion; "no", "not", "lacks"… deny it.
 _UNSURE_WORDS = re.compile(
     r"\b(?:unclear|unknown|unproven|unstated|undocumented|unconfirmed|unverified"
-    r"|uncertain|uncertainty|unsure|doubtful|questionable)\b"
+    r"|uncertain|uncertaint(?:y|ies)|unsure|doubts?|doubtful|dubious|questionable|unverifiable"
+    r"|unsubstantiated|nobody)\b"
     # "Cannot assess …", "Unable to find …": any verb after these is doubt.
     r"|\b(?:cannot|can't|could\s+not|couldn't|unable\s+to|failed\s+to)\s+\w+\b"
     r"|\b(?:insufficient|absence|n/a)\b"
