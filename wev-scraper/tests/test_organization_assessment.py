@@ -434,6 +434,41 @@ def test_org_parse_strips_job_leaked_must_haves():
     assert result["nice_to_haves_met"] == ["Participatory governance"]
 
 
+def test_org_parse_keeps_only_known_criterion_labels():
+    """Labels the model makes up are dropped; known ones are kept in any case."""
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Community Hub",
+            slug="community-hub",
+            governance_subtype_code="GOV_4_1_MEMBER_NPO", governance_category_id="GOV_4",
+            sse_rating="strong_yes",
+            must_haves_met=[
+                "CLEAR PURPOSE BEYOND PROFIT",
+                "2. Impact described intentionally - annual impact report",
+                "Organisation\u2019s work contributes to social/community/environmental good",
+                "Strong brand",
+                "Mission reinvestment",  # a nice-to-have, not a must-have
+            ],
+            nice_to_haves_met=[
+                "Solidarity-driven culture (cooperation, mutual support)",
+                "investment in people",
+                "Great office",
+            ],
+        ),
+        "Community Hub",
+    )
+    assert result is not None
+    assert result["must_haves_met"] == [
+        "CLEAR PURPOSE BEYOND PROFIT",
+        "2. Impact described intentionally - annual impact report",
+        "Organisation\u2019s work contributes to social/community/environmental good",
+    ]
+    assert result["nice_to_haves_met"] == [
+        "Solidarity-driven culture (cooperation, mutual support)",
+        "investment in people",
+    ]
+
+
 def test_governance_gate_forces_for_profit_weak_yes_to_no():
     result = _parse_response(
         _assessment_json(
@@ -3130,3 +3165,13 @@ def test_prompt_keeps_fossil_fuel_employers_out_of_the_environment_sector():
     assert "Not fossil fuels: renewable natural gas, biogas and renewable hydrogen" in rules
     assert "orphan / abandoned well decommissioning" in rules
     assert "Cleanup after extraction stays environment-circular-economy" in rules
+
+
+def test_org_parse_treats_retired_split_sector_as_no_answer():
+    """community-civic-infrastructure was split up, so it is no answer, not a guess."""
+    result = _parse_response(
+        _assessment_json(sector_id="community-civic-infrastructure"),
+        "Nature Visuals",
+    )
+    assert result is not None
+    assert result["sector_id"] is None

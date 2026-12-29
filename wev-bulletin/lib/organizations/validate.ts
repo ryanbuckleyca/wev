@@ -100,7 +100,10 @@ export function validateOrgInput(
     return { field: 'website', error: 'website_invalid' };
   }
 
-  const descriptionEn = data.description_en?.trim() ?? data.description?.trim() ?? '';
+  // Use `||` (not `??`) so a blank English value falls back to the old single
+  // field, exactly as buildOrgPayload does when it saves. Otherwise a too-long
+  // old value could slip past this check and still get saved.
+  const descriptionEn = data.description_en?.trim() || data.description?.trim() || '';
   if (descriptionEn.length > MAX_ORG_DESCRIPTION_LENGTH) {
     return { field: 'description_en', error: 'description_too_long' };
   }
@@ -109,7 +112,7 @@ export function validateOrgInput(
     return { field: 'description_fr', error: 'description_too_long' };
   }
 
-  const missionEn = data.mission_statement_en?.trim() ?? data.mission_statement?.trim() ?? '';
+  const missionEn = data.mission_statement_en?.trim() || data.mission_statement?.trim() || '';
   if (missionEn.length > MAX_ORG_MISSION_LENGTH) {
     return { field: 'mission_statement_en', error: 'mission_too_long' };
   }
@@ -259,6 +262,13 @@ export function buildOrgUpdateFields(
   options: {
     previousIsSse?: boolean | null;
     previousGovernanceSubtype?: string | null;
+    // The English and French text already saved. When a save changes only one
+    // language, the other one comes from here, so the combined field keeps
+    // preferring English instead of being rebuilt from the French alone.
+    previousDescriptionEn?: string | null;
+    previousDescriptionFr?: string | null;
+    previousMissionEn?: string | null;
+    previousMissionFr?: string | null;
   } = {},
 ): Partial<NormalizedOrgPayload> {
   const updates: Partial<NormalizedOrgPayload> = {};
@@ -283,9 +293,12 @@ export function buildOrgUpdateFields(
     }
     if (descriptionEn !== undefined) updates.description_en = descriptionEn;
     if (descriptionFr !== undefined) updates.description_fr = descriptionFr;
-    updates.description =
-      (descriptionEn !== undefined ? descriptionEn : null) ||
-      (descriptionFr !== undefined ? descriptionFr : null);
+    // Fill in whichever language this save left out with the saved value.
+    const finalDescriptionEn =
+      descriptionEn !== undefined ? descriptionEn : options.previousDescriptionEn?.trim() || null;
+    const finalDescriptionFr =
+      descriptionFr !== undefined ? descriptionFr : options.previousDescriptionFr?.trim() || null;
+    updates.description = finalDescriptionEn || finalDescriptionFr;
   }
 
   const missionTouched =
@@ -305,8 +318,11 @@ export function buildOrgUpdateFields(
     }
     if (missionEn !== undefined) updates.mission_statement_en = missionEn;
     if (missionFr !== undefined) updates.mission_statement_fr = missionFr;
-    updates.mission_statement =
-      (missionEn !== undefined ? missionEn : null) || (missionFr !== undefined ? missionFr : null);
+    const finalMissionEn =
+      missionEn !== undefined ? missionEn : options.previousMissionEn?.trim() || null;
+    const finalMissionFr =
+      missionFr !== undefined ? missionFr : options.previousMissionFr?.trim() || null;
+    updates.mission_statement = finalMissionEn || finalMissionFr;
   }
   if (data.website !== undefined) updates.website = data.website?.trim() || null;
 

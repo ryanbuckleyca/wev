@@ -113,8 +113,10 @@ npm run test:watch --prefix wev-bulletin
 # With coverage report
 npm run test:coverage --prefix wev-bulletin
 
-# Check coverage against TESTING.md targets (JS + Python)
+# Check coverage against TESTING.md targets (JS + Python).
+# This one only reports; the :strict version fails if a target is missed.
 npm run coverage:guidelines
+npm run coverage:guidelines:strict
 
 # Scraper
 cd wev-scraper && pytest

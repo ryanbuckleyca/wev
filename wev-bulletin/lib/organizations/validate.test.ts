@@ -5,6 +5,7 @@ import {
   buildOrgPayload,
   buildOrgUpdateFields,
 } from './validate';
+import { MAX_ORG_DESCRIPTION_LENGTH, MAX_ORG_MISSION_LENGTH } from './constants';
 
 describe('normalizeOrgValuesList', () => {
   it('dedupes values', () => {
@@ -32,6 +33,30 @@ describe('validateOrgInput', () => {
         governance_subtype: 'NOT_A_CODE',
       }),
     ).toEqual({ field: 'governance_subtype', error: 'invalid_governance' });
+  });
+
+  it('checks the old description length when the English one is blank', () => {
+    // buildOrgPayload saves the old field when English is blank, so the
+    // length check has to look at the same value.
+    expect(
+      validateOrgInput({
+        name: 'Example Co-op',
+        slug: 'example-coop',
+        description_en: '   ',
+        description: 'x'.repeat(MAX_ORG_DESCRIPTION_LENGTH + 1),
+      }),
+    ).toEqual({ field: 'description_en', error: 'description_too_long' });
+  });
+
+  it('checks the old mission length when the English one is blank', () => {
+    expect(
+      validateOrgInput({
+        name: 'Example Co-op',
+        slug: 'example-coop',
+        mission_statement_en: '',
+        mission_statement: 'x'.repeat(MAX_ORG_MISSION_LENGTH + 1),
+      }),
+    ).toEqual({ field: 'mission_statement_en', error: 'mission_too_long' });
   });
 });
 
@@ -180,5 +205,32 @@ describe('buildOrgUpdateFields', () => {
       lng: null,
       geocode_accuracy_type: null,
     });
+  });
+
+  it('keeps the saved English text when only the French text changes', () => {
+    const changed = buildOrgUpdateFields(
+      { description_fr: 'Nouvelle description', mission_statement_fr: 'Nouvelle mission' },
+      {
+        previousDescriptionEn: 'English description',
+        previousDescriptionFr: 'Ancienne description',
+        previousMissionEn: 'English mission',
+        previousMissionFr: 'Ancienne mission',
+      },
+    );
+    expect(changed).toEqual({
+      description_fr: 'Nouvelle description',
+      description: 'English description',
+      mission_statement_fr: 'Nouvelle mission',
+      mission_statement: 'English mission',
+    });
+  });
+
+  it('falls back to the saved French text when English is cleared', () => {
+    const changed = buildOrgUpdateFields(
+      { description_en: '' },
+      { previousDescriptionEn: 'Old English', previousDescriptionFr: 'Texte français' },
+    );
+    expect(changed.description_en).toBeNull();
+    expect(changed.description).toBe('Texte français');
   });
 });

@@ -297,9 +297,15 @@ def main(argv: list[str] | None = None) -> int:
     failed_in_a_row = 0
     for i in range(0, len(orgs), args.batch_size):
         batch = orgs[i : i + args.batch_size]
-        got = assessor.assess_batch(batch)
-        batch_ids = {org["id"] for org in batch}  # an id the model made up is not an answer
-        answers.update({org_id: sector for org_id, sector in got.items() if org_id in batch_ids})
+        batch_ids = {org["id"] for org in batch}
+        # An id the model made up is not an answer, and does not count as one
+        # when deciding whether the model has stopped answering.
+        got = {
+            org_id: sector
+            for org_id, sector in assessor.assess_batch(batch).items()
+            if org_id in batch_ids
+        }
+        answers.update(got)
         failed_in_a_row = 0 if got else failed_in_a_row + 1
         print(f"  {min(i + args.batch_size, len(orgs))}/{len(orgs)}")
         if failed_in_a_row >= 3:  # quota out or Gemini down: stop spending calls

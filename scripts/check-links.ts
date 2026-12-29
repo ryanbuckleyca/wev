@@ -61,9 +61,23 @@ export function findMarkdownFiles(dir: string): string[] {
 }
 
 /**
+ * Removes inline code from one line of markdown. Inline code starts with a run
+ * of backticks and ends at the next run of the same length, so both `a` and
+ * ``a `b` c`` are removed whole. A backtick with no closing partner is left in
+ * place, the same way markdown shows it as a plain character.
+ *
+ * @param lineText One line of markdown text.
+ * @returns The line with every inline code span removed.
+ */
+export function stripInlineCode(lineText: string): string {
+  return lineText.replace(/(?<!`)(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, "");
+}
+
+/**
  * Scans markdown content for relative links, validating that their targets exist locally.
  *
  * Tracks opening and closing code block fences to ignore links inside code blocks,
+ * ignores links inside inline code spans,
  * strips query and hash components, and safely decodes percent-encoded targets.
  *
  * @param content The raw markdown file text.
@@ -111,10 +125,14 @@ export function checkLinksInContent(
       return;
     }
 
+    // Drop inline code like `[text](./path.md)` first: it is an example to
+    // read, not a real link, so it should not be checked.
+    const textOutsideCode = stripInlineCode(lineText);
+
     let match: RegExpExecArray | null;
     linkRegex.lastIndex = 0;
 
-    while ((match = linkRegex.exec(lineText)) !== null) {
+    while ((match = linkRegex.exec(textOutsideCode)) !== null) {
       const linkText = match[1];
       const rawTarget = match[2];
 

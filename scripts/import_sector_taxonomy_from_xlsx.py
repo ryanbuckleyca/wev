@@ -471,9 +471,16 @@ def workbook_version(ws: Any, header_row: int, default: str = "2.5") -> str:
 def write_sectors_json(payload: dict[str, Any]) -> None:
     """Atomically replace sectors.json after a successful temp write."""
     import os
+    import stat
     import tempfile
 
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+    # The temp file is created readable by its owner only; give it the old
+    # file's permissions (or the usual 0644 for a new file) before it replaces it.
+    try:
+        mode = stat.S_IMODE(OUT_JSON.stat().st_mode)
+    except FileNotFoundError:
+        mode = 0o644
     tmp_fd, tmp_path_str = tempfile.mkstemp(
         suffix=".tmp",
         prefix=f".{OUT_JSON.name}.",
@@ -484,6 +491,7 @@ def write_sectors_json(payload: dict[str, Any]) -> None:
     try:
         with os.fdopen(tmp_fd, 'w', encoding='utf-8') as f:
             f.write(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
+        tmp_path.chmod(mode)
         tmp_path.replace(OUT_JSON)
     except Exception:
         if tmp_path.exists():

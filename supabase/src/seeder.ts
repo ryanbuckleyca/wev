@@ -199,6 +199,21 @@ async function seedTables(
   );
 }
 
+/**
+ * The seed gives some organizations fixed ids (1, 2, 3...). Inserting a row
+ * with its own id does not move the database's "next id" counter, so the next
+ * organization added without an id would be handed id 1 again and fail. This
+ * moves the counter past the highest id already in the table.
+ */
+export async function advanceIdCounters(
+  client: Pick<SupabaseClient<Database>, "rpc">,
+): Promise<void> {
+  const { error } = await client.rpc("reset_restore_identity_sequences");
+  if (error) {
+    throw new Error(`Failed advancing id counters: ${error.message}`);
+  }
+}
+
 function findEscoSkillsIndexPath(): string {
   const candidates = [
     path.resolve(__dirname, "../backups/backup_public_esco_skills.json"),
@@ -311,5 +326,6 @@ export async function resetAndSeedDatabase(
 
   await clearTables(client);
   await seedTables(client, dataset.tables);
+  await advanceIdCounters(client);
   await seedEscoSkills(client);
 }

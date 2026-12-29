@@ -4,7 +4,7 @@ General data normalizer for existing database records.
 Can re-run normalization on existing jobs to update standardized fields.
 """
 
-from utils.db import supabase
+from utils.db import PAGE_SIZE, supabase
 from utils.normalize import normalize_job_data
 
 
@@ -16,6 +16,37 @@ def _work_type_fields(stored: str | None, normalized: str) -> dict:
     reads the posting text.
     """
     return {"work_type": stored if stored in ("hybrid", "remote") else normalized}
+
+
+def _fetch_jobs_to_update(job_ids, force_update) -> list[dict]:
+    """Every job to re-normalize, read a page at a time.
+
+    The database returns at most 1,000 rows per request, so one request alone
+    would quietly leave the rest unfixed. All pages are read before any job is
+    updated, so updating a job cannot shift which rows a later page returns.
+    """
+    jobs: list[dict] = []
+    offset = 0
+    while True:
+        query = supabase.table("jobs").select(
+            "id, job_title, organization, location, date_posted, close_date, "
+            "employment_type, wage, description, listing_url, work_type"
+        )
+        if job_ids:
+            query = query.in_("id", job_ids)
+        elif not force_update:
+            # Only jobs where municipality and province are null. Remote jobs
+            # have no place to find, so they would be picked up on every run.
+            query = (
+                query.is_("municipality", "null")
+                .is_("province", "null")
+                .neq("work_type", "remote")
+            )
+        page = query.order("id").range(offset, offset + PAGE_SIZE - 1).execute().data or []
+        jobs.extend(page)
+        if len(page) < PAGE_SIZE:
+            return jobs
+        offset += PAGE_SIZE
 
 
 def update_jobs_data(job_ids=None, force_update=False):
@@ -30,22 +61,7 @@ def update_jobs_data(job_ids=None, force_update=False):
     Returns:
         dict with counts: {"updated": int, "failed": int, "skipped": int}
     """
-    # Fetch jobs that need updating
-    query = supabase.table("jobs").select("id, job_title, organization, location, date_posted, close_date, employment_type, wage, description, listing_url, work_type")
-    
-    if job_ids:
-        query = query.in_("id", job_ids)
-    elif not force_update:
-        # Only get jobs where municipality and province are null. Remote jobs
-        # have no place to find, so they would be picked up on every run.
-        query = (
-            query.is_("municipality", "null")
-            .is_("province", "null")
-            .neq("work_type", "remote")
-        )
-    
-    response = query.execute()
-    jobs = response.data if response.data else []
+    jobs = _fetch_jobs_to_update(job_ids, force_update)
     
     if not jobs:
         print("No jobs to update.")

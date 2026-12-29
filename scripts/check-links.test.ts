@@ -7,6 +7,7 @@ import {
   checkLinksInContent,
   checkLinksInFile,
   findMarkdownFiles,
+  stripInlineCode,
 } from "./check-links";
 
 test("checkLinksInContent: ignores links inside 3-backtick code fences", () => {
@@ -228,4 +229,23 @@ test("repository READMEs: ensures distributed README files are discoverable and 
       `Expected no broken links in ${path.relative(repoRoot, readme)}, but found: ${JSON.stringify(broken)}`,
     );
   }
+});
+
+test("stripInlineCode: removes single and double backtick spans", () => {
+  assert.equal(stripInlineCode("a `[x](./y.md)` b"), "a  b");
+  assert.equal(stripInlineCode("a ``code with ` inside`` b"), "a  b");
+  assert.equal(stripInlineCode("no closing ` here"), "no closing ` here");
+});
+
+test("checkLinksInContent: ignores links inside inline code spans", () => {
+  const content = [
+    "Write links like `[text](./nonexistent.md)` in docs.",
+    "Also ``[two](./nonexistent-two.md)`` is code.",
+    "But [this one](./nonexistent-real.md) is a real link.",
+  ].join("\n");
+
+  const results = checkLinksInContent(content, "/repo/docs/test.md", "/repo");
+  assert.equal(results.length, 1);
+  assert.equal(results[0].target, "./nonexistent-real.md");
+  assert.equal(results[0].line, 3);
 });

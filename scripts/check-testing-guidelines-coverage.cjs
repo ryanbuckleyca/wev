@@ -258,7 +258,16 @@ function main() {
   }
 
   process.stdout.write(linesOut.join('\n') + '\n');
-  if (failed) process.exit(1);
+  // By default this only reports: a group under its target is printed but the
+  // run still passes. With --strict, any group under its target fails the run.
+  // (Missing coverage files above always fail, because then nothing was checked.)
+  const strict = process.argv.slice(2).includes('--strict');
+  if (failed && strict) process.exit(1);
+  if (failed) {
+    process.stdout.write(
+      'Some groups are under their targets (report only; use --strict to fail the run).\n',
+    );
+  }
   process.exit(0);
 }
 

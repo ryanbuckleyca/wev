@@ -46,8 +46,8 @@ from utils.organization_language import (
     classify_org_language,
 )
 from utils.sector_prompts import (
-    canonicalize_sector_id,
     get_formatted_sector_taxonomy,
+    sector_id_from_model_answer,
 )
 from utils.slug import generate_slug, nfkd_to_ascii
 from utils.sse_prompts import (
@@ -1889,7 +1889,7 @@ def _apply_community_arts_place_name_guard(
         "place_name_guard: community arts org — city/place in name is not "
         "municipal/government evidence; cleared false EXCLUDED subtype"
     )
-    must_haves = {str(m).strip().lower() for m in (result.get("must_haves_met") or [])}
+    must_haves = {_criterion_label_key(str(m)) for m in (result.get("must_haves_met") or [])}
     new_rating = result.get("sse_rating") or "no"
     if new_rating == "no" and _ORG_MUST_HAVES_FOR_YES.issubset(must_haves):
         new_rating = "weak_yes"
@@ -2228,7 +2228,7 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
         description_fr=description_fr,
         mission_statement_en=mission_en,
         mission_statement_fr=mission_fr,
-        sector_id=canonicalize_sector_id(data.get("sector_id")),
+        sector_id=sector_id_from_model_answer(data.get("sector_id")),
         values_raw=None,
         values=[],
         values_source_url=None,
@@ -2236,11 +2236,13 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
         sse_confidence=_clamp_confidence(data.get("sse_confidence")),
         sse_reasoning_en=reasoning_en,
         sse_reasoning_fr=reasoning_fr,
-        must_haves_met=_strip_job_leaked_criterion_labels(
-            _ensure_str_list(data.get("must_haves_met"))
+        must_haves_met=_keep_allowed_criterion_labels(
+            _strip_job_leaked_criterion_labels(_ensure_str_list(data.get("must_haves_met"))),
+            _ORG_MUST_HAVE_LABELS,
         ),
-        nice_to_haves_met=_strip_job_leaked_criterion_labels(
-            _ensure_str_list(data.get("nice_to_haves_met"))
+        nice_to_haves_met=_keep_allowed_criterion_labels(
+            _strip_job_leaked_criterion_labels(_ensure_str_list(data.get("nice_to_haves_met"))),
+            _ORG_NICE_TO_HAVE_LABELS,
         ),
         flags=_ensure_str_list(data.get("flags")),
         public_language=_validate_public_language(data.get("public_language")),
@@ -2602,6 +2604,53 @@ def _strip_job_leaked_criterion_labels(labels: list[str]) -> list[str]:
             )
             continue
         kept.append(label)
+    return kept
+
+
+# The organization criteria the prompt allows (ORG_EVALUATION_CRITERIA in
+# utils/sse_prompts.py and _ORG_CRITERION_LABEL_RULES above), written the way
+# _criterion_label_key turns a label into a comparable form. The short names
+# used in _ORG_CRITERION_LABEL_RULES are listed too, since the model sees both.
+_ORG_MUST_HAVE_LABELS = _ORG_MUST_HAVES_FOR_YES
+_ORG_NICE_TO_HAVE_LABELS = frozenset(
+    {
+        "solidarity-driven culture",
+        "solidarity culture",
+        "participatory governance",
+        "explicit sse governance model",
+        "explicit sse governance model in public materials",
+        "sse governance model",
+        "investment in people",
+        "mission reinvestment",
+    }
+)
+
+
+def _criterion_label_key(label: str) -> str:
+    """A label in lower case, without a leading number or an explanation.
+
+    "4. Solidarity-driven culture - cooperation, mutual support" and
+    "Solidarity-driven culture (cooperation)" both become
+    "solidarity-driven culture".
+    """
+    key = label.strip().lower().replace("\u2019", "'").replace("organisation", "organization")
+    key = re.sub(r"^\d+\s*[.)]\s*", "", key)  # leading "4." or "4)"
+    key = re.split(r"\s+[-\u2013\u2014:]\s+|\s*\(", key, maxsplit=1)[0]  # " - why" or "(why)"
+    return " ".join(key.split())
+
+
+def _keep_allowed_criterion_labels(labels: list[str], allowed: frozenset[str]) -> list[str]:
+    """Keep only labels that name one of the allowed criteria, ignoring case.
+
+    The model sometimes invents its own criteria; those are dropped so the
+    lists only ever hold the organization criteria the site uses.
+    """
+    kept: list[str] = []
+    for label in labels:
+        if _criterion_label_key(label) in allowed:
+            kept.append(label)
+        else:
+            logger.info("OrganizationAssessor: dropping unknown criterion label %r", label)
     return kept
 
 

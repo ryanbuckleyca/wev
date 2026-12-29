@@ -14,9 +14,9 @@ from llm.factory import get_provider
 from utils.base_grounded_classifier import BaseGroundedClassifier
 from utils.sector_prompts import (
     SECTOR_BATCH_PROMPT_TEMPLATE,
-    canonicalize_sector_id,
     format_org_chunks,
     get_formatted_sector_taxonomy,
+    sector_id_from_model_answer,
 )
 
 logger = logging.getLogger(__name__)
@@ -90,11 +90,11 @@ class SectorBatchAssessor(BaseGroundedClassifier):
                 continue
             try:
                 org_id = int(raw_org_id)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):  # e.g. 1e999 is too big for an int
                 continue
 
             raw_sector = r.get("sector_id")
-            sector_id = canonicalize_sector_id(raw_sector)
+            sector_id = sector_id_from_model_answer(raw_sector)
             if raw_sector and sector_id is None:
                 logger.warning(
                     "Rejected unrecognized sector_id %r for org %s",
