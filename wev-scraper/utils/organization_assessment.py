@@ -2660,7 +2660,8 @@ def _criterion_label_key(label: str) -> str:
 
 
 _NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]governmental)\b")
-_NEGATION = r"(?:no|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
+# "no" followed by a number is "number" ("Registered charity: no. 12345").
+_NEGATION = r"(?:no(?!\.?\s*\d)|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
 _NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented|confirmed|verified)")
 # Any doubt in a label's explanation means the label isn't counted as met:
 # a kept denial can lift a rating. The exceptions are met wordings the prompt

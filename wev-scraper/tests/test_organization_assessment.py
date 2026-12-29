@@ -3392,3 +3392,29 @@ def test_where_a_doubtful_label_goes(label, expected):
     kept, to_confirm = oa._keep_allowed_criterion_labels([label], allowed)
     got = "kept" if kept else "to confirm" if to_confirm else "dropped"
     assert got == expected
+
+
+@pytest.mark.parametrize(
+    "label, denies",
+    [
+        ("Registered charity: no. 12345 RR0001", False),
+        ("Registered charity: No 12345", False),
+        ("Registered charity: no", True),
+        ("Participatory governance: no members vote", True),
+    ],
+)
+def test_no_followed_by_a_number_is_not_a_denial(label, denies):
+    assert oa._says_not_met(label) is denies
+
+
+def test_a_charity_number_is_still_evidence_for_an_inc_company():
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Example Inc.",
+            slug="example-inc",
+            nice_to_haves_met=["Registered charity: no. 12345 RR0001", "Investment in people"],
+        ),
+        "Example Inc.",
+    )
+    assert result is not None
+    assert result["sse_rating"] != "no"
