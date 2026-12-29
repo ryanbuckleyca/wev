@@ -2766,6 +2766,30 @@ def _only_doubted(label: str) -> bool:
 CRITERION_TO_CONFIRM_FLAG = "criterion_to_confirm="
 
 
+def _doubted_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
+    """The allowed criterion a doubtful label names.
+
+    "Unconfirmed purpose beyond profit" names its criterion without the doubt word.
+    """
+    return _named_criterion_key(re.sub(r"\s+", " ", _UNSURE_WORDS.sub(" ", label.lower())).strip(), allowed)
+
+
+def confirmed_criterion(label: str) -> tuple[str, str] | None:
+    """("must_haves_met" or "nice_to_haves_met", the criterion's name) for a label
+    a person confirmed as met, e.g. ("must_haves_met", "Clear purpose beyond profit")."""
+    for field, allowed in (("must_haves_met", _ORG_MUST_HAVE_LABELS), ("nice_to_haves_met", _ORG_NICE_TO_HAVE_LABELS)):
+        key = _doubted_criterion_key(label, allowed)
+        if key:
+            return field, key[0].upper() + key[1:]
+    return None
+
+
+def has_all_must_haves(labels: list[str]) -> bool:
+    """Whether a must-haves list meets all three org must-haves."""
+    met = {_allowed_criterion_key(str(m), _ORG_MUST_HAVES_FOR_YES) for m in labels}
+    return _ORG_MUST_HAVES_FOR_YES.issubset(met)
+
+
 def _keep_allowed_criterion_labels(
     labels: list[str], allowed: frozenset[str]
 ) -> tuple[list[str], list[str]]:
@@ -2781,10 +2805,7 @@ def _keep_allowed_criterion_labels(
     for label in labels:
         if _allowed_criterion_key(label, allowed):
             kept.append(label)
-        # "Unconfirmed purpose beyond profit" names its criterion without the doubt word.
-        elif _only_doubted(label) and _named_criterion_key(
-            re.sub(r"\s+", " ", _UNSURE_WORDS.sub(" ", label.lower())).strip(), allowed
-        ):
+        elif _only_doubted(label) and _doubted_criterion_key(label, allowed):
             logger.info("OrganizationAssessor: criterion label to confirm %r", label)
             to_confirm.append(label)
         else:

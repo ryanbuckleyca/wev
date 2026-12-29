@@ -55,3 +55,54 @@ def test_a_repeated_or_untidy_label_keeps_its_verdict(tmp_path):
     listing.write_text(review.build_review(rows, {}).replace("- ?: Mission", "- met: Mission"), encoding="utf-8")
     verdicts = review.load_verdicts(listing, archive)
     assert "- met: Mission reinvestment: not shown" in review.build_review(rows, verdicts)
+
+
+def test_a_met_verdict_adds_the_criterion_and_records_the_decision():
+    details = {
+        "must_haves_met": ["Clear purpose beyond profit"],
+        "nice_to_haves_met": [],
+        "flags": ["model:x", "criterion_to_confirm=Social good: supports families of missing children",
+                  "criterion_to_confirm=Participatory governance: not evident",
+                  "criterion_to_confirm=Mission reinvestment: unclear"],
+    }
+    verdicts = {
+        "7|Social good: supports families of missing children": "met",
+        "7|Participatory governance: not evident": "not met",
+    }
+    updated, changes = review.apply_verdicts(7, details, verdicts)
+    assert updated["must_haves_met"] == [
+        "Clear purpose beyond profit",
+        "Organization's work contributes to social/community/environmental good",
+    ]
+    assert updated["nice_to_haves_met"] == []
+    assert updated["flags"] == [
+        "model:x",
+        "criterion_to_confirm=Mission reinvestment: unclear",
+        "criterion_confirmed=Social good: supports families of missing children",
+        "criterion_not_met=Participatory governance: not evident",
+    ]
+    assert len(changes) == 2
+    assert details["flags"][1].startswith("criterion_to_confirm=Social")  # input left alone
+
+
+def test_a_nice_to_have_goes_to_its_own_list_once():
+    details = {"nice_to_haves_met": ["participatory governance"],
+               "flags": ["criterion_to_confirm=Unverified participatory governance"]}
+    updated, _ = review.apply_verdicts(3, details, {"3|Unverified participatory governance": "met"})
+    assert updated["nice_to_haves_met"] == ["participatory governance"]
+    assert updated["flags"] == ["criterion_confirmed=Unverified participatory governance"]
+
+
+def test_undecided_labels_change_nothing():
+    details = {"flags": ["criterion_to_confirm=Participatory governance: not evident"]}
+    assert review.apply_verdicts(3, details, {}) == (None, [])
+
+
+def test_has_all_must_haves_after_a_confirmation():
+    from utils.organization_assessment import has_all_must_haves
+
+    assert has_all_must_haves([
+        "Clear purpose beyond profit", "Impact described intentionally",
+        "Organization's work contributes to social/community/environmental good",
+    ])
+    assert not has_all_must_haves(["Clear purpose beyond profit"])

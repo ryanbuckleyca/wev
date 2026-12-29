@@ -7,15 +7,23 @@ explanation has a word of doubt ("Participatory governance: not evident", or
 count it as met. It records it in ``sse_details.flags`` as
 ``criterion_to_confirm=<label>`` instead (see ``_keep_allowed_criterion_labels``).
 
-This script reads the employers (nothing is written to the database) and
-writes the list to ``wev-data/checks/criterion_labels_list.md``, with saved
-verdicts in ``wev-data/checks/tools/criterion_labels/verdicts.json``. Verdicts
-you write in the list are kept when it is rebuilt, including for employers no
-longer on it.
+This script reads the employers and writes the list to
+``wev-data/checks/criterion_labels_list.md``, with saved verdicts in
+``wev-data/checks/tools/criterion_labels/verdicts.json``. Verdicts you write in
+the list are kept when it is rebuilt, including for employers no longer on it.
 
-    venv/bin/python -m scripts.criterion_label_review
+    venv/bin/python -m scripts.criterion_label_review                    # build the list
+    venv/bin/python -m scripts.criterion_label_review --apply --dry-run  # show what would change
+    venv/bin/python -m scripts.criterion_label_review --apply            # write the verdicts
 
-It reads main, the local database prod is published from.
+``--apply`` writes each decided label to the employer's ``sse_details``:
+``met`` adds the criterion's name to must_haves_met or nice_to_haves_met;
+both verdicts take the label off the list and record the decision in the
+flags (``criterion_confirmed=`` / ``criterion_not_met=``). The rating is the
+model's judgement and is not changed: an employer that now meets all three
+must-haves but isn't rated SSE is printed as a rating to check.
+
+It reads and writes main, the local database prod is published from.
 """
 
 from __future__ import annotations
@@ -36,7 +44,14 @@ from settings import ensure_env_loaded  # noqa: E402
 ensure_env_loaded()
 os.environ["USE_PROD_DB"] = "0"
 
-from utils.organization_assessment import CRITERION_TO_CONFIRM_FLAG  # noqa: E402
+from utils.organization_assessment import (  # noqa: E402
+    CRITERION_TO_CONFIRM_FLAG,
+    confirmed_criterion,
+    has_all_must_haves,
+)
+
+CONFIRMED_FLAG = "criterion_confirmed="
+NOT_MET_FLAG = "criterion_not_met="
 
 OUT = ROOT / "wev-data" / "checks" / "tools" / "criterion_labels"
 REVIEW = OUT.parents[1] / "criterion_labels_list.md"
@@ -142,11 +157,75 @@ def build_review(rows: list[dict], verdicts: Verdicts) -> str:
     return "\n".join(lines) + "\n"
 
 
+def apply_verdicts(org_id: int, sse_details: dict, verdicts: Verdicts) -> tuple[dict | None, list[str]]:
+    """(updated sse_details, or None if nothing was decided; what changed)."""
+    details = dict(sse_details)
+    flags = list(details.get("flags") or [])
+    changes: list[str] = []
+    for label in labels_to_confirm(details):
+        verdict = verdicts.get(f"{org_id}|{label}")
+        if verdict not in ("met", "not met"):
+            continue
+        if verdict == "met":
+            placed = confirmed_criterion(label)
+            if placed is None:
+                changes.append(f"left on the list (names no criterion): {label}")
+                continue
+            field, name = placed
+            current = list(details.get(field) or [])
+            if name.lower() not in {str(m).lower() for m in current}:
+                details[field] = [*current, name]
+            changes.append(f"met: {name} ({field}) from {label!r}")
+        else:
+            changes.append(f"not met: {label}")
+        flags = [
+            f for f in flags
+            if not (isinstance(f, str) and f.startswith(CRITERION_TO_CONFIRM_FLAG)
+                    and " ".join(f[len(CRITERION_TO_CONFIRM_FLAG):].split()) == label)
+        ]
+        flags.append(f"{CONFIRMED_FLAG if verdict == 'met' else NOT_MET_FLAG}{label}")
+    if not changes or flags == list(details.get("flags") or []):
+        return None, changes
+    details["flags"] = flags
+    return details, changes
+
+
+def apply_all(rows: list[dict], verdicts: Verdicts, *, dry_run: bool) -> None:
+    from utils.db import get_supabase_client
+
+    sb = None if dry_run else get_supabase_client()
+    updated = 0
+    for r in rows:
+        details, changes = apply_verdicts(r["id"], r["sse_details"], verdicts)
+        for change in changes:
+            print(f"{r['name']} (id {r['id']}): {change}")
+        if details is None:
+            continue
+        updated += 1
+        if sb is not None:
+            sb.table("organizations").update({"sse_details": details}).eq("id", r["id"]).execute()
+        if has_all_must_haves(details.get("must_haves_met") or []) and r.get("sse_rating") not in ("strong_yes", "weak_yes"):
+            print(f"  rating to check: now meets all three must-haves but is rated {r.get('sse_rating') or '(none)'}")
+    print(f"{'Would update' if dry_run else 'Updated'} {updated} employers")
+
+
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--apply", action="store_true", help="Write the decided verdicts to the employers")
+    ap.add_argument("--dry-run", action="store_true", help="With --apply: show the changes without writing")
+    args = ap.parse_args()
+    if args.dry_run and not args.apply:
+        ap.error("--dry-run goes with --apply")
     rows = load_employers()
     OUT.mkdir(parents=True, exist_ok=True)
     verdicts = load_verdicts(REVIEW, ARCHIVE)
+    if args.apply:
+        ARCHIVE.write_text(json.dumps(dict(sorted(verdicts.items())), ensure_ascii=False, indent=1) + "\n",
+                           encoding="utf-8")
+        apply_all(rows, verdicts, dry_run=args.dry_run)
+        if args.dry_run:
+            return 0
+        rows = load_employers()
     ARCHIVE.write_text(json.dumps(dict(sorted(verdicts.items())), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     REVIEW.write_text(build_review(rows, verdicts), encoding="utf-8")
     print(f"{len(rows)} employers with labels to confirm")
