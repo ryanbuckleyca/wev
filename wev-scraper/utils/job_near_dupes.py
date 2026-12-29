@@ -488,6 +488,11 @@ def is_other_office_pair(
         return False
     if not titles_same_role(left.get("job_title"), right.get("job_title")):
         return False
+    # The same listing id on one board is one posting, whatever place each copy
+    # shows. Two boards can use the same number for different postings.
+    id_a, id_b = board_listing_id(url_a), board_listing_id(url_b)
+    if id_a and id_b and id_a == id_b and _listing_host(url_a) == _listing_host(url_b):
+        return False
     if not places_differ(left, right):
         return False
     if material_role_conflict(left, right):
