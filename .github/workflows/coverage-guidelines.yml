@@ -85,6 +85,9 @@ jobs:
           SUPABASE_SECRET_KEY: "test-secret-key"
           NEXT_PUBLIC_SUPABASE_URL: "https://test.supabase.co"
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-key"
+        # Report only: a group under its target is printed but does not fail
+        # the job (use coverage:guidelines:strict to enforce). A group that
+        # matches no files, or missing coverage files, still fail it.
         run: npm run coverage:guidelines
 
       - name: Newsletter tests

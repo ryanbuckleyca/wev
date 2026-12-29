@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import utils.organization_assessment as oa
 from utils.organization_assessment import (
     _attach_org_language,
     _build_assessment_prompt,
@@ -3217,3 +3218,26 @@ def test_a_shortened_third_must_have_still_counts():
     )
     assert result is not None
     assert result["must_haves_met"] == ["Clear purpose beyond profit", "Contributes to social good"]
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Unclear purpose beyond profit",
+        "Non-participatory governance (top-down board)",
+        "Participatory governance - not evident",
+        "Participatory governance not found",
+        "Impact described intentionally: no",
+        "Social/community/environmental good - not evidenced",
+    ],
+)
+def test_a_label_saying_a_criterion_is_not_met_is_dropped(label):
+    allowed = oa._ORG_MUST_HAVES_FOR_YES | oa._ORG_NICE_TO_HAVE_LABELS
+    assert oa._allowed_criterion_key(label, allowed) is None
+
+
+def test_a_nonprofit_mention_is_not_read_as_not_met():
+    key = oa._allowed_criterion_key(
+        "Clear purpose beyond profit (registered not-for-profit)", oa._ORG_MUST_HAVES_FOR_YES
+    )
+    assert key == "clear purpose beyond profit"

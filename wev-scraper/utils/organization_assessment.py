@@ -2644,6 +2644,13 @@ def _criterion_label_key(label: str) -> str:
     return " ".join(key.split()).rstrip(" .;,")
 
 
+_NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]governmental)\b")
+_NOT_MET = re.compile(
+    r"\b(?:no|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven)\b"
+    r"|\bnon-|\bun(?:clear|stated|known|proven|documented)"
+)
+
+
 def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
     """The allowed criterion a label names, or None.
 
@@ -2651,11 +2658,14 @@ def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
     contains the other ("Purpose beyond profit" names "clear purpose beyond
     profit"), as long as the shorter one is more than a word or two.
     """
+    # "No participatory governance found", "Unclear purpose beyond profit" or
+    # "Participatory governance: not evident" say the criterion is not met.
+    if _NOT_MET.search(_NONPROFIT_WORDS.sub(" ", label.lower())):
+        return None
     key = _criterion_label_key(label)
     if key in allowed:
         return key
-    # "No participatory governance found" says the criterion is not met.
-    if len(key) < 12 or re.match(r"(no|not|lacks?|without)\b", key):
+    if len(key) < 12:
         return None
     # The third must-have is long; a shortened form of it usually drops its start.
     if "social/community/environmental good" in key or "social good" in key:
