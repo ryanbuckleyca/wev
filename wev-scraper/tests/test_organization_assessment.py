@@ -3262,6 +3262,7 @@ def test_a_shortened_third_must_have_still_counts():
         "Participatory governance: not established or evidenced",
         "Participatory governance: information missing about board",
         "Participatory governance: board exists but lacks member input",
+        "Impact described intentionally: not just marketing but no outcome evidence",
     ],
 )
 def test_a_label_saying_a_criterion_is_not_met_is_dropped(label):
@@ -3284,6 +3285,11 @@ def test_a_nonprofit_mention_is_not_read_as_not_met():
         "Mission reinvestment, not private shareholders",
         "Solidarity-driven culture - not as afterthought or greenwashing",
         "Impact described intentionally - not just marketing but clearly described in mission",
+        "Mission reinvestment: surplus reinvested in programs, without shareholders",
+        "Participatory governance: flat, non-hierarchical structure",
+        "Impact described intentionally: not an afterthought",
+        "Clear purpose beyond profit: not profit-driven",
+        "Mission reinvestment: non-distribution of surplus",
     ],
 )
 def test_a_met_criterion_whose_explanation_has_a_not_is_kept(label):
@@ -3318,3 +3324,17 @@ def test_a_denied_registration_is_not_evidence():
     )
     assert result is not None
     assert result["sse_rating"] == "no"
+
+
+def test_without_shareholders_is_still_evidence_for_an_inc_company():
+    """A met 'without shareholders' label keeps feeding the private-company guard."""
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Example Inc.",
+            slug="example-inc",
+            nice_to_haves_met=["Mission reinvestment: surplus reinvested in programs, without shareholders"],
+        ),
+        "Example Inc.",
+    )
+    assert result is not None
+    assert result["sse_rating"] != "no"

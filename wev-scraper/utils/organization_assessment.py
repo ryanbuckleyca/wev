@@ -2660,14 +2660,19 @@ def _criterion_label_key(label: str) -> str:
 _NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]governmental)\b")
 _NEGATION = r"(?:no|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
 _NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented)")
-# Any doubt in a label's explanation means the label isn't counted as met. A
-# kept denial can lift a rating, while a dropped met label only loses a detail,
-# so when in doubt the label goes. The exceptions are contrasts the prompt
-# itself uses for met criteria: "not CSR/greenwashing", "not just marketing",
-# "not private shareholders", "not as an afterthought".
+# Any doubt in a label's explanation means the label isn't counted as met:
+# a kept denial can lift a rating. The exceptions are met wordings the prompt
+# itself uses: "not CSR/greenwashing", "not just marketing", "not private
+# shareholders", "not as an afterthought", "without shareholders",
+# "non-hierarchical". A contrast stops at "but", "and", "or", a comma or a
+# semicolon, so "not just marketing but no outcome evidence" is still doubt.
 _CONTRAST = re.compile(
-    r"\bnot\s+(?:just|only|merely|simply|as\s+(?:an?\s+)?afterthought|csr\b|greenwashing"
-    r"|marketing|(?:private\s+)?shareholders|investors?\b|investor-owned)[^,;]*"
+    r"(?:\bnot\s+(?:just|only|merely|simply|(?:as\s+)?an?\s+afterthought|as\s+afterthought|csr\b"
+    r"|greenwashing|marketing|(?:private\s+)?shareholders|investors?\b|investor-owned"
+    r"|(?:primarily\s+)?profit[- ](?:driven|motivated|maximi[sz]ing))"
+    r"|\bwithout\s+(?:private\s+)?(?:shareholders?|owners?|investors?)"
+    r"|\bnon[- ](?:hierarchical|distribution|distributing))"
+    r"(?:(?!\s(?:but|and|or|yet)\b)[^,;])*"
 )
 _DOUBT = re.compile(
     rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented|confirmed|verified)\b"
@@ -2681,8 +2686,9 @@ def _says_not_met(label: str) -> bool:
     "Unclear purpose beyond profit", "Participatory governance: not evident" and
     "…: unclear whether members vote" all do; "Impact described intentionally -
     not CSR/greenwashing" doesn't. A met label whose explanation happens to use
-    such a word ("supports families of missing children") is dropped too: a
-    detail lost, never a rating lifted.
+    such a word ("supports families of missing children") is dropped too. That
+    can cost a must-have or a guard's evidence, which is the price of never
+    letting a denial lift a rating.
     """
     text = _NONPROFIT_WORDS.sub(" ", label.strip().lower().replace("\u2019", "'"))
     text = re.sub(r"^\d+\s*[.)]\s*", "", text)
