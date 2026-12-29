@@ -648,3 +648,13 @@ def test_a_refreshed_shared_name_searches_once_and_keeps_the_conflict(monkeypatc
     assert searches == ["CAP"]
     assert rows["cap"].get("conflict") and rows["cap"]["instagram"] is None
     assert cache.get("CAP")["instagram"] == band_found["instagram"]
+
+
+def test_a_refreshed_shared_name_keeps_the_conflict_whichever_comes_first(monkeypatch):
+    charity_found = {"instagram": "https://www.instagram.com/capcharity2/", "linkedin": None, "facebook": None}
+    monkeypatch.setattr(newsletter_social, "find_profiles", lambda name, **kw: charity_found)
+    cache = HandleCache(FakeClient([_cap_charity_row()]))
+    band = Mention("CAP", "art", website="https://capband.com")
+    job = Mention("CAP", "jobs", website="https://cap-charity.org")
+    rows = newsletter_social.resolve_all([job, band], cache, NoOrgs(), {"cap"})
+    assert rows["cap"].get("conflict") and rows["cap"]["instagram"] is None
