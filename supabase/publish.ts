@@ -10,7 +10,8 @@
  *   --overwrite-edits       replace edits made on the target since the last
  *                           publish (make the same edit locally first)
  */
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -436,11 +437,14 @@ async function main(): Promise<void> {
   if (total > 0) {
     await confirm(target);
     if (target === "prod") {
-      const backup = spawnSync("npm", ["run", "backup:prod"], {
+      // Not spawnSync: that blocks this process, so it misses the databases
+      // closing idle connections and the first request after it fails.
+      const backup = spawn("npm", ["run", "backup:prod"], {
         cwd: ROOT,
         stdio: "inherit",
       });
-      if (backup.status !== 0)
+      const [status] = await once(backup, "close");
+      if (status !== 0)
         throw new Error("The prod backup failed; nothing was published");
     }
   }
