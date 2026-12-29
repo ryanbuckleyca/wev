@@ -17,8 +17,6 @@ export function useAuthTurnstile(
     turnstileRef.current?.reset();
   }, []);
 
-  const clearCaptchaToken = useCallback(() => setCaptchaToken(null), []);
-
   const turnstileProps = useMemo(
     () => ({
       ref: turnstileRef,
@@ -32,5 +30,5 @@ export function useAuthTurnstile(
     [captchaErrorMessage, setError],
   );
 
-  return { captchaToken, turnstileProps, recycleTurnstileAfterAuthError, clearCaptchaToken };
+  return { captchaToken, turnstileProps, recycleTurnstileAfterAuthError };
 }
