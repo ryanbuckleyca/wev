@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from llm.tavily_grounding import fetch_tavily_pages
@@ -190,8 +189,8 @@ class HandleCache:
         return self._client.table("social_handles")
 
     def check(self) -> None:
-        """Fail before any credit is spent if the table is not there."""
-        self._table().select("id").limit(1).execute()
+        """Fail before any credit is spent if the table (or its newest column) is not there."""
+        self._table().select("id,checked_for").limit(1).execute()
 
     def get(self, name: str) -> dict | None:
         rows = self._table().select("*").eq("name_key", compact(name)).execute().data
@@ -201,9 +200,62 @@ class HandleCache:
         row = {"name_key": compact(name), "name": name, **fields}
         return self._table().upsert(row, on_conflict="name_key").execute().data[0]
 
-    def mark_tagged(self, names: list[str], platform: str) -> None:
-        if names:
-            now = datetime.now(timezone.utc).isoformat()
-            self._table().update({f"{platform}_tagged_at": now}).in_(
-                "name_key", [compact(n) for n in names]
-            ).execute()
+    def save_search(
+        self, name: str, before: dict | None, profiles: dict, **fields
+    ) -> tuple[dict, list[str]]:
+        """Save a search's profiles without losing a change made while it ran.
+
+        A platform is only written if it still holds what *before* read, so a
+        ``--set`` that finished during the search is kept. Returns the saved row
+        and the platforms kept that way.
+        """
+        short = compact(name)
+        first = {"name_key": short, "name": name}
+        self._table().upsert(first, on_conflict="name_key", ignore_duplicates=True).execute()
+        kept, written, failed = [], [], []
+        for platform, value in profiles.items():
+            old = (before or {}).get(platform)
+            if value == old:
+                continue
+            # The old profile's tag date is not the new one's; a profile that was
+            # tagged gets it back when earlier drafts are counted.
+            query = self._table().update({platform: value, f"{platform}_tagged_at": None})
+            query = query.eq("name_key", short)
+            query = query.is_(platform, "null") if old is None else query.eq(platform, old)
+            if query.execute().data:
+                written.append(platform)
+            else:
+                failed.append(platform)
+        # A platform someone set by hand while the search ran is kept: one whose
+        # write failed because of that change, or one the search left alone (it
+        # found nothing, or the same profile). A failed write counts only while
+        # the row still marks the platform set by hand: another search that got
+        # there first clears the mark when it finishes. (Two searches of one name
+        # overlapping so closely that the mark isn't cleared yet is a known limit.)
+        current = self.get(name) or {}
+        earlier = ((before or {}).get("checked_for") or {}).get("set_by_hand", [])
+        for platform in (current.get("checked_for") or {}).get("set_by_hand", []):
+            # A failed write to a platform set by hand is that --set (even one
+            # that was set by hand before); a search that wins clears the mark.
+            if platform in failed or (platform not in earlier and platform not in written):
+                kept.append(platform)
+        row = self._table().update(fields).eq("name_key", short).execute().data[0]
+        return row, kept
+
+    def mark_tagged(
+        self, platform: str, post_date: str, *, urls: list[str] = (), names: list[str] = ()
+    ) -> None:
+        """Record that an issue posted on *post_date* tagged these profiles.
+
+        Each profile keeps the date of the latest issue that tagged it, so
+        counting the same draft again changes nothing. *names* is for drafts
+        written before profiles were recorded.
+        """
+        column = f"{platform}_tagged_at"
+        for field, values in ((platform, list(urls)), ("name_key", [compact(n) for n in names])):
+            if not values:
+                continue
+            for stale in ("never", "older"):
+                query = self._table().update({column: post_date}).in_(field, values)
+                query = query.is_(column, "null") if stale == "never" else query.lt(column, post_date)
+                query.execute()
