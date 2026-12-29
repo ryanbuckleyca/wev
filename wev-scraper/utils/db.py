@@ -300,7 +300,7 @@ def _find_same_job(job, *, organization_id=None):
 
     def extra_offices(row):
         """The job's other places, as rows; the main one (listed first) is the row itself."""
-        places = list(zip(row.get("location_municipalities") or [], row.get("location_provinces") or []))
+        places = list(zip(row.get("location_municipalities") or [], row.get("location_provinces") or [], strict=False))
         if (row.get("municipality") or "").strip() or (row.get("province") or "").strip():
             places = places[1:]
         return [{"municipality": m, "province": p} for m, p in places]
