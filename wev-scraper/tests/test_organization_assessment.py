@@ -3454,6 +3454,12 @@ def test_a_business_number_alone_does_not_keep_an_inc_company_yes():
         ("Cannot assess participatory governance", "to confirm"),
         ("Unable to find evidence of participatory governance", "to confirm"),
         ("Can\u2019t verify impact described intentionally", "to confirm"),
+        ("Insufficient evidence of participatory governance", "to confirm"),
+        ("Absence of participatory governance", "to confirm"),
+        ("Failed to verify participatory governance", "to confirm"),
+        ("Participatory governance n/a", "to confirm"),
+        ("Participatory governance: without ownership by workers", "to confirm"),
+        ("Mission reinvestment: without shareholders", "kept"),
     ],
 )
 def test_contrasts_need_whole_words_and_doubt_in_the_name_goes_to_review(label, expected):

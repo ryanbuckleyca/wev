@@ -2677,7 +2677,7 @@ _CONTRAST = re.compile(
     r"(?:\bnot\s+(?:just|only|merely|simply|(?:as\s+)?an?\s+afterthought|as\s+afterthought|csr"
     r"|greenwashing|marketing|(?:private\s+)?shareholders|investors?|investor-owned"
     r"|(?:primarily\s+)?profit[- ](?:driven|motivated|maximi[sz]ing))\b"
-    r"|\bwithout\s+(?:private\s+)?(?:shareholders?|owners?|investors?)"
+    r"|\bwithout\s+(?:private\s+)?(?:shareholders?|owners?|investors?)\b"
     r"|\bnon[- ](?:hierarchical|distribution|distributing))"
     r"(?:(?!\s(?:but|and|or|yet)\b)[^,;])*"
 )
@@ -2750,7 +2750,8 @@ def _named_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
 _UNSURE_WORDS = re.compile(
     r"\b(?:unclear|unknown|unproven|unstated|undocumented|unconfirmed|unverified)\b"
     # "Cannot assess …", "Unable to find …": any verb after these is doubt.
-    r"|\b(?:cannot|can't|could\s+not|couldn't|unable\s+to)\s+\w+\b"
+    r"|\b(?:cannot|can't|could\s+not|couldn't|unable\s+to|failed\s+to)\s+\w+\b"
+    r"|\b(?:insufficient|absence|n/a)\b"
 )
 
 
