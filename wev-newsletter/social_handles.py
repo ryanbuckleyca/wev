@@ -212,7 +212,7 @@ class HandleCache:
         short = compact(name)
         first = {"name_key": short, "name": name}
         self._table().upsert(first, on_conflict="name_key", ignore_duplicates=True).execute()
-        kept = []
+        kept, written = [], []
         for platform, value in profiles.items():
             old = (before or {}).get(platform)
             if value == old:
@@ -222,14 +222,17 @@ class HandleCache:
             query = self._table().update({platform: value, f"{platform}_tagged_at": None})
             query = query.eq("name_key", short)
             query = query.is_(platform, "null") if old is None else query.eq(platform, old)
-            if not query.execute().data:
+            if query.execute().data:
+                written.append(platform)
+            else:
                 kept.append(platform)
         # A platform marked set by hand while the search ran is kept too, even
         # where the search left it alone (it found nothing, or the same profile).
-        now = (self.get(name) or {}).get("checked_for") or {}
+        # (Not one the search then overwrote: that one holds the search's profile.)
+        current = self.get(name) or {}
         earlier = ((before or {}).get("checked_for") or {}).get("set_by_hand", [])
-        for platform in now.get("set_by_hand", []):
-            if platform not in earlier and platform not in kept:
+        for platform in (current.get("checked_for") or {}).get("set_by_hand", []):
+            if platform not in earlier and platform not in kept + written:
                 kept.append(platform)
         row = self._table().update(fields).eq("name_key", short).execute().data[0]
         return row, kept
