@@ -218,7 +218,11 @@ begin
     return false;
   end if;
   -- The kept job must stay while its copy's links and bookmarks move to it.
-  perform 1 from public.jobs j where j.id = p_keep_id for key share;
+  -- FOR UPDATE, not KEY SHARE: saving a bookmark takes KEY SHARE on its job
+  -- (bookmark_needs_job), so a bookmark on the kept job saved meanwhile waits
+  -- until this commits, or this waits for it and then sees it. Either way the
+  -- move below cannot collide with it.
+  perform 1 from public.jobs j where j.id = p_keep_id for update;
   if not found then
     return false;
   end if;

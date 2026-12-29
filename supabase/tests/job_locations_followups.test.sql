@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(16);
+select plan(20);
 
 insert into public.sources (id, name, url)
 values ('00000000-0000-0000-0000-00000000a301', 'pgTAP board 330', 'https://board330.example');
@@ -178,6 +178,28 @@ select dblink_connect('pgtap330b', format(
   'host=%s port=%s dbname=%s user=%s password=%s',
   host(inet_server_addr()), inet_server_port(), current_database(), current_user, current_user));
 
+
+-- Each connection's backend, to see when it waits on a lock.
+create temp table conn_pid (conn text primary key, pid int);
+
+-- True once that backend waits on a lock (at most 5 s).
+create function pg_temp.waits_on_lock(p_conn text) returns boolean
+language plpgsql as $f$
+begin
+  for i in 1..50 loop
+    if exists (select 1 from pg_stat_activity a join conn_pid c on c.pid = a.pid
+               where c.conn = p_conn and a.wait_event_type = 'Lock') then
+      return true;
+    end if;
+    perform pg_sleep(0.1);
+  end loop;
+  return false;
+end;
+$f$;
+
+insert into conn_pid
+select 'pgtap330b', pid from dblink('pgtap330b', 'select pg_backend_pid()') as t(pid int);
+
 -- A run that stopped part-way may have left these.
 select dblink_exec('pgtap330a', $q$
   delete from public.job_match_recalc_queue where job_id = '00000000-0000-0000-0000-00000000b399';
@@ -201,8 +223,8 @@ select dblink_exec('pgtap330b', 'begin');
 select dblink_send_query('pgtap330b', $q$
   do $d$ begin perform public.add_job_location('00000000-0000-0000-0000-00000000b399', 'Racecity', 'ON'); end $d$
 $q$);
--- Let the second save reach the job before the first commits.
-select pg_sleep(0.5);
+select ok(pg_temp.waits_on_lock('pgtap330b'),
+  'the second save waits for the first, so the two really overlap');
 select dblink_exec('pgtap330a', 'commit');
 select * from dblink_get_result('pgtap330b') as t(status text);
 select * from dblink_get_result('pgtap330b') as t(status text);
@@ -219,6 +241,67 @@ select dblink_exec('pgtap330a', $q$
   delete from public.jobs where id = '00000000-0000-0000-0000-00000000b399';
   delete from public.places where key in ('BC/raceville', 'AB/racetown', 'ON/racecity');
   delete from public.sources where id = '00000000-0000-0000-0000-00000000a399';
+$q$);
+
+-- ---------------------------------------------------------------------------
+-- A bookmark saved on the kept job while a copy is removed
+-- ---------------------------------------------------------------------------
+select dblink_exec('pgtap330a', $q$
+  delete from public.bookmarks where user_id = '00000000-0000-0000-0000-00000000c399';
+  delete from public.jobs where id in ('00000000-0000-0000-0000-00000000b397', '00000000-0000-0000-0000-00000000b398');
+  delete from auth.users where id = '00000000-0000-0000-0000-00000000c399';
+  delete from public.places where key = 'NS/bookmarkton';
+  delete from public.sources where id = '00000000-0000-0000-0000-00000000a398';
+  insert into public.sources (id, name, url)
+  values ('00000000-0000-0000-0000-00000000a398', 'pgTAP bookmark board', 'https://bm330.example');
+  insert into auth.users (id, email, encrypted_password)
+  values ('00000000-0000-0000-0000-00000000c399', 'pgtap330race@example.com', 'x');
+  insert into public.jobs (id, source_id, job_title, organization, listing_url, date_posted,
+                           location, municipality, province)
+  values
+    ('00000000-0000-0000-0000-00000000b397', '00000000-0000-0000-0000-00000000a398',
+     'pgTAP Saver', 'pgTAP Org 330', 'https://bm330.example/jobs/397', '2026-12-05',
+     'Bookmarkton, NS', 'Bookmarkton', 'NS'),
+    ('00000000-0000-0000-0000-00000000b398', '00000000-0000-0000-0000-00000000a398',
+     'pgTAP Saver', 'pgTAP Org 330', 'https://bm330.example/jobs/398', '2026-12-01',
+     'Bookmarkton, NS', 'Bookmarkton', 'NS');
+  insert into public.bookmarks (user_id, job_id, notes, tags)
+  values ('00000000-0000-0000-0000-00000000c399', '00000000-0000-0000-0000-00000000b398', 'from copy', '{c}');
+$q$);
+
+-- The user bookmarks the kept job, not yet committed, while the copy is removed.
+select dblink_exec('pgtap330a', 'begin');
+select dblink_exec('pgtap330a', $q$
+  insert into public.bookmarks (user_id, job_id, notes, tags)
+  values ('00000000-0000-0000-0000-00000000c399', '00000000-0000-0000-0000-00000000b397', null, '{k}')
+$q$);
+select dblink_send_query('pgtap330b', $q$
+  select public.remove_job_copy('00000000-0000-0000-0000-00000000b397', '00000000-0000-0000-0000-00000000b398',
+    'https://bm330.example/jobs/398', '2026-12-01')::text
+$q$);
+select ok(pg_temp.waits_on_lock('pgtap330b'), 'the removal waits for the bookmark being saved');
+select dblink_exec('pgtap330a', 'commit');
+
+select is(
+  (select array_agg(r) from dblink_get_result('pgtap330b') as t(r text)),
+  array['true'],
+  'the copy is still removed'
+);
+select * from dblink_get_result('pgtap330b') as t(r text);
+
+select is(
+  (select array_agg(row(job_id, notes, tags)::text) from public.bookmarks
+   where user_id = '00000000-0000-0000-0000-00000000c399'),
+  array[row('00000000-0000-0000-0000-00000000b397'::uuid, 'from copy', '{c,k}'::text[])::text],
+  'and the new bookmark and the copy''s become one'
+);
+
+select dblink_exec('pgtap330a', $q$
+  delete from public.bookmarks where user_id = '00000000-0000-0000-0000-00000000c399';
+  delete from public.jobs where id in ('00000000-0000-0000-0000-00000000b397', '00000000-0000-0000-0000-00000000b398');
+  delete from auth.users where id = '00000000-0000-0000-0000-00000000c399';
+  delete from public.places where key = 'NS/bookmarkton';
+  delete from public.sources where id = '00000000-0000-0000-0000-00000000a398';
 $q$);
 select dblink_disconnect('pgtap330a');
 select dblink_disconnect('pgtap330b');

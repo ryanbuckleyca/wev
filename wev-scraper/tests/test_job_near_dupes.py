@@ -743,3 +743,13 @@ def test_the_same_board_listing_in_two_places_is_one_posting_not_two_offices():
     b = _office("Edmonton", "AB", "https://www.charityvillage.com/jobs?locality=Edmonton&jobId=324389")
     assert board_listing_id(a["listing_url"]) == board_listing_id(b["listing_url"]) == "324389"
     assert not is_other_office_pair(a, b)
+
+
+def test_the_same_listing_number_on_two_boards_can_still_be_two_offices():
+    """Two boards can give different postings the same number: the place and text checks decide."""
+    from utils.job_near_dupes import board_listing_id
+
+    a = _office("Vancouver", "BC", "https://www.charityvillage.com/job/civil-engineer-324389")
+    b = _office("Edmonton", "AB", "https://jobs.example.org/careers?jobId=324389")
+    assert board_listing_id(a["listing_url"]) == board_listing_id(b["listing_url"])
+    assert is_other_office_pair(a, b)

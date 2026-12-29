@@ -645,3 +645,45 @@ def test_an_older_repost_at_an_extra_office_only_records_its_link(mock_sb, mock_
         assert db.save_job(job, "source-id") == ("skipped", None)
     add_office.assert_not_called()
     sighting.assert_called_once()
+
+
+@patch("utils.db.is_truthy_env", return_value=False)
+@patch("utils.db._find_existing_job", return_value=None)
+@patch("utils.db._job_row", return_value={"job_title": "Test Job"})
+@patch("utils.db.supabase")
+def test_a_repost_at_an_extra_office_whose_dates_did_not_save_is_an_error(mock_sb, mock_row, mock_find, mock_env):
+    """The place is saved but the dates are not: reported as an error, not a repost
+    (its link is not recorded, so the next scrape tries again), and never inserted."""
+    from utils import db
+
+    same = {"id": "vancouver", "at_extra_office": {"municipality": "Edmonton", "province": "AB"}}
+    with patch.object(db, "_find_same_job", return_value=(same, False)), \
+         patch.object(db, "_refresh_office_dates", return_value=False), \
+         patch.object(db, "_add_sighting") as sighting:
+        assert db.save_job(_make_job(), "source-id") == ("error", None)
+    mock_sb.rpc.assert_called_once()
+    sighting.assert_not_called()
+    mock_sb.table.return_value.insert.assert_not_called()
+
+
+def test_add_office_reports_whether_it_finished():
+    from utils import db
+
+    with patch("utils.db.supabase"), patch.object(db, "_add_sighting"):
+        with patch.object(db, "_refresh_office_dates", return_value=True):
+            assert db._add_office({"id": "j"}, {"listing_url": "u"}, "s") is True
+        with patch.object(db, "_refresh_office_dates", return_value=False):
+            assert db._add_office({"id": "j"}, {"listing_url": "u"}, "s") is False
+
+
+def test_an_office_reposted_long_after_its_last_posting_counts_a_new_round():
+    """As on the main place: back more than NEW_ROUND_DAYS later is a new hiring round."""
+    from utils.db import _refresh_office_dates
+
+    existing = {"id": "job-1", "date_posted": "2026-08-01", "posting_rounds": 2}
+    with patch("utils.db.supabase") as sb:
+        assert _refresh_office_dates(existing, {"date_posted": "2026-12-20"}) is True
+        assert sb.table.return_value.update.call_args.args[0] == {"date_posted": "2026-12-20", "posting_rounds": 3}
+    with patch("utils.db.supabase") as sb:
+        _refresh_office_dates(existing, {"date_posted": "2026-08-20"})
+        assert sb.table.return_value.update.call_args.args[0] == {"date_posted": "2026-08-20"}

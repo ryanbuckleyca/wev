@@ -511,8 +511,13 @@ def _find_other_office(job, *, organization_id=None, source_id=None):
     )
 
 
-def _add_office(existing, job, source_id):
-    """Add this posting's place to the job it is another office of, and record its link."""
+def _add_office(existing, job, source_id) -> bool:
+    """Add this posting's place to the job it is another office of, and record its link.
+
+    Raises if the place cannot be added. Once it is, nothing raises (that would
+    insert a second row); returns False if the job's dates could not be
+    refreshed, so the caller can report it. The link is then not recorded, so
+    the next scrape tries again."""
     supabase.rpc(
         "add_job_location",
         {
@@ -529,11 +534,12 @@ def _add_office(existing, job, source_id):
     # second row. Dates go before the sighting, because a recorded sighting
     # makes the next scrape skip this link; a failed step is redone next time.
     if not _refresh_office_dates(existing, job):
-        return
+        return False
     try:
         _add_sighting(existing, job, source_id)
     except Exception as e:
         scraper_log(f"Added a place to job {existing['id']} but could not record its link: {e}")
+    return True
 
 
 def _refresh_office_dates(existing, job) -> bool:
@@ -547,6 +553,9 @@ def _refresh_office_dates(existing, job) -> bool:
     update = {}
     if new_date and (not old_date or new_date > str(old_date)):
         update["date_posted"] = new_date
+        # Back long after its last posting, as on the main place: a new round.
+        if _new_round(old_date, new_date):
+            update["posting_rounds"] = (existing.get("posting_rounds") or 1) + 1
     close_date = (job.get("close_date") or "").strip() or None
     old_close = existing.get("close_date")
     if close_date and (not old_close or close_date > str(old_close)):
@@ -784,7 +793,9 @@ def save_job(job, source_id, *, resolver=None):
                 "lng": job.get("lng") if has_city else None,
                 "geocode_accuracy_type": job.get("geocode_accuracy_type") if has_city else None,
             }
-            _add_office(same, office_job, source_id)
+            if not _add_office(same, office_job, source_id):
+                # Its link is not recorded, so the next scrape tries again.
+                return "error", None
         except Exception as e:
             scraper_log(f"❌ Error refreshing {place} on job {same['id']} from its repost: {e}")
             return "error", None
