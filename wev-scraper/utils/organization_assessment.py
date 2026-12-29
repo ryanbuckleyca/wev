@@ -2683,8 +2683,9 @@ _DENIAL = re.compile(
 # families of missing children").
 _UNSURE = re.compile(
     r"\b(?:unclear|unknown|unproven|unconfirmed|unverified)\b|^(?:lacks?|lacking|absent|missing)\b"
-    r"|\bnot\s+(?:evident|evidenced|found|met|shown|demonstrated|documented|confirmed|verified"
-    r"|established|proven|supported)\b"
+    r"|\bnot\s+(?:evident|evidenced|found|met|shown|demonstrated|documented|confirmed|verified)\b"
+    # These also appear in met wording ("not established for profit"), so only at the end.
+    r"|\bnot\s+(?:established|proven|supported)\W*$"
 )
 
 

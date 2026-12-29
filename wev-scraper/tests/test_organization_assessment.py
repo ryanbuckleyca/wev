@@ -3280,6 +3280,8 @@ def test_a_nonprofit_mention_is_not_read_as_not_met():
         "Solidarity-driven culture - not as afterthought or greenwashing",
         "Impact described intentionally - not just marketing but clearly described in mission",
         "Organization's work contributes to social/community/environmental good: supports families of missing children",
+        "Clear purpose beyond profit: land trust not established for profit",
+        "Mission reinvestment: surplus reinvested, not supported by shareholders",
     ],
 )
 def test_a_met_criterion_whose_explanation_has_a_not_is_kept(label):
