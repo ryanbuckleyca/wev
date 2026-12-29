@@ -3373,3 +3373,22 @@ def test_an_unclear_criterion_goes_to_review_but_a_denied_one_is_dropped():
     assert [f for f in result["flags"] if f.startswith("criterion_to_confirm=")] == [
         "criterion_to_confirm=Unclear purpose beyond profit",
     ]
+
+
+@pytest.mark.parametrize(
+    "label, expected",
+    [
+        ("Unverified participatory governance", "to confirm"),
+        ("Unconfirmed purpose beyond profit", "to confirm"),
+        ("Social good: supports families of missing children", "to confirm"),
+        ("Social good: unclear", "to confirm"),
+        ("Social good", "kept"),
+        ("Unclear, no participatory governance", "dropped"),
+        ("Unknown, lacks participatory governance", "dropped"),
+    ],
+)
+def test_where_a_doubtful_label_goes(label, expected):
+    allowed = oa._ORG_MUST_HAVE_LABELS | oa._ORG_NICE_TO_HAVE_LABELS
+    kept, to_confirm = oa._keep_allowed_criterion_labels([label], allowed)
+    got = "kept" if kept else "to confirm" if to_confirm else "dropped"
+    assert got == expected

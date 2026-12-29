@@ -2661,7 +2661,7 @@ def _criterion_label_key(label: str) -> str:
 
 _NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]governmental)\b")
 _NEGATION = r"(?:no|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
-_NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented)")
+_NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented|confirmed|verified)")
 # Any doubt in a label's explanation means the label isn't counted as met:
 # a kept denial can lift a rating. The exceptions are met wordings the prompt
 # itself uses: "not CSR/greenwashing", "not just marketing", "not private
@@ -2727,12 +2727,13 @@ def _named_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
     key = _criterion_label_key(label)
     if key in allowed:
         return key
-    if len(key) < 12:
-        return None
-    # The third must-have is long; a shortened form of it usually drops its start.
+    # The third must-have is long; a shortened form of it usually drops its start
+    # ("Social good" is short, so this comes before the length check).
     if "social/community/environmental good" in key or "social good" in key:
         key = "organization's work contributes to social/community/environmental good"
         return key if key in allowed else None
+    if len(key) < 12:
+        return None
     matches = [a for a in allowed if key in a or (len(a) >= 12 and a in key)]
     # Several matches are short and long names of the same criterion
     # ("sse governance model" inside "explicit sse governance model"): take the longest.
@@ -2749,10 +2750,12 @@ def _only_doubted(label: str) -> bool:
     "Participatory governance: not evident" (doubt in the explanation) and
     "Unclear purpose beyond profit" both do; "No participatory governance" denies it.
     """
-    criterion = _label_parts(label)[0]
+    criterion, explanation = _label_parts(label)
     if not _NOT_MET.search(criterion):
         return _explanation_doubts(label)
-    return not _NOT_MET.search(_UNSURE_WORDS.sub(" ", criterion))
+    # "Unclear, no participatory governance" still denies it.
+    unsure_only = not _NOT_MET.search(_UNSURE_WORDS.sub(" ", criterion))
+    return unsure_only and not _NOT_MET.search(_UNSURE_WORDS.sub(" ", explanation))
 
 
 # A label that names one of the criteria but doubts it
@@ -2778,7 +2781,10 @@ def _keep_allowed_criterion_labels(
     for label in labels:
         if _allowed_criterion_key(label, allowed):
             kept.append(label)
-        elif _only_doubted(label) and _named_criterion_key(label, allowed):
+        # "Unconfirmed purpose beyond profit" names its criterion without the doubt word.
+        elif _only_doubted(label) and _named_criterion_key(
+            re.sub(r"\s+", " ", _UNSURE_WORDS.sub(" ", label.lower())).strip(), allowed
+        ):
             logger.info("OrganizationAssessor: criterion label to confirm %r", label)
             to_confirm.append(label)
         else:
