@@ -73,13 +73,10 @@ export default function ForgotPasswordPage() {
 
   if (sentEmail) {
     return (
-      <>
-        <CheckEmailCard onPrimaryAction={handleRequestAnother} />
-        {/* Keep Turnstile mounted (visually hidden) so another link has a fresh token. */}
-        <div className="sr-only" aria-hidden>
-          <TurnstileWidget {...turnstileProps} />
-        </div>
-      </>
+      <CheckEmailCard onPrimaryAction={handleRequestAnother}>
+        {/* Sending another link needs a fresh token. */}
+        <TurnstileWidget {...turnstileProps} onlyWhenNeeded />
+      </CheckEmailCard>
     );
   }
 

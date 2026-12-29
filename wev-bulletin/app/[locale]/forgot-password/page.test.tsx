@@ -84,7 +84,8 @@ describe('ForgotPasswordPage', () => {
     it('sends a new CAPTCHA token, which Supabase requires for every reset email', async () => {
       await requestLinkAndWaitOutCooldown();
 
-      fireEvent.click(screen.getByText('Complete CAPTCHA'));
+      // By role: a CAPTCHA hidden from the user could not be completed.
+      fireEvent.click(screen.getByRole('button', { name: /complete captcha/i }));
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /send another link/i }));
       });

@@ -142,11 +142,11 @@ describe('SignupPage', () => {
 
       expect(screen.getByRole('heading', { name: /check your email/i })).toBeVisible();
 
-      // Re-arm the (visually hidden, aria-hidden) Turnstile so resend has a fresh
-      // token, then wait out the 60s resend cooldown enforced by CheckEmailCard.
+      // Re-arm Turnstile (by role: it must be reachable) so resend has a fresh token,
+      // then wait out the 60s resend cooldown enforced by CheckEmailCard.
       // The cooldown re-schedules a 1s timer each tick, so advance one tick at a
       // time to let React re-render and re-arm the next timer between advances.
-      fireEvent.click(screen.getByText('Complete CAPTCHA'));
+      fireEvent.click(screen.getByRole('button', { name: /complete captcha/i }));
       for (let i = 0; i < 60; i++) {
         await act(async () => {
           await vi.advanceTimersByTimeAsync(1_000);

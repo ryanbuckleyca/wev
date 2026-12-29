@@ -98,13 +98,10 @@ export default function SignupPage() {
 
   if (sentEmail) {
     return (
-      <>
-        <CheckEmailCard variant="signup" onPrimaryAction={handleResend} />
-        {/* Keep Turnstile mounted (visually hidden) so resend has a fresh token. */}
-        <div className="sr-only" aria-hidden>
-          <TurnstileWidget {...turnstileProps} />
-        </div>
-      </>
+      <CheckEmailCard variant="signup" onPrimaryAction={handleResend}>
+        {/* Sending another link needs a fresh token. */}
+        <TurnstileWidget {...turnstileProps} onlyWhenNeeded />
+      </CheckEmailCard>
     );
   }
 

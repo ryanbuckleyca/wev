@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import PageLayout from '@/components/PageLayout';
 import CardLayout from '@/components/CardLayout';
@@ -19,12 +19,15 @@ interface CheckEmailCardProps {
    * `default` — "Check your email" + obfuscated "if an account exists…" body (forgot password, etc.).
    */
   variant?: 'default' | 'signup';
+  /** The CAPTCHA that sending another link needs. */
+  children?: ReactNode;
 }
 
 /** Shared "Check your email" success state for auth flows. */
 export default function CheckEmailCard({
   onPrimaryAction,
   variant = 'default',
+  children,
 }: CheckEmailCardProps) {
   const t = useTranslations('auth.checkEmail');
   const [loading, setLoading] = useState(false);
@@ -72,6 +75,7 @@ export default function CheckEmailCard({
           </p>
         )}
         <div className="space-y-3">
+          {children}
           <Button
             onClick={handlePrimaryAction}
             disabled={loading || cooldownRemaining > 0}
