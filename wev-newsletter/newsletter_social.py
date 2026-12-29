@@ -647,7 +647,6 @@ def main() -> None:
         recover_drafts()
         # Read earlier drafts while no other run is swapping one of them.
         pending = earlier_posted(post["post_date"])
-        hashtags = used_hashtags(slug)
     mentions, photos, article = parse_post(post["body_html"])
     photo = choose_photo(photos, args.photo)
     dropped = {compact(n) for n in args.drop}
@@ -664,6 +663,9 @@ def main() -> None:
     rows = resolve_all(mentions, cache, orgs, refresh)
     apply_earlier_tags(rows, pending)
 
+    # Read after the search, so hashtags another run used meanwhile count too.
+    with drafts_lock():
+        hashtags = used_hashtags(slug)
     copy = write_copy(post["title"], article, hashtags)
     files = draft_files(post, mentions, rows, copy, args.url, photo)
     write_drafts(folder, files)

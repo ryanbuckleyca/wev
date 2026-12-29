@@ -481,6 +481,7 @@ def test_a_draft_that_recorded_names_is_counted_once_by_name(tmp_path, monkeypat
         HandleCache(client), newsletter_social.earlier_posted("2026-12-08")
     )
     assert client.social_handles.rows[0]["instagram_tagged_at"] == "2026-11-24"
+    assert json.loads((tmp_path / "old" / "manifest.json").read_text())["marked"] is True
     assert newsletter_social.earlier_posted("2026-12-08") == []
 
 
