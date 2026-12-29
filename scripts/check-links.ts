@@ -161,12 +161,12 @@ export function checkLinksInContent(
     // A link that starts inside inline code, like `[text](./path.md)`, is an
     // example to read, not a real link, so it is not checked. Links are found in
     // the line as written, so code inside a link's own target is left alone.
-    // Backticks inside a link's target are part of the target, so blank the
-    // targets out before looking for inline code.
+    // Backticks inside a link's target or title are part of the link, so blank
+    // them out before looking for inline code.
     const codeRanges = inlineCodeRanges(
       lineText.replace(
-        /\]\(([^)\s]+)/g,
-        (whole) => "](" + " ".repeat(whole.length - 2),
+        /\]\([^)\n]*\)/g,
+        (whole) => "](" + " ".repeat(whole.length - 3) + ")",
       ),
     );
     const inCode = (index: number) =>

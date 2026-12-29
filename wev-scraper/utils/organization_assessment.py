@@ -2674,9 +2674,9 @@ _NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven
 # "non-hierarchical". A contrast stops at "but", "and", "or", a comma or a
 # semicolon, so "not just marketing but no outcome evidence" is still doubt.
 _CONTRAST = re.compile(
-    r"(?:\bnot\s+(?:just|only|merely|simply|(?:as\s+)?an?\s+afterthought|as\s+afterthought|csr\b"
-    r"|greenwashing|marketing|(?:private\s+)?shareholders|investors?\b|investor-owned"
-    r"|(?:primarily\s+)?profit[- ](?:driven|motivated|maximi[sz]ing))"
+    r"(?:\bnot\s+(?:just|only|merely|simply|(?:as\s+)?an?\s+afterthought|as\s+afterthought|csr"
+    r"|greenwashing|marketing|(?:private\s+)?shareholders|investors?|investor-owned"
+    r"|(?:primarily\s+)?profit[- ](?:driven|motivated|maximi[sz]ing))\b"
     r"|\bwithout\s+(?:private\s+)?(?:shareholders?|owners?|investors?)"
     r"|\bnon[- ](?:hierarchical|distribution|distributing))"
     r"(?:(?!\s(?:but|and|or|yet)\b)[^,;])*"
@@ -2710,7 +2710,8 @@ def _says_not_met(label: str) -> bool:
     too: it isn't counted, and goes to review (see CRITERION_TO_CONFIRM_FLAG)
     so a person decides, because a kept denial could lift a rating.
     """
-    return bool(_NOT_MET.search(_label_parts(label)[0])) or _explanation_doubts(label)
+    criterion = _label_parts(label)[0]
+    return bool(_NOT_MET.search(criterion) or _UNSURE_WORDS.search(criterion)) or _explanation_doubts(label)
 
 
 def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
@@ -2746,7 +2747,10 @@ def _named_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
 
 
 # "Unclear", "unknown"… doubt a criterion; "no", "not", "lacks"… deny it.
-_UNSURE_WORDS = re.compile(r"\b(?:unclear|unknown|unproven|unstated|undocumented|unconfirmed|unverified)\b")
+_UNSURE_WORDS = re.compile(
+    r"\b(?:unclear|unknown|unproven|unstated|undocumented|unconfirmed|unverified)\b"
+    r"|\b(?:cannot|can't|could\s+not|couldn't|unable\s+to)\s+(?:confirm|verify|determine|establish|tell)\b"
+)
 
 
 def _only_doubted(label: str) -> bool:
@@ -2756,11 +2760,12 @@ def _only_doubted(label: str) -> bool:
     "Unclear purpose beyond profit" both do; "No participatory governance" denies it.
     """
     criterion, explanation = _label_parts(label)
-    if not _NOT_MET.search(criterion):
+    if not (_NOT_MET.search(criterion) or _UNSURE_WORDS.search(criterion)):
         return _explanation_doubts(label)
     # "Unclear, no participatory governance" still denies it.
     unsure_only = not _NOT_MET.search(_UNSURE_WORDS.sub(" ", criterion))
-    return unsure_only and not _NOT_MET.search(_UNSURE_WORDS.sub(" ", explanation))
+    explanation = _CONTRAST.sub(" ", _UNSURE_WORDS.sub(" ", explanation))
+    return unsure_only and not _NOT_MET.search(explanation)
 
 
 # A label that names one of the criteria but doubts it

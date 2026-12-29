@@ -3440,3 +3440,20 @@ def test_a_business_number_alone_does_not_keep_an_inc_company_yes():
     )
     assert result is not None
     assert result["sse_rating"] == "no"
+
+
+@pytest.mark.parametrize(
+    "label, expected",
+    [
+        ("Impact described intentionally: not justified by the evidence", "to confirm"),
+        ("Impact described intentionally: not just marketing", "kept"),
+        ("Cannot confirm impact described intentionally", "to confirm"),
+        ("Could not verify participatory governance", "to confirm"),
+        ("Unverified mission reinvestment: not private shareholders", "to confirm"),
+        ("No impact described intentionally", "dropped"),
+    ],
+)
+def test_contrasts_need_whole_words_and_doubt_in_the_name_goes_to_review(label, expected):
+    allowed = oa._ORG_MUST_HAVE_LABELS | oa._ORG_NICE_TO_HAVE_LABELS
+    kept, to_confirm = oa._keep_allowed_criterion_labels([label], allowed)
+    assert ("kept" if kept else "to confirm" if to_confirm else "dropped") == expected

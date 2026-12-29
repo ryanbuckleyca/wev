@@ -254,6 +254,8 @@ test("checkLinksInContent: reads links as written around inline code", () => {
     "[`README`](./missing-readme.md)",
     // A backtick in one target doesn't hide the next link.
     "[first](./`first.md) [second](./missing-second.md) `",
+    // A backtick in a link's title doesn't hide the next link either.
+    '[one](https://example.com "`") [third](./missing-third.md) [two](https://example.com "`")',
   ].join("\n");
 
   const results = checkLinksInContent(content, "/repo/docs/test.md", "/repo");
@@ -266,6 +268,7 @@ test("checkLinksInContent: reads links as written around inline code", () => {
       [6, "./missing-readme.md"],
       [7, "./`first.md"],
       [7, "./missing-second.md"],
+      [8, "./missing-third.md"],
     ],
   );
 });
