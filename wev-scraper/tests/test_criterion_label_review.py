@@ -121,3 +121,32 @@ def test_confirmed_names_are_written_properly():
     assert confirmed_criterion("SSE governance model: not evident") == (
         "nice_to_haves_met", "Explicit SSE governance model in public materials")
     assert confirmed_criterion("Solidarity culture: unclear") == ("nice_to_haves_met", "Solidarity-driven culture")
+
+
+def test_apply_all_rereads_writes_and_flags_a_rating_to_check(monkeypatch, capsys):
+    from unittest.mock import MagicMock
+
+    stale = {"must_haves_met": [], "flags": []}
+    fresh = {
+        "must_haves_met": ["Clear purpose beyond profit", "Impact described intentionally"],
+        "flags": ["criterion_to_confirm=Social good: unclear", "membership=open"],
+    }
+    db = MagicMock()
+    table = db.table.return_value
+    table.select.return_value.eq.return_value.execute.return_value.data = [
+        {"sse_details": fresh, "sse_rating": "no"}]
+    monkeypatch.setattr("utils.db.get_supabase_client", lambda: db)
+    rows = [{"id": 5, "name": "Example Org", "sse_rating": "weak_yes", "sse_details": stale}]
+    review.apply_all(rows, {"5|Social good: unclear": "met"}, dry_run=False)
+    written = table.update.call_args.args[0]["sse_details"]
+    assert "membership=open" in written["flags"]  # the fresh row, not the stale one
+    assert len(written["must_haves_met"]) == 3
+    out = capsys.readouterr().out
+    assert "rating to check" in out and "rated no" in out
+
+
+def test_an_older_doubtful_entry_does_not_count_as_listed():
+    details = {"nice_to_haves_met": ["Unverified participatory governance"],
+               "flags": ["criterion_to_confirm=Participatory governance: unclear"]}
+    updated, _ = review.apply_verdicts(3, details, {"3|Participatory governance: unclear": "met"})
+    assert updated["nice_to_haves_met"][-1] == "Participatory governance"

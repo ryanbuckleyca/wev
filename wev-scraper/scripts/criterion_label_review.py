@@ -230,11 +230,12 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     verdicts = load_verdicts(REVIEW, ARCHIVE)
     if args.apply:
+        if args.dry_run:
+            apply_all(rows, verdicts, dry_run=True)
+            return 0
         ARCHIVE.write_text(json.dumps(dict(sorted(verdicts.items())), ensure_ascii=False, indent=1) + "\n",
                            encoding="utf-8")
-        apply_all(rows, verdicts, dry_run=args.dry_run)
-        if args.dry_run:
-            return 0
+        apply_all(rows, verdicts, dry_run=False)
         rows = load_employers()
     ARCHIVE.write_text(json.dumps(dict(sorted(verdicts.items())), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     REVIEW.write_text(build_review(rows, verdicts), encoding="utf-8")

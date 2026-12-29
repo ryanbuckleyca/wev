@@ -2806,8 +2806,11 @@ def lists_criterion(labels: list[str], name: str) -> bool:
     """Whether a met-criteria list already names the same criterion as *name*."""
     allowed = _ORG_MUST_HAVE_LABELS | _ORG_NICE_TO_HAVE_LABELS
     target = _CRITERION_NAMES.get(_allowed_criterion_key(name, allowed) or "", name)
+    # An older doubtful entry ("Unverified participatory governance") doesn't count.
     return any(
-        _CRITERION_NAMES.get(_allowed_criterion_key(str(m), allowed) or "", None) == target for m in labels
+        not _only_doubted(str(m))
+        and _CRITERION_NAMES.get(_allowed_criterion_key(str(m), allowed) or "", None) == target
+        for m in labels
     )
 
 
