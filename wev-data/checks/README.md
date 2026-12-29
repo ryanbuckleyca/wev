@@ -95,7 +95,9 @@ as one page.
    measured. About 3 minutes each, in job files you already know from the
    skills block.
 4. **Profile re-read** (16 reviewed, more to add). Descriptions were right
-   about 1 time in 5: the weakest answer we have. To check more employers (it
+   about 1 time in 5: the weakest answer we have. (The 29 Dec re-check ran on
+   the fallback model, gemini-3.5-flash-lite, because flash was over its daily
+   limit, so these shares mostly measure flash-lite.) To check more employers (it
    calls the model, writes nothing to the database):
    `cd wev-scraper && venv/bin/python -m scripts.check_employers --limit 30`
 
