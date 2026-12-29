@@ -189,6 +189,7 @@ function main() {
   const global = sumCoverage(allFiles.map((f) => f));
 
   let failed = false;
+  let noFiles = false;
   const linesOut = [];
 
   const pythonAll = sumPythonCoverage(python.files);
@@ -226,7 +227,7 @@ function main() {
 
     if (files.length === 0) {
       linesOut.push(`${g.label}: FAILED (no matching files found)`);
-      failed = true;
+      noFiles = true;
       continue;
     }
 
@@ -244,7 +245,7 @@ function main() {
 
     if (files.length === 0) {
       linesOut.push(`${g.label}: FAILED (no matching files found)`);
-      failed = true;
+      noFiles = true;
       continue;
     }
 
@@ -260,7 +261,12 @@ function main() {
   process.stdout.write(linesOut.join('\n') + '\n');
   // By default this only reports: a group under its target is printed but the
   // run still passes. With --strict, any group under its target fails the run.
-  // (Missing coverage files above always fail, because then nothing was checked.)
+  // Missing coverage files, or a group that matches no files (usually a renamed
+  // folder), always fail, because then nothing was checked.
+  if (noFiles) {
+    process.stdout.write('Some groups match no files: fix their patterns in this script.\n');
+    process.exit(1);
+  }
   const strict = process.argv.slice(2).includes('--strict');
   if (failed && strict) process.exit(1);
   if (failed) {

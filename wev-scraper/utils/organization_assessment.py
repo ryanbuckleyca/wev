@@ -1889,7 +1889,10 @@ def _apply_community_arts_place_name_guard(
         "place_name_guard: community arts org — city/place in name is not "
         "municipal/government evidence; cleared false EXCLUDED subtype"
     )
-    must_haves = {_criterion_label_key(str(m)) for m in (result.get("must_haves_met") or [])}
+    must_haves = {
+        _allowed_criterion_key(str(m), _ORG_MUST_HAVES_FOR_YES)
+        for m in (result.get("must_haves_met") or [])
+    }
     new_rating = result.get("sse_rating") or "no"
     if new_rating == "no" and _ORG_MUST_HAVES_FOR_YES.issubset(must_haves):
         new_rating = "weak_yes"
@@ -2635,8 +2638,28 @@ def _criterion_label_key(label: str) -> str:
     """
     key = label.strip().lower().replace("\u2019", "'").replace("organisation", "organization")
     key = re.sub(r"^\d+\s*[.)]\s*", "", key)  # leading "4." or "4)"
-    key = re.split(r"\s+[-\u2013\u2014:]\s+|\s*\(", key, maxsplit=1)[0]  # " - why" or "(why)"
-    return " ".join(key.split())
+    # Cut an explanation after a colon, a long dash, " - " or "(". A plain
+    # hyphen without spaces stays, so "solidarity-driven" is kept whole.
+    key = re.split(r"\s*[:\u2013\u2014]\s*|\s+-\s+|\s*\(", key, maxsplit=1)[0]
+    return " ".join(key.split()).rstrip(" .;,")
+
+
+def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
+    """The allowed criterion a label names, or None.
+
+    An exact match wins. A shortened or lengthened wording also counts when one
+    contains the other ("Purpose beyond profit" names "clear purpose beyond
+    profit"), as long as the shorter one is more than a word or two.
+    """
+    key = _criterion_label_key(label)
+    if key in allowed:
+        return key
+    if len(key) < 12:
+        return None
+    matches = [a for a in allowed if key in a or (len(a) >= 12 and a in key)]
+    # Several matches are short and long names of the same criterion
+    # ("sse governance model" inside "explicit sse governance model"): take the longest.
+    return max(matches, key=len) if matches else None
 
 
 def _keep_allowed_criterion_labels(labels: list[str], allowed: frozenset[str]) -> list[str]:
@@ -2647,10 +2670,10 @@ def _keep_allowed_criterion_labels(labels: list[str], allowed: frozenset[str]) -
     """
     kept: list[str] = []
     for label in labels:
-        if _criterion_label_key(label) in allowed:
+        if _allowed_criterion_key(label, allowed):
             kept.append(label)
         else:
-            logger.info("OrganizationAssessor: dropping unknown criterion label %r", label)
+            logger.warning("OrganizationAssessor: dropping unknown criterion label %r", label)
     return kept
 
 

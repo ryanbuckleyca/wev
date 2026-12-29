@@ -3175,3 +3175,35 @@ def test_org_parse_treats_retired_split_sector_as_no_answer():
     )
     assert result is not None
     assert result["sector_id"] is None
+
+
+def test_org_parse_keeps_criterion_labels_written_a_little_differently():
+    """Punctuation, a colon or long dash, or a shortened wording still count."""
+    result = _parse_response(
+        _assessment_json(
+            must_haves_met=[
+                "Impact described intentionally.",
+                "Clear purpose beyond profit: mission first",
+                "Work contributes to social/community/environmental good",
+                "Strong brand",
+            ],
+            nice_to_haves_met=[
+                "Participatory governance.",
+                "Investment in people\u2014training budget",
+                "Explicit SSE governance model in public materials and bylaws",
+                "Great office",
+            ],
+        ),
+        "Nature Visuals",
+    )
+    assert result is not None
+    assert result["must_haves_met"] == [
+        "Impact described intentionally.",
+        "Clear purpose beyond profit: mission first",
+        "Work contributes to social/community/environmental good",
+    ]
+    assert result["nice_to_haves_met"] == [
+        "Participatory governance.",
+        "Investment in people\u2014training budget",
+        "Explicit SSE governance model in public materials and bylaws",
+    ]
