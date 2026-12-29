@@ -3398,7 +3398,8 @@ def test_where_a_doubtful_label_goes(label, expected):
     "label, denies",
     [
         ("Registered charity: no. 123456789 RR0001", False),
-        ("Registered charity: No 123456789", False),
+        ("Registered charity: No 123456789", True),
+        ("Registered charity: no 123456789 RR 0001", False),
         ("Registered charity: no #123456789RR0001", False),
         ("Registered charity: no", True),
         ("Registered charity: no 12345", True),
@@ -3426,3 +3427,16 @@ def test_a_charity_number_is_still_evidence_for_an_inc_company():
     )
     assert result is not None
     assert result["sse_rating"] != "no"
+
+
+def test_a_business_number_alone_does_not_keep_an_inc_company_yes():
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Example Inc.",
+            slug="example-inc",
+            nice_to_haves_met=["Registered charity: no. 123456789", "Investment in people"],
+        ),
+        "Example Inc.",
+    )
+    assert result is not None
+    assert result["sse_rating"] == "no"

@@ -2660,11 +2660,12 @@ def _criterion_label_key(label: str) -> str:
 
 
 _NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]governmental)\b")
-# "no" before a Canadian charity / business number (9 digits, optionally
-# "RR0001") is "number": "Registered charity: no. 123456789 RR0001". Nothing
-# else is excused: "no 2023 report", "no 20000 members" or "no. 5" still deny,
-# and a doubtful label goes to review rather than counting as met.
-_NEGATION = r"(?:no(?!\.?\s*#?\s*\d{9}(?:\s*rr\s*\d{4})?\b)|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
+# "no" before a Canadian charity number (9 digits then "RR" and 4 digits) is
+# "number": "Registered charity: no. 123456789 RR0001". Nothing else is
+# excused: a plain 9-digit business number isn't charity status, and "no 2023
+# report", "no 20000 members" or "no. 5" still deny. A doubtful label goes to
+# review rather than counting as met.
+_NEGATION = r"(?:no(?!\.?\s*#?\s*\d{9}\s*rr\s*\d{4}\b)|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
 _NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented|confirmed|verified)")
 # Any doubt in a label's explanation means the label isn't counted as met:
 # a kept denial can lift a rating. The exceptions are met wordings the prompt
