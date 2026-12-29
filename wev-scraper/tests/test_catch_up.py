@@ -1779,7 +1779,7 @@ def _stub_job_tables(rows):
 
     def fake_fetch_all_rows(table, columns, **_kwargs):
         assert table == "jobs"
-        return [project(r, columns + ", id") for r in rows]
+        return [project(r, columns) for r in rows]
 
     class Query:
         def __init__(self, columns):
@@ -1794,7 +1794,7 @@ def _stub_job_tables(rows):
             return lambda *a, **k: self
 
         def execute(self):
-            return MagicMock(data=[project(r, self.columns + ", id") for r in rows
+            return MagicMock(data=[project(r, self.columns) for r in rows
                                    if self.ids is None or r["id"] in self.ids])
 
     db = MagicMock()

@@ -3256,6 +3256,7 @@ def test_a_shortened_third_must_have_still_counts():
         "Participatory governance: unknown how decisions are made",
         "Participatory governance: lacks a board",
         "Mission reinvestment: surplus goes to shareholders, not evidenced",
+        "Organization's work contributes to social/community/environmental good: not established",
     ],
 )
 def test_a_label_saying_a_criterion_is_not_met_is_dropped(label):
@@ -3278,8 +3279,24 @@ def test_a_nonprofit_mention_is_not_read_as_not_met():
         "Mission reinvestment, not private shareholders",
         "Solidarity-driven culture - not as afterthought or greenwashing",
         "Impact described intentionally - not just marketing but clearly described in mission",
+        "Organization's work contributes to social/community/environmental good: supports families of missing children",
     ],
 )
 def test_a_met_criterion_whose_explanation_has_a_not_is_kept(label):
     allowed = oa._ORG_MUST_HAVES_FOR_YES | oa._ORG_NICE_TO_HAVE_LABELS
     assert oa._allowed_criterion_key(label, allowed) is not None
+
+
+def test_a_registration_label_still_counts_as_evidence_before_it_is_dropped():
+    """'Registered charity' isn't a criterion, but the private-company guard still sees it."""
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Example Inc.",
+            slug="example-inc",
+            nice_to_haves_met=["Registered charity", "Investment in people"],
+        ),
+        "Example Inc.",
+    )
+    assert result is not None
+    assert result["sse_rating"] != "no"
+    assert result["nice_to_haves_met"] == ["Investment in people"]

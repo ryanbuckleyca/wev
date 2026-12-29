@@ -250,6 +250,10 @@ test("checkLinksInContent: reads links as written around inline code", () => {
     "Use `[x` then [after](./missing-after.md).",
     // Not a link: the code span opened in the text binds first.
     "[a `b](./missing-inside-code.md)` d",
+    // Code that ends inside the link text is part of a real link.
+    "[`README`](./missing-readme.md)",
+    // A backtick in one target doesn't hide the next link.
+    "[first](./`first.md) [second](./missing-second.md) `",
   ].join("\n");
 
   const results = checkLinksInContent(content, "/repo/docs/test.md", "/repo");
@@ -259,6 +263,9 @@ test("checkLinksInContent: reads links as written around inline code", () => {
       [1, "./`file`.md"],
       [3, "./missing-real.md"],
       [4, "./missing-after.md"],
+      [6, "./missing-readme.md"],
+      [7, "./`first.md"],
+      [7, "./missing-second.md"],
     ],
   );
 });

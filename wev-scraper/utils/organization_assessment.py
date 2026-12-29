@@ -2239,13 +2239,13 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
         sse_confidence=_clamp_confidence(data.get("sse_confidence")),
         sse_reasoning_en=reasoning_en,
         sse_reasoning_fr=reasoning_fr,
-        must_haves_met=_keep_allowed_criterion_labels(
-            _strip_job_leaked_criterion_labels(_ensure_str_list(data.get("must_haves_met"))),
-            _ORG_MUST_HAVE_LABELS,
+        # Unknown labels are dropped only after the guards below: a label like
+        # "Registered charity" is still evidence for them.
+        must_haves_met=_strip_job_leaked_criterion_labels(
+            _ensure_str_list(data.get("must_haves_met"))
         ),
-        nice_to_haves_met=_keep_allowed_criterion_labels(
-            _strip_job_leaked_criterion_labels(_ensure_str_list(data.get("nice_to_haves_met"))),
-            _ORG_NICE_TO_HAVE_LABELS,
+        nice_to_haves_met=_strip_job_leaked_criterion_labels(
+            _ensure_str_list(data.get("nice_to_haves_met"))
         ),
         flags=_ensure_str_list(data.get("flags")),
         public_language=_validate_public_language(data.get("public_language")),
@@ -2268,7 +2268,18 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
     # Place-name remaps government→nonprofit (+ Yes floor) before the private-
     # company gate so arts-derived Yes still faces Inc./commercial demotion.
     gated = _apply_community_arts_place_name_guard(gated, raw_name)
-    return _apply_private_company_sse_guard(gated, raw_name)
+    gated = _apply_private_company_sse_guard(gated, raw_name)
+    if gated is None:
+        return None
+    return {
+        **gated,
+        "must_haves_met": _keep_allowed_criterion_labels(
+            gated.get("must_haves_met") or [], _ORG_MUST_HAVE_LABELS
+        ),
+        "nice_to_haves_met": _keep_allowed_criterion_labels(
+            gated.get("nice_to_haves_met") or [], _ORG_NICE_TO_HAVE_LABELS
+        ),
+    }
 
 
 def _append_language_provenance_flags(
@@ -2667,9 +2678,13 @@ _DENIAL = re.compile(
 )
 
 
+# "lacks", "absent" or "missing" only count at the start ("lacks a board"); the
+# end is covered by _DENIAL. Elsewhere they may describe the work ("supports
+# families of missing children").
 _UNSURE = re.compile(
-    r"\b(?:unclear|unknown|unproven|lacks?|lacking|absent|missing|unconfirmed|unverified)\b"
-    r"|\bnot\s+(?:evident|evidenced|found|met|shown|demonstrated|documented|confirmed|verified)\b"
+    r"\b(?:unclear|unknown|unproven|unconfirmed|unverified)\b|^(?:lacks?|lacking|absent|missing)\b"
+    r"|\bnot\s+(?:evident|evidenced|found|met|shown|demonstrated|documented|confirmed|verified"
+    r"|established|proven|supported)\b"
 )
 
 

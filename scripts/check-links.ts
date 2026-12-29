@@ -161,7 +161,14 @@ export function checkLinksInContent(
     // A link that starts inside inline code, like `[text](./path.md)`, is an
     // example to read, not a real link, so it is not checked. Links are found in
     // the line as written, so code inside a link's own target is left alone.
-    const codeRanges = inlineCodeRanges(lineText);
+    // Backticks inside a link's target are part of the target, so blank the
+    // targets out before looking for inline code.
+    const codeRanges = inlineCodeRanges(
+      lineText.replace(
+        /\]\(([^)\s]+)/g,
+        (whole) => "](" + " ".repeat(whole.length - 2),
+      ),
+    );
     const inCode = (index: number) =>
       codeRanges.some(([start, end]) => index >= start && index < end);
 
@@ -169,11 +176,13 @@ export function checkLinksInContent(
     linkRegex.lastIndex = 0;
 
     while ((match = linkRegex.exec(lineText)) !== null) {
-      // A code span that opens inside the link text binds first, so it isn't a
-      // link. (Backticks in the target are part of the target.)
+      // A code span that runs past the end of the link text binds first, so
+      // this isn't a link. (Code that ends inside the text, like [`README`](x),
+      // is fine.)
       const textEnd = match.index + match[0].indexOf("](");
       const codeInside = codeRanges.find(
-        ([start]) => start > match!.index && start < textEnd,
+        ([start, end]) =>
+          start > match!.index && start < textEnd && end > textEnd,
       );
       if (codeInside && !inCode(match.index)) {
         linkRegex.lastIndex = codeInside[1];
