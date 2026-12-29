@@ -745,6 +745,15 @@ def test_fresh_archive_backfill_replaces_short_nov_30_copies(tmp_path: Path):
     assert load_incomplete_job_ids(tmp_path) == set()
     assert extra_id in collect_known_job_ids(tmp_path)
 
+    # Rebuilding the baseline brings the short copy back, so the backfill must run again.
+    assert load_state(tmp_path).get("full_record_backfill_completed_at")
+    baseline_jobs_path(tmp_path).unlink()
+    normalize_baseline_archive(tmp_path)
+    assert load_incomplete_job_ids(tmp_path) == {short_id}
+    state = load_state(tmp_path)
+    assert "full_record_backfill_completed_at" not in state
+    assert "full_record_backfill_done" not in state
+
 
 @pytest.mark.parametrize(
     "line",

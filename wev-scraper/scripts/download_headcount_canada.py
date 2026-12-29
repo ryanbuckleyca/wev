@@ -472,6 +472,13 @@ def normalize_baseline_archive(data_dir: Path) -> Path | None:
     tmp_path.replace(out_path)
     # The full-record backfill reads this list to fetch the short copies again in full.
     write_incomplete_job_ids(data_dir, incomplete)
+    # The rebuilt file holds the short copies again, so the backfill runs again.
+    state = load_state(data_dir)
+    backfill_keys = ("full_record_backfill_completed_at", "full_record_backfill_done")
+    if any(key in state for key in backfill_keys):
+        for key in backfill_keys:
+            state.pop(key, None)
+        save_state(data_dir, state)
     known = set()
     if known_ids_path(data_dir).exists():
         known = {
@@ -1277,12 +1284,12 @@ def backfill_full_records(
                 dest_dir=Path(tmp),
                 state=province,
             )
-            records = list(iter_export_jobs(files))
             # The short copies are already known, so save_new_jobs skips them:
-            # put the full copy in their place first.
-            replaced, _seen = merge_refreshed_jobs(data_dir, records)
+            # put the full copy in their place first. The export is read from
+            # disk twice rather than held in memory.
+            replaced, _seen = merge_refreshed_jobs(data_dir, iter_export_jobs(files))
             kept, skipped = save_new_jobs(
-                records,
+                iter_export_jobs(files),
                 known=known,
                 out_path=jobs_path,
                 dropped=dropped_ids,
