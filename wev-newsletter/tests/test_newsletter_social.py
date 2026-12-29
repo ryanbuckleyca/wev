@@ -4,7 +4,7 @@ import pytest
 
 import newsletter_social
 from newsletter_social import LIMITS, Mention, build_post, choose_tags, parse_post
-from social_handles import compact, pick_profile, profile_url
+from social_handles import HandleCache, compact, pick_profile, profile_url
 
 HTML = """
 <figure><figcaption>Photo by <a href="https://unsplash.com/@a">A B</a> on Unsplash</figcaption></figure>
@@ -531,3 +531,36 @@ def test_a_redraft_leaves_another_issues_swap_alone(tmp_path, monkeypatch):
     other.mkdir()
     newsletter_social.write_drafts(tmp_path / "issue", {"review.md": "x"})
     assert other.exists()
+
+
+def test_a_set_after_a_conflict_is_used_and_survives_a_refresh(monkeypatch):
+    """CAP the band after CAP the charity: --set fixes it, and --refresh doesn't undo it."""
+    monkeypatch.setattr(
+        newsletter_social, "find_profiles", lambda name, **kw: {p: None for p in newsletter_social.PLATFORMS}
+    )
+    client = FakeClient(
+        [
+            {
+                "name_key": "cap",
+                "name": "CAP",
+                "instagram": "https://www.instagram.com/capcharity/",
+                "linkedin": None,
+                "facebook": None,
+                "searched_at": "2026-01-01",
+                "checked_for": {"kind": "organization", "organization_id": None, "website": "cap-charity.org"},
+            }
+        ]
+    )
+    cache = HandleCache(client)
+    band = Mention("CAP", "art", website="https://capband.com")
+    assert newsletter_social.resolve(band, cache, NoOrgs(), refresh=False).get("conflict")
+
+    newsletter_social.set_handles(cache, "CAP", ["instagram=@capband", "facebook=none"])
+    row = newsletter_social.resolve(band, cache, NoOrgs(), refresh=False)
+    assert not row.get("conflict")
+    assert row["instagram"] == "https://www.instagram.com/capband/"
+
+    newsletter_social.resolve(band, cache, NoOrgs(), refresh=True)
+    saved = cache.get("CAP")
+    assert saved["instagram"] == "https://www.instagram.com/capband/"
+    assert saved["facebook"] == ""

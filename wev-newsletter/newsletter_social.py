@@ -403,7 +403,9 @@ def set_handles(cache: HandleCache, name: str, pairs: list[str]) -> None:
         if fields[platform] != before.get(platform):
             # The old profile's tag date is not the new one's.
             fields[f"{platform}_tagged_at"] = None
-    cache.save(name, **fields)
+    # Set by hand: no longer tied to the subject a search checked it for, so
+    # the next run uses it instead of reporting "saved for someone else".
+    cache.save(name, checked_for=None, **fields)
     print(f"Saved {name}: { {p: v for p, v in fields.items() if p in PLATFORMS} }")
 
 

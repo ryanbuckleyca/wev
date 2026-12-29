@@ -25,7 +25,9 @@ picked from their dropdown.
 
 A saved profile records who it was checked for. If `review.md` says one was
 "saved for someone else" (same short name, different organization or website),
-run again with `--refresh "Name"` to search for this one. A `--set` made while
-a draft is searching is kept.
+run again with `--refresh "Name"` to search for this one, or give the right
+profile with `--set`; a profile set by hand is used for whoever has the name.
+This also clears the warning after two organizations were merged into one.
+A `--set` made while a draft is searching is kept.
 
 The `social_handles` table is defined in `supabase/migrations/`.
