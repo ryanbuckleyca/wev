@@ -777,7 +777,11 @@ def main():
     archive_failed = False
     full_scrape = not (args.slug or args.apis or args.dry_run or args.compare)
     if env == "local" and full_scrape:
-        archive_failed = run_headcount_canada_download() != 0
+        if args.max_jobs:
+            # The archive pull has no per-run limit, so a quick capped run leaves it alone.
+            _log("Skipping Headcount Canada archive download: --max-jobs limits this run.")
+        else:
+            archive_failed = run_headcount_canada_download() != 0
 
     # 3. Orchestrate
     orchestrator = ScraperOrchestrator(
@@ -788,7 +792,18 @@ def main():
     )
     orchestrator.run()
 
-    if orchestrator.had_failures() or archive_failed:
+    scrape_failed = orchestrator.had_failures()
+    if archive_failed:
+        # Name each part, so a failed archive pull is not read as a failed scrape.
+        _log(
+            "⚠️ Headcount Canada archive download failed (see its log above); "
+            + (
+                "the database scrape also had failures."
+                if scrape_failed
+                else "the database scrape itself finished without failures."
+            )
+        )
+    if scrape_failed or archive_failed:
         # Not 1: a crash exits 1, and scrape:prod only carries on after this.
         sys.exit(PARTIAL_FAILURE_EXIT)
 

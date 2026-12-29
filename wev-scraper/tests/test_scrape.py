@@ -539,6 +539,8 @@ def test_main_refuses_production(mock_orch_class, mock_init, monkeypatch, argv):
         (["--env", "staging"], 0),
         (["--source", "mac"], 0),
         (["--apis"], 0),
+        # A capped test run leaves the archive alone: the pull has no limit of its own.
+        (["--max-jobs", "5"], 0),
     ],
 )
 def test_main_updates_headcount_archive_on_local_scrapes(mock_orch_class, mock_init, monkeypatch, argv, downloads):
@@ -592,8 +594,32 @@ def test_main_reports_archive_failure_as_partial(mock_orch_class, mock_init):
         patch.dict("os.environ"),
         patch("sys.argv", ["scrape.py"]),
         patch("scrape.run_headcount_canada_download", return_value=1),
+        patch("scrape._log") as log,
         pytest.raises(SystemExit) as exc,
     ):
         main()
     assert exc.value.code == PARTIAL_FAILURE_EXIT
     mock_orch_class.return_value.run.assert_called_once()
+    messages = " ".join(str(call.args[0]) for call in log.call_args_list)
+    assert "archive download failed" in messages
+    assert "database scrape itself finished without failures" in messages
+
+
+@patch("scrape.initialize_runtime_env")
+@patch("scrape.ScraperOrchestrator")
+def test_main_names_both_failures_when_archive_and_scrape_fail(mock_orch_class, mock_init):
+    """When both parts fail, the closing line says so instead of blaming only the archive."""
+    from scrape import PARTIAL_FAILURE_EXIT
+
+    mock_orch_class.return_value.had_failures.return_value = True
+    with (
+        patch.dict("os.environ"),
+        patch("sys.argv", ["scrape.py"]),
+        patch("scrape.run_headcount_canada_download", return_value=1),
+        patch("scrape._log") as log,
+        pytest.raises(SystemExit) as exc,
+    ):
+        main()
+    assert exc.value.code == PARTIAL_FAILURE_EXIT
+    messages = " ".join(str(call.args[0]) for call in log.call_args_list)
+    assert "the database scrape also had failures" in messages
