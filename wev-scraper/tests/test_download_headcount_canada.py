@@ -16,13 +16,17 @@ from scripts.download_headcount_canada import (
     EXPORT_INCLUDE,
     LIST_INCLUDE,
     HeadcountClient,
+    backfill_full_records,
     baseline_jobs_path,
     collect_known_job_ids,
     download_canada_jobs,
     first_seen_window,
     is_full_headcount_record,
+    iter_export_jobs,
+    load_state,
     jobs_missing_source_data,
     load_dropped_job_ids,
+    load_incomplete_job_ids,
     merge_refreshed_jobs,
     normalize_baseline_archive,
     plan_refresh_windows,
@@ -670,3 +674,143 @@ def test_dry_run_counts_without_export(tmp_path: Path, monkeypatch):
     assert summary["count"] == 12
     client.fetch_jobs.assert_not_called()
     assert not (tmp_path / "headcount-canada" / "state.json").exists()
+
+
+def test_export_files_with_the_same_part_number_are_both_kept(tmp_path: Path, monkeypatch):
+    """Two file entries that share an "n" are saved side by side, not one over the other."""
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "jc_live_.test")
+    first_id = "11111111-1111-4111-8111-111111111111"
+    second_id = "22222222-2222-4222-8222-222222222222"
+    export = {
+        "export_id": "exp-1",
+        "status": "completed",
+        "record_count": 2,
+        "files": [
+            {"n": 1, "url": "https://files.example-storage.com/exp-1/a.jsonl.gz"},
+            {"n": 1, "url": "https://files.example-storage.com/exp-1/b.jsonl.gz"},
+        ],
+    }
+    first = _response(200)
+    first.iter_content.return_value = [gzip.compress((json.dumps(_full_job(first_id)) + "\n").encode())]
+    second = _response(200)
+    second.iter_content.return_value = [gzip.compress((json.dumps(_full_job(second_id)) + "\n").encode())]
+    session = MagicMock()
+    session.request.side_effect = [_response(201, export), first, second]
+    client = HeadcountClient(session=session)
+
+    files = client.export_jobs(first_seen_since=BASELINE_FIRST_SEEN, first_seen_until=None, dest_dir=tmp_path)
+
+    assert len(set(files)) == 2
+    saved = {row["job_id"] for path in files for row in _read_jsonl_gz(path)}
+    assert saved == {first_id, second_id}
+
+
+def test_fresh_archive_backfill_replaces_short_nov_30_copies(tmp_path: Path):
+    """A rebuilt archive lists its short Nov 30 rows, and the backfill swaps in the full copies."""
+    short_id = "33333333-3333-4333-8333-333333333333"
+    full_id = "11111111-1111-4111-8111-111111111111"
+    extra_id = "44444444-4444-4444-8444-444444444444"
+    with zipfile.ZipFile(tmp_path / "headcount-labs-nov-30.zip", "w") as archive:
+        archive.writestr(
+            "November 30/qc-all-jobs.json",
+            json.dumps(
+                [
+                    {"job_id": short_id, "job_title": "Ingenieur", "description": "Role", "state": "QC"},
+                    _full_job(full_id),
+                ]
+            ),
+        )
+    normalize_baseline_archive(tmp_path)
+    assert load_incomplete_job_ids(tmp_path) == {short_id}
+
+    def fake_fetch(*, dest_dir, state, **_kwargs):
+        if state != "QC":
+            return []
+        target = dest_dir / "jobs-1.jsonl.gz"
+        _write_jsonl_gz(target, [_full_job(short_id, "Ingenieur"), _full_job(extra_id, "Brand new")])
+        return [target]
+
+    client = MagicMock()
+    client.count_jobs.return_value = (2, 100000)
+    client.fetch_jobs.side_effect = fake_fetch
+    known = collect_known_job_ids(tmp_path)
+
+    summary = backfill_full_records(data_dir=tmp_path, client=client, known=known)
+
+    baseline = {row["job_id"]: row for row in _read_jsonl_gz(baseline_jobs_path(tmp_path))}
+    assert is_full_headcount_record(baseline[short_id])
+    assert baseline[short_id]["title"]["value"] == "Ingenieur"
+    assert summary["kept"] == 1
+    assert summary["remaining_incomplete"] == 0
+    assert load_incomplete_job_ids(tmp_path) == set()
+    assert extra_id in collect_known_job_ids(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "line",
+    ['["not", "a", "job"]', '"just text"', '{"title": {"state": "known", "value": "No id"}}', '{"job_id": "  "}'],
+)
+def test_export_rows_that_are_not_jobs_fail_the_pull(tmp_path: Path, line):
+    """A row that reads fine but is not a usable job stops the pull, like a damaged row."""
+    path = tmp_path / "jobs-1.jsonl.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(json.dumps(_full_job("11111111-1111-4111-8111-111111111111")) + "\n")
+        handle.write(line + "\n")
+
+    with pytest.raises(ValueError):
+        list(iter_export_jobs([path]))
+
+
+def test_list_pagination_fails_on_a_row_that_is_not_a_job(tmp_path: Path, monkeypatch):
+    """The list fallback refuses a page row that is not a job object instead of dropping it."""
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "jc_live_.test")
+    session = MagicMock()
+    session.request.return_value = _response(200, {"data": ["oops"], "next_cursor": None})
+    client = HeadcountClient(session=session)
+
+    with pytest.raises(RuntimeError, match="not a job"):
+        client.list_jobs(first_seen_since=BASELINE_FIRST_SEEN, first_seen_until=None, dest_dir=tmp_path)
+
+
+def test_failed_window_keeps_earlier_windows_and_resumes_after_them(tmp_path: Path, monkeypatch):
+    """Windows saved before a failure stay saved, and the next pull starts where they ended."""
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "jc_live_.test")
+    first_id = "11111111-1111-4111-8111-111111111111"
+    second_id = "22222222-2222-4222-8222-222222222222"
+    windows = [
+        (BASELINE_FIRST_SEEN, "2026-12-10T00:00:00Z", 1),
+        ("2026-12-10T00:00:00Z", "2026-12-20T00:00:00Z", 1),
+    ]
+    monkeypatch.setattr(
+        "scripts.download_headcount_canada.plan_export_windows", lambda *_a, **_k: list(windows)
+    )
+    calls: list[str] = []
+
+    def fetch(*, first_seen_since, first_seen_until, dest_dir, **_kwargs):
+        calls.append(first_seen_since)
+        if first_seen_since == "2026-12-10T00:00:00Z" and len(calls) == 2:
+            raise RuntimeError("Headcount export failed: boom")
+        target = dest_dir / "jobs-1.jsonl.gz"
+        job_id = first_id if first_seen_since == BASELINE_FIRST_SEEN else second_id
+        _write_jsonl_gz(target, [_full_job(job_id)])
+        return [target]
+
+    client = MagicMock()
+    client.count_jobs.return_value = (2, 100000)
+    client.fetch_jobs.side_effect = fetch
+    started = datetime(2026, 12, 25, 8, 0, tzinfo=timezone.utc)
+
+    with pytest.raises(RuntimeError, match="boom"):
+        download_canada_jobs(data_dir=tmp_path, client=client, now=started)
+
+    assert first_id in collect_known_job_ids(tmp_path)
+    assert load_state(tmp_path)["last_pull_started_at"] == "2026-12-10T00:00:00Z"
+    assert "last_pull_completed_at" not in load_state(tmp_path)
+
+    windows[:] = [("2026-12-10T00:00:00Z", "2026-12-20T00:00:00Z", 1)]
+    summary = download_canada_jobs(data_dir=tmp_path, client=client, now=started)
+
+    assert client.count_jobs.call_args_list[-1].kwargs["first_seen_since"] == "2026-12-10T00:00:00Z"
+    assert calls == [BASELINE_FIRST_SEEN, "2026-12-10T00:00:00Z", "2026-12-10T00:00:00Z"]
+    assert summary["kept"] == 1
+    assert load_state(tmp_path)["last_pull_started_at"] == "2026-12-25T08:00:00Z"

@@ -49,8 +49,11 @@ export function toSourceBrand(sourceName: string | null | undefined): string | n
 
 /** `sources.name` to `sources.slug`, the short name used by `npm run scrape:local -- --source`. */
 const SOURCE_SHORT_NAMES: Readonly<Record<string, string>> = {
-  'Ma Communauté (emplois)': 'macb',
-  'Ma Communauté (bénévolat)': 'mac',
+  // The local seed stores "Ma Communauté Emplois" / "Bénévolat"; the scraper also knows the bracketed names.
+  'Ma Communauté Emplois': 'mac',
+  'Ma Communauté (emplois)': 'mac',
+  'Ma Communauté Bénévolat': 'macb',
+  'Ma Communauté (bénévolat)': 'macb',
   'Eco Canada': 'ecocan',
   'ECO Canada': 'ecocan',
   'WorkInNonProfits Jobs': 'winpjobs',

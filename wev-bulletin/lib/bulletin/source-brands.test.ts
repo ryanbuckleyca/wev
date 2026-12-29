@@ -37,7 +37,7 @@ describe('toSourceBrand', () => {
 describe('shortSourceName', () => {
   it('uses the short scrape name, and the full name for a board it does not know', () => {
     expect(shortSourceName('Headcount Labs')).toBe('headcount');
-    expect(shortSourceName('Ma Communauté (emplois)')).toBe('macb');
+    expect(shortSourceName('Ma Communauté (emplois)')).toBe('mac');
     expect(shortSourceName('New Board')).toBe('New Board');
     expect(shortSourceName(null)).toBeNull();
   });
@@ -45,6 +45,13 @@ describe('shortSourceName', () => {
   it('knows the names the local seed uses', () => {
     expect(shortSourceName('ECO Canada')).toBe('ecocan');
     expect(shortSourceName('COCO')).toBe('coco');
+  });
+
+  it('gives Ma Communauté paid jobs mac and volunteer posts macb, as the scraper does', () => {
+    expect(shortSourceName('Ma Communauté Emplois')).toBe('mac');
+    expect(shortSourceName('Ma Communauté (emplois)')).toBe('mac');
+    expect(shortSourceName('Ma Communauté Bénévolat')).toBe('macb');
+    expect(shortSourceName('Ma Communauté (bénévolat)')).toBe('macb');
   });
 
   it('keeps names that match built-in object keys as plain text', () => {

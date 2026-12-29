@@ -7,7 +7,9 @@ record, including company and posting source_data. Older Nov 30 dump rows
 are kept even when that dump saved a reduced schema.
 
 The first pull asks for Canada jobs first seen since Nov 30. After a
-successful run, the next pull starts at that run's start time. Jobs whose
+successful run, the next pull starts at that run's start time. A big pull
+is split into windows, each saved as it lands; if a later window fails, the
+next pull starts where the last saved window ended. Jobs whose
 job_id is already on disk are not saved again. Jobs with no description,
 or whose description is ``extraction_failed``, ``source_omitted``, or
 ``UNAVAILABLE``, are dropped and not saved. If Headcount reports no jobs
@@ -283,6 +285,8 @@ def iter_jobs_from_text_stream(
         for item in iter_json_array(text_fp):
             if isinstance(item, dict):
                 yield item
+            elif strict:
+                raise ValueError("Export array holds a value that is not a job object")
         return
     for line in text_fp:
         line = line.strip()
@@ -296,6 +300,8 @@ def iter_jobs_from_text_stream(
             continue
         if isinstance(record, dict):
             yield record
+        elif strict:
+            raise ValueError(f"Export row is not a job object: {line[:80]}")
 
 
 def _is_json_array_name(name: str) -> bool:
@@ -443,6 +449,7 @@ def normalize_baseline_archive(data_dir: Path) -> Path | None:
     jobs_dir(data_dir).mkdir(parents=True, exist_ok=True)
     tmp_path = _tmp_path(out_path)
     written: set[str] = set()
+    incomplete: set[str] = set()
     sequence = 0
     with gzip.open(tmp_path, "wt", encoding="utf-8") as handle:
         for source in sources:
@@ -459,8 +466,12 @@ def normalize_baseline_archive(data_dir: Path) -> Path | None:
                 stored["job_id"] = job_id
                 handle.write(json.dumps(stored, ensure_ascii=False) + "\n")
                 written.add(job_id)
+                if not is_full_headcount_record(stored):
+                    incomplete.add(job_id)
                 sequence += 1
     tmp_path.replace(out_path)
+    # The full-record backfill reads this list to fetch the short copies again in full.
+    write_incomplete_job_ids(data_dir, incomplete)
     known = set()
     if known_ids_path(data_dir).exists():
         known = {
@@ -745,12 +756,13 @@ class HeadcountClient:
             raise RuntimeError(
                 f"Headcount export {export_id} lists {job.get('record_count')} records but no files"
             )
-        for item in parts:
+        for position, item in enumerate(parts, start=1):
             url = item.get("url")
             number = item.get("n")
             if not url or number is None:
                 raise RuntimeError(f"Headcount export {export_id} has an incomplete file entry: {item}")
-            out_path = dest_dir / f"jobs-{number}.jsonl.gz"
+            # Named by position, not by "n": two entries with the same n must not overwrite each other.
+            out_path = dest_dir / f"jobs-{position}.jsonl.gz"
             download = self._request("GET", url, stream=True)
             if not download.ok:
                 raise RuntimeError(
@@ -808,9 +820,10 @@ class HeadcountClient:
                 payload = response.json()
                 rows = payload.get("data") or []
                 for record in rows:
-                    if isinstance(record, dict):
-                        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-                        written += 1
+                    if not isinstance(record, dict):
+                        raise RuntimeError(f"Headcount list returned a row that is not a job: {record!r}")
+                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    written += 1
                 cursor = payload.get("next_cursor")
                 _log(f"Listed {written} Headcount jobs so far")
                 if not cursor:
@@ -849,9 +862,16 @@ class HeadcountClient:
 
 
 def iter_export_jobs(paths: Iterable[Path]) -> Iterable[dict[str, Any]]:
-    """Yield job objects from downloaded export JSONL files."""
+    """Yield job objects from downloaded export JSONL files.
+
+    A row that is not a job, or has no job_id, fails the pull like a damaged
+    row: skipping it would move the checkpoint past a job never saved.
+    """
     for path in paths:
-        yield from iter_jobs_from_path(path, strict=True)
+        for record in iter_jobs_from_path(path, strict=True):
+            if not str(record.get("job_id") or "").strip():
+                raise ValueError(f"Export row in {path.name} has no job_id")
+            yield record
 
 
 def save_new_jobs(
@@ -1189,6 +1209,19 @@ def plan_export_windows(
     return planned
 
 
+def incomplete_job_ids_in_archive(data_dir: Path, candidates: set[str]) -> set[str]:
+    """Return the candidate job_ids whose archived copy is still not a full record."""
+    if not candidates:
+        return set()
+    still: set[str] = set()
+    for path in iter_canonical_job_files(data_dir):
+        for record in iter_jobs_from_path(path):
+            job_id = str(record.get("job_id") or "").strip().lower()
+            if job_id in candidates and not is_full_headcount_record(record):
+                still.add(job_id)
+    return still
+
+
 def backfill_full_records(
     *,
     data_dir: Path,
@@ -1241,17 +1274,25 @@ def backfill_full_records(
                 dest_dir=Path(tmp),
                 state=province,
             )
+            records = list(iter_export_jobs(files))
+            # The short copies are already known, so save_new_jobs skips them:
+            # put the full copy in their place first.
+            replaced, _seen = merge_refreshed_jobs(data_dir, records)
             kept, skipped = save_new_jobs(
-                iter_export_jobs(files),
+                records,
                 known=known,
                 out_path=jobs_path,
                 dropped=dropped_ids,
             )
         write_known_job_ids(data_dir, known)
         write_dropped_job_ids(data_dir, dropped_ids)
-        write_incomplete_job_ids(data_dir, incomplete - known)
+        remaining_incomplete = incomplete_job_ids_in_archive(data_dir, incomplete)
+        write_incomplete_job_ids(data_dir, remaining_incomplete)
         kept_total += kept
-        _log(f"Saved {kept} full {province} records ({skipped} already had a full copy)")
+        _log(
+            f"Saved {kept} full {province} records and updated {replaced} archived copies "
+            f"({skipped} skipped)"
+        )
 
     if dry_run:
         summary["kept"] = 0
@@ -1259,7 +1300,7 @@ def backfill_full_records(
 
     write_known_job_ids(data_dir, known)
     write_dropped_job_ids(data_dir, dropped_ids)
-    remaining_incomplete = incomplete - known
+    remaining_incomplete = incomplete_job_ids_in_archive(data_dir, incomplete)
     write_incomplete_job_ids(data_dir, remaining_incomplete)
     state.update(
         {
@@ -1376,32 +1417,44 @@ def download_canada_jobs(
         return summary
 
     pull_stamp = started.strftime("%Y%m%dT%H%M%SZ")
-    jobs_path = _unused_path(jobs_dir(data_dir) / f"{pull_stamp}-canada.jsonl.gz")
     _log(f"Exporting {planned_total} Canada jobs since {first_seen_since}")
-    with tempfile.TemporaryDirectory(prefix="headcount-canada-") as tmp:
-        raw_dir = Path(tmp)
-        files: list[Path] = []
-        for index, (window_since, window_until, window_count) in enumerate(windows, start=1):
-            _log(
-                f"Export window {index}/{len(windows)}: {window_count} jobs "
-                f"from {window_since}"
-                + (f" until {window_until}" if window_until else "")
-            )
-            files.extend(
-                client.fetch_jobs(
-                    first_seen_since=window_since,
-                    first_seen_until=window_until,
-                    dest_dir=raw_dir / f"window-{index}",
-                )
-            )
-        kept, skipped = save_new_jobs(
-            iter_export_jobs(files),
-            known=known,
-            out_path=jobs_path,
-            dropped=dropped,
+    kept = 0
+    skipped = 0
+    saved_paths: list[str] = []
+    for index, (window_since, window_until, window_count) in enumerate(windows, start=1):
+        _log(
+            f"Export window {index}/{len(windows)}: {window_count} jobs "
+            f"from {window_since}"
+            + (f" until {window_until}" if window_until else "")
         )
-    write_known_job_ids(data_dir, known)
-    write_dropped_job_ids(data_dir, dropped)
+        name = f"{pull_stamp}-canada.jsonl.gz" if len(windows) == 1 else (
+            f"{pull_stamp}-canada-part{index}.jsonl.gz"
+        )
+        jobs_path = _unused_path(jobs_dir(data_dir) / name)
+        with tempfile.TemporaryDirectory(prefix="headcount-canada-") as tmp:
+            files = client.fetch_jobs(
+                first_seen_since=window_since,
+                first_seen_until=window_until,
+                dest_dir=Path(tmp),
+            )
+            window_kept, window_skipped = save_new_jobs(
+                iter_export_jobs(files),
+                known=known,
+                out_path=jobs_path,
+                dropped=dropped,
+            )
+        kept += window_kept
+        skipped += window_skipped
+        if window_kept:
+            saved_paths.append(str(jobs_path))
+        write_known_job_ids(data_dir, known)
+        write_dropped_job_ids(data_dir, dropped)
+        if index < len(windows) and window_until:
+            # Saved, so move the checkpoint: if a later window fails, the next
+            # run starts here instead of paying for this window again.
+            checkpoint = min(parse_iso(window_until), started)
+            state["last_pull_started_at"] = isoformat_z(checkpoint)
+            save_state(data_dir, state)
     state.update(
         {
             "last_pull_started_at": isoformat_z(started),
@@ -1417,7 +1470,9 @@ def download_canada_jobs(
         {
             "kept": kept,
             "skipped_known": skipped,
-            "jobs_path": str(jobs_path) if kept else None,
+            # The newest file; jobs_paths lists one per export window that saved jobs.
+            "jobs_path": saved_paths[-1] if saved_paths else None,
+            "jobs_paths": saved_paths,
         }
     )
     _log(f"Saved {kept} new Canada jobs ({skipped} already known)")
