@@ -814,3 +814,43 @@ def test_failed_window_keeps_earlier_windows_and_resumes_after_them(tmp_path: Pa
     assert calls == [BASELINE_FIRST_SEEN, "2026-12-10T00:00:00Z", "2026-12-10T00:00:00Z"]
     assert summary["kept"] == 1
     assert load_state(tmp_path)["last_pull_started_at"] == "2026-12-25T08:00:00Z"
+
+
+def test_backfill_does_not_fetch_a_finished_province_again_after_a_later_failure(tmp_path: Path):
+    """QC's full copies all replace short rows (no new file); NT fails; the rerun skips QC."""
+    short_id = "33333333-3333-4333-8333-333333333333"
+    nt_id = "66666666-6666-4666-8666-666666666666"
+    with zipfile.ZipFile(tmp_path / "headcount-labs-nov-30.zip", "w") as archive:
+        archive.writestr(
+            "November 30/qc-all-jobs.json",
+            json.dumps([{"job_id": short_id, "job_title": "Ingenieur", "description": "Role", "state": "QC"}]),
+        )
+        archive.writestr(
+            "November 30/nt-all-jobs.json",
+            json.dumps([{"job_id": nt_id, "job_title": "Pilot", "description": "Fly", "state": "NT"}]),
+        )
+    normalize_baseline_archive(tmp_path)
+    fetched: list[str] = []
+
+    def fake_fetch(*, dest_dir, state, **_kwargs):
+        fetched.append(state)
+        if state == "NT":
+            raise RuntimeError("Headcount export failed: boom")
+        if state != "QC":
+            return []
+        target = dest_dir / "jobs-1.jsonl.gz"
+        _write_jsonl_gz(target, [_full_job(short_id, "Ingenieur")])
+        return [target]
+
+    client = MagicMock()
+    client.count_jobs.return_value = (1, 100000)
+    client.fetch_jobs.side_effect = fake_fetch
+
+    with pytest.raises(RuntimeError, match="boom"):
+        backfill_full_records(data_dir=tmp_path, client=client, known=collect_known_job_ids(tmp_path))
+    assert not list((tmp_path / "headcount-canada" / "jobs").glob("*-qc-full.jsonl.gz"))
+
+    client.fetch_jobs.side_effect = lambda **kwargs: fetched.append(kwargs["state"]) or []
+    backfill_full_records(data_dir=tmp_path, client=client, known=collect_known_job_ids(tmp_path))
+
+    assert fetched == ["QC", "NT", "NT", "PE"]

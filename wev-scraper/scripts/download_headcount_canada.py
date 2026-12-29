@@ -1246,6 +1246,9 @@ def backfill_full_records(
     kept_total = 0
     stamp = utc_now().strftime("%Y%m%dT%H%M%SZ")
     for province in BACKFILL_STATES:
+        if province in state.get("full_record_backfill_done", []):
+            _log(f"Skipping {province} full-record backfill; it already finished")
+            continue
         existing = sorted(jobs_dir(data_dir).glob(f"*-{province.lower()}-full.jsonl.gz"))
         if existing:
             _log(f"Skipping {province} full-record backfill; {existing[-1].name} already exists")
@@ -1288,6 +1291,10 @@ def backfill_full_records(
         write_dropped_job_ids(data_dir, dropped_ids)
         remaining_incomplete = incomplete_job_ids_in_archive(data_dir, incomplete)
         write_incomplete_job_ids(data_dir, remaining_incomplete)
+        # A province whose jobs all replaced short copies writes no file, so
+        # record it here: a later failure must not make it be fetched again.
+        state.setdefault("full_record_backfill_done", []).append(province)
+        save_state(data_dir, state)
         kept_total += kept
         _log(
             f"Saved {kept} full {province} records and updated {replaced} archived copies "
