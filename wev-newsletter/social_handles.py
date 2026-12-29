@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from llm.tavily_grounding import fetch_tavily_pages
@@ -201,9 +200,47 @@ class HandleCache:
         row = {"name_key": compact(name), "name": name, **fields}
         return self._table().upsert(row, on_conflict="name_key").execute().data[0]
 
-    def mark_tagged(self, names: list[str], platform: str) -> None:
-        if names:
-            now = datetime.now(timezone.utc).isoformat()
-            self._table().update({f"{platform}_tagged_at": now}).in_(
-                "name_key", [compact(n) for n in names]
-            ).execute()
+    def save_search(
+        self, name: str, before: dict | None, profiles: dict, **fields
+    ) -> tuple[dict, list[str]]:
+        """Save a search's profiles without losing a change made while it ran.
+
+        A platform is only written if it still holds what *before* read, so a
+        ``--set`` that finished during the search is kept. Returns the saved row
+        and the platforms kept that way.
+        """
+        short = compact(name)
+        first = {"name_key": short, "name": name}
+        self._table().upsert(first, on_conflict="name_key", ignore_duplicates=True).execute()
+        kept = []
+        for platform, value in profiles.items():
+            old = (before or {}).get(platform)
+            if value == old:
+                continue
+            # The old profile's tag date is not the new one's; a profile that was
+            # tagged gets it back when earlier drafts are counted.
+            query = self._table().update({platform: value, f"{platform}_tagged_at": None})
+            query = query.eq("name_key", short)
+            query = query.is_(platform, "null") if old is None else query.eq(platform, old)
+            if not query.execute().data:
+                kept.append(platform)
+        row = self._table().update(fields).eq("name_key", short).execute().data[0]
+        return row, kept
+
+    def mark_tagged(
+        self, platform: str, post_date: str, *, urls: list[str] = (), names: list[str] = ()
+    ) -> None:
+        """Record that an issue posted on *post_date* tagged these profiles.
+
+        Each profile keeps the date of the latest issue that tagged it, so
+        counting the same draft again changes nothing. *names* is for drafts
+        written before profiles were recorded.
+        """
+        column = f"{platform}_tagged_at"
+        for field, values in ((platform, list(urls)), ("name_key", [compact(n) for n in names])):
+            if not values:
+                continue
+            for stale in ("never", "older"):
+                query = self._table().update({column: post_date}).in_(field, values)
+                query = query.is_(column, "null") if stale == "never" else query.lt(column, post_date)
+                query.execute()

@@ -10,7 +10,7 @@ in the main local database (social_handles).
     wev-scraper/venv/bin/python wev-newsletter/newsletter_social.py --set "Name" instagram=@handle
 
 Drafting an issue counts the tags of earlier issues' drafts as posted, so
-those handles give way to new ones when a platform's limit is reached.
+those profiles give way to new ones when a platform's limit is reached.
 
 Drafts and a review list of every profile are written to
 wev-newsletter/drafts/<slug>/. Check that list before posting.
@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -301,41 +302,84 @@ def fetch_post(url: str) -> tuple[dict, str]:
     return resp.json(), slug
 
 
+def _host(url: str | None) -> str | None:
+    return (urlparse(url or "").hostname or "").removeprefix("www.") or None
+
+
+def other_subject(checked: dict | None, subject: dict) -> str | None:
+    """Why a saved profile was checked for someone else, or None when it may be reused.
+
+    The same organization record settles it; otherwise an artist is not an
+    organization, and two different websites are two different subjects.
+    """
+    if not checked:  # saved before this was recorded, or set by hand
+        return None
+    ids = (checked.get("organization_id"), subject["organization_id"])
+    if all(ids):
+        return None if ids[0] == ids[1] else f"organization #{ids[0]}"
+    if checked.get("kind") != subject["kind"]:
+        return f"an {checked.get('kind')}"
+    sites = (checked.get("website"), subject["website"])
+    if all(sites) and sites[0] != sites[1]:
+        return sites[0]
+    return None
+
+
 def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
     """The cached row for a mention, searching only when there is none."""
     row = cache.get(mention.name)
-    if row and row.get("searched_at") and not refresh:
-        return row
     matches = orgs.find_by_name(mention.name)
     org = matches[0] if len(matches) == 1 else {}
     website = org.get("website") or mention.website
+    is_artist = mention.is_artist and not org
+    subject = {
+        "kind": "artist" if is_artist else "organization",
+        "organization_id": org.get("id"),
+        "website": _host(website),
+    }
+    other = other_subject((row or {}).get("checked_for"), subject)
+    if row and row.get("searched_at") and not refresh:
+        if not other:
+            return row
+        # Same short name, someone else: a wrong tag is worse than none.
+        return {
+            **row,
+            **{p: None for p in PLATFORMS},
+            "conflict": f"saved for {other}, not this one;"
+            f' run with --refresh "{mention.name}" to search for this one',
+        }
     location = mention.location or org.get("location")
     town = re.split(r"[,/(]", location)[-1 if "/" in location else 0].strip() if location else ""
     work = mention.context[:120] if mention.is_artist else ""
-    host = (urlparse(website or "").hostname or "").removeprefix("www.")
     print(f"  searching: {mention.name}")
     found = find_profiles(
         mention.name,
-        context=" ".join(p for p in (work, town, host) if p),
-        is_artist=mention.is_artist and not org,
+        context=" ".join(p for p in (work, town, subject["website"]) if p),
+        is_artist=is_artist,
         website=website,
         hints=[town, mention.work],
     )
     # A stored profile (entered by hand or imported) wins, unless a refresh
-    # finds a new one.
+    # finds a new one. Another subject's profiles are not carried over.
     # "" means "none", set by hand: it stays even through a refresh.
+    prior = {} if other else (row or {})
     found = {
-        p: "" if (row or {}).get(p) == "" else (url if refresh else None) or (row or {}).get(p) or url
+        p: "" if prior.get(p) == "" else (url if refresh else None) or prior.get(p) or url
         for p, url in found.items()
     }
-    return cache.save(
+    saved, kept = cache.save_search(
         mention.name,
+        row,
+        found,
         # No single match this time (none, or one per location) keeps the
         # organization the name was linked to before.
-        organization_id=org.get("id") or (row or {}).get("organization_id"),
+        organization_id=org.get("id") or (None if other else (row or {}).get("organization_id")),
         searched_at=datetime.now(timezone.utc).isoformat(),
-        **found,
+        checked_for=subject,
     )
+    for platform in kept:
+        print(f"  kept your change to {platform} for {mention.name}, made during the search")
+    return saved
 
 
 def set_handles(cache: HandleCache, name: str, pairs: list[str]) -> None:
@@ -354,48 +398,147 @@ def set_handles(cache: HandleCache, name: str, pairs: list[str]) -> None:
         if not found:
             sys.exit(f"Not a {platform} profile link: {value}")
         fields[platform] = found[0]
+    before = cache.get(name) or {}
+    for platform in [p for p in PLATFORMS if p in fields]:
+        if fields[platform] != before.get(platform):
+            # The old profile's tag date is not the new one's.
+            fields[f"{platform}_tagged_at"] = None
     cache.save(name, **fields)
-    print(f"Saved {name}: {fields}")
+    print(f"Saved {name}: { {p: v for p, v in fields.items() if p in PLATFORMS} }")
+
+
+def _manifests() -> list[tuple[Path, dict]]:
+    """Every issue's manifest, leaving out a redraft still being written."""
+    return [
+        (path, json.loads(path.read_text()))
+        for path in sorted(OUT.glob("*/manifest.json"))
+        if not path.parent.name.startswith(".")
+    ]
 
 
 def used_hashtags(slug: str) -> list[str]:
     tags: list[str] = []
-    for path in OUT.glob("*/manifest.json"):
+    for path, manifest in _manifests():
         if path.parent.name != slug:
-            tags += json.loads(path.read_text()).get("hashtags", [])
+            tags += manifest.get("hashtags", [])
     return sorted(set(tags))
 
 
 def earlier_posted(post_date: str) -> list[tuple]:
-    """Earlier issues' drafts not yet counted as posted, as (path, manifest).
+    """Earlier issues' drafts, counted as posted, as (path, manifest).
 
     Only older issues, so redrafting one (or an old one) marks nothing newer.
+    All of them every time: counting is safe to repeat, so the database catches
+    up after a restore or when another checkout's drafts are used.
     """
-    pending = []
-    for path in sorted(OUT.glob("*/manifest.json")):
-        manifest = json.loads(path.read_text())
-        if not manifest.get("marked") and manifest["post_date"] < post_date:
-            pending.append((path, manifest))
-    return pending
+    return [
+        (path, manifest)
+        for path, manifest in _manifests()
+        # Drafts written before profiles were recorded say when they were counted.
+        if manifest["post_date"] < post_date
+        and not (manifest.get("marked") and _legacy(manifest))
+    ]
+
+
+def _legacy(manifest: dict) -> bool:
+    """True for a draft that recorded names (a list), not the profiles tagged."""
+    return any(isinstance(tagged, list) for tagged in manifest["tagged"].values())
 
 
 def apply_earlier_tags(rows: dict[str, dict], pending: list[tuple]) -> None:
-    """Count earlier drafts' tags in memory, so this draft's choice already sees them."""
-    now = datetime.now(timezone.utc).isoformat()
+    """Count earlier drafts' tags in memory, so this draft's choice already sees them.
+
+    A profile is credited, not a name: if a name's profile was corrected since,
+    the new profile has not been tagged.
+    """
     for _, manifest in pending:
-        for platform, keys in manifest["tagged"].items():
-            for key in keys:
-                if compact(key) in rows:
-                    rows[compact(key)][f"{platform}_tagged_at"] = now
+        for platform, tagged in manifest["tagged"].items():
+            for key, row in rows.items():
+                if isinstance(tagged, list):
+                    hit = key in {compact(n) for n in tagged}
+                else:
+                    hit = bool(row.get(platform)) and row.get(platform) in tagged.values()
+                if hit and not row.get(f"{platform}_tagged_at"):
+                    row[f"{platform}_tagged_at"] = manifest["post_date"]
 
 
 def mark_earlier_posted(cache: HandleCache, pending: list[tuple]) -> None:
     """Save earlier drafts' tags, once this draft has been written."""
     for path, manifest in pending:
-        for platform, names in manifest["tagged"].items():
-            cache.mark_tagged(names, platform)
-        path.write_text(json.dumps({**manifest, "marked": True}, indent=2))
-        print(f"Counted as posted: {path.parent.name}")
+        for platform, tagged in manifest["tagged"].items():
+            if isinstance(tagged, list):
+                cache.mark_tagged(platform, manifest["post_date"], names=tagged)
+            else:
+                cache.mark_tagged(platform, manifest["post_date"], urls=list(tagged.values()))
+        if _legacy(manifest):
+            # Its names are counted once: a name's profile may have changed since.
+            path.write_text(json.dumps({**manifest, "marked": True}, indent=2))
+    if pending:
+        print(f"Counted as posted: {len(pending)} earlier draft(s)")
+
+
+def recover_drafts(slug: str = "*") -> None:
+    """Finish or undo a redraft that was interrupted while swapping folders."""
+    for old in OUT.glob(f".{slug}.old"):
+        folder = OUT / old.name[1 : -len(".old")]
+        if folder.exists():
+            shutil.rmtree(old)
+        else:
+            old.rename(folder)
+    for new in OUT.glob(f".{slug}.new"):
+        shutil.rmtree(new)
+
+
+def write_drafts(folder: Path, files: dict[str, str]) -> None:
+    """Replace the folder's drafts as one complete set, never a mix of old and new."""
+    recover_drafts(folder.name)
+    new = folder.with_name(f".{folder.name}.new")
+    old = folder.with_name(f".{folder.name}.old")
+    new.mkdir(parents=True)
+    for name, text in files.items():
+        (new / name).write_text(text)
+    if folder.exists():
+        folder.rename(old)
+    new.rename(folder)
+    if old.exists():
+        shutil.rmtree(old)
+
+
+def review_line(row: dict, platform: str) -> str:
+    if row.get("conflict"):
+        return f"- {platform}: not used, {row['conflict']}"
+    value = row.get(platform)
+    return f"- {platform}: {value or ('none (set by hand)' if value == '' else 'not found')}"
+
+
+def draft_files(
+    post: dict, mentions: list[Mention], rows: dict[str, dict], copy: dict, link: str, photo
+) -> dict[str, str]:
+    """Every file of one draft: the three posts, review.md and manifest.json."""
+    review = [f"# {post['title']}", ""]
+    if not copy["verbatim"]:
+        review += ["**The quote is not word for word from the post. Fix it.**", ""]
+    for mention in mentions:
+        row = rows[compact(mention.name)]
+        review.append(f"## {mention.name} ({mention.section})")
+        review += [review_line(row, p) for p in PLATFORMS]
+        review.append("")
+    files = {}
+    tagged = {}
+    for platform in PLATFORMS:
+        text = build_post(platform, mentions, rows, copy, link, photo)
+        files[f"{platform}.txt"] = text
+        keys = choose_tags(mentions, rows, platform)
+        # The profile tagged, not only the name, is what later issues credit.
+        tagged[platform] = {key: rows[key][platform] for key in sorted(keys)}
+        over = len(text) - LIMITS[platform]["chars"]
+        print(f"{platform}: {len(keys)} tags" + (f", {over} characters too long" if over > 0 else ""))
+    files["review.md"] = "\n".join(review)
+    files["manifest.json"] = json.dumps(
+        {"post_date": post["post_date"], "tagged": tagged, "hashtags": copy["hashtags"]},
+        indent=2,
+    )
+    return files
 
 
 def main() -> None:
@@ -429,7 +572,7 @@ def main() -> None:
 
     post, slug = fetch_post(args.url)
     folder = OUT / slug
-    manifest_path = folder / "manifest.json"
+    recover_drafts()
 
     pending = earlier_posted(post["post_date"])
     mentions, photos, article = parse_post(post["body_html"])
@@ -452,37 +595,8 @@ def main() -> None:
     apply_earlier_tags(rows, pending)
 
     copy = write_copy(post["title"], article, used_hashtags(slug))
-    folder.mkdir(parents=True, exist_ok=True)
-    review = [f"# {post['title']}", ""]
-    if not copy["verbatim"]:
-        review += ["**The quote is not word for word from the post. Fix it.**", ""]
-    for mention in mentions:
-        row = rows[compact(mention.name)]
-        review.append(f"## {mention.name} ({mention.section})")
-        review += [
-            f"- {p}: {row.get(p) or ('none (set by hand)' if row.get(p) == '' else 'not found')}"
-            for p in PLATFORMS
-        ]
-        review.append("")
-    tagged = {}
-    for platform in PLATFORMS:
-        text = build_post(platform, mentions, rows, copy, args.url, photo)
-        (folder / f"{platform}.txt").write_text(text)
-        keys = choose_tags(mentions, rows, platform)
-        tagged[platform] = sorted(keys)
-        over = len(text) - LIMITS[platform]["chars"]
-        print(f"{platform}: {len(keys)} tags" + (f", {over} characters too long" if over > 0 else ""))
-    (folder / "review.md").write_text("\n".join(review))
-    manifest_path.write_text(
-        json.dumps(
-            {
-                "post_date": post["post_date"],
-                "tagged": tagged,
-                "hashtags": copy["hashtags"],
-            },
-            indent=2,
-        )
-    )
+    files = draft_files(post, mentions, rows, copy, args.url, photo)
+    write_drafts(folder, files)
     # Only now that this draft is written do earlier drafts count as posted.
     mark_earlier_posted(cache, pending)
     print(f"\nDrafts in {folder}\nCheck review.md before posting.")

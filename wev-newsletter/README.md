@@ -16,8 +16,16 @@ wev-scraper/venv/bin/python wev-newsletter/newsletter_social.py --set "Name" ins
 wev-scraper/venv/bin/python -m pytest wev-newsletter
 ```
 
-Drafts and `review.md` (every profile found) are written to `drafts/<slug>/`.
-Check it before posting. Drafting a new issue counts the previous one's tags as
-posted. LinkedIn and Facebook only tag a name picked from their dropdown.
+Drafts and `review.md` (every profile found) are written to `drafts/<slug>/`,
+always as one complete set. Check it before posting. Each run counts the
+profiles tagged in earlier issues' drafts as posted, so they give way first
+when there are too many mentions; counting again changes nothing, so the
+database catches up after a restore. LinkedIn and Facebook only tag a name
+picked from their dropdown.
+
+A saved profile records who it was checked for. If `review.md` says one was
+"saved for someone else" (same short name, different organization or website),
+run again with `--refresh "Name"` to search for this one. A `--set` made while
+a draft is searching is kept.
 
 The `social_handles` table is defined in `supabase/migrations/`.
