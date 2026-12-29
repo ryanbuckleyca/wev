@@ -86,7 +86,11 @@ export function inlineCodeRanges(lineText: string): Array<[number, number]> {
     const run = lineText.slice(i, runEnd);
     // The closing run must be exactly as long (no backtick right before or after it).
     let close = -1;
-    for (let j = lineText.indexOf(run, runEnd); j !== -1; j = lineText.indexOf(run, j + 1)) {
+    for (
+      let j = lineText.indexOf(run, runEnd);
+      j !== -1;
+      j = lineText.indexOf(run, j + 1)
+    ) {
       if (lineText[j - 1] !== "`" && lineText[j + run.length] !== "`") {
         close = j;
         break;
@@ -167,7 +171,9 @@ export function checkLinksInContent(
     while ((match = linkRegex.exec(lineText)) !== null) {
       if (inCode(match.index)) {
         // Carry on after the code span, so a link inside it isn't matched piecemeal.
-        const span = codeRanges.find(([start, end]) => match!.index >= start && match!.index < end);
+        const span = codeRanges.find(
+          ([start, end]) => match!.index >= start && match!.index < end,
+        );
         if (span) linkRegex.lastIndex = Math.max(linkRegex.lastIndex, span[1]);
         continue;
       }
