@@ -278,6 +278,33 @@ def test_a_refresh_that_learns_nothing_keeps_the_subject_evidence(monkeypatch):
     assert row["conflict"] and row["instagram"] is None
 
 
+def test_a_refresh_that_finds_a_new_profile_does_not_borrow_the_old_organization(monkeypatch):
+    class TwoOrgs:
+        def find_by_name(self, name):
+            return [{"id": 7}, {"id": 8}]
+
+    class Org7:
+        def find_by_name(self, name):
+            return [{"id": 7, "website": "https://cap.org"}]
+
+    found = {"instagram": "https://www.instagram.com/capquebec/", "linkedin": None, "facebook": None}
+    monkeypatch.setattr(newsletter_social, "find_profiles", lambda name, **kw: found)
+    row = {
+        "name_key": "cap",
+        "name": "CAP",
+        "instagram": "https://www.instagram.com/capcharity/",
+        "organization_id": 7,
+        "searched_at": "2026-12-01",
+        "checked_for": {"kind": "organization", "organization_id": 7, "website": None},
+    }
+    cache = HandleCache(FakeClient([row]))
+    quebec = Mention("CAP", "jobs", website="https://cap-quebec.ca")
+    row = newsletter_social.resolve(quebec, cache, TwoOrgs(), refresh=True)
+    assert row["instagram"] == found["instagram"]
+    row = newsletter_social.resolve(Mention("CAP", "jobs"), cache, Org7(), refresh=False)
+    assert row["conflict"] and row["instagram"] is None
+
+
 def test_website_and_town_must_match_whole():
     from social_handles import mentions_host, mentions_place
 

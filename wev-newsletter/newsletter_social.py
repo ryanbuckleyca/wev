@@ -385,10 +385,11 @@ def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
     }
     # A hand-set profile a refresh replaced is a searched one now.
     by_hand = {p for p in by_hand if found.get(p) == prior.get(p)}
-    if not other:
-        # The same subject: what this search couldn't tell (no single
-        # organization match, no website) keeps what was known before, so
-        # the kept profiles still clash with a different subject later.
+    if not other and all(found.get(p, prior.get(p)) == prior.get(p) for p in PLATFORMS):
+        # The same subject and every profile kept as it was: what this search
+        # couldn't tell (no single organization match, no website) keeps what
+        # was known before, so the kept profiles still clash with a different
+        # subject later. A new profile is only for what this search knew.
         subject = {
             **subject,
             "organization_id": subject["organization_id"] or checked.get("organization_id"),
