@@ -719,3 +719,20 @@ def test_a_set_during_a_refresh_stays_set_by_hand(monkeypatch):
     saved = cache.get("CAP")
     assert saved["instagram"] == "https://www.instagram.com/newhand/"
     assert "instagram" in saved["checked_for"].get("set_by_hand", [])
+
+
+def test_a_legacy_draft_replaced_meanwhile_is_not_overwritten(tmp_path, monkeypatch):
+    from social_handles import HandleCache
+
+    (tmp_path / "old").mkdir()
+    path = tmp_path / "old" / "manifest.json"
+    path.write_text(json.dumps({"post_date": "2026-11-24", "tagged": {"instagram": ["coco"]}}))
+    monkeypatch.setattr(newsletter_social, "OUT", tmp_path)
+    client = FakeClient([{"name_key": "coco", "name": "COCo", "instagram": "x"}])
+    pending = newsletter_social.earlier_posted("2026-12-08")
+    # Another run redrafts that issue while this one searches.
+    redraft = {"post_date": "2026-11-24", "tagged": {"instagram": {"coco": "https://www.instagram.com/coco/"}},
+               "hashtags": ["#new"]}
+    path.write_text(json.dumps(redraft))
+    newsletter_social.mark_earlier_posted(HandleCache(client), pending)
+    assert json.loads(path.read_text()) == redraft

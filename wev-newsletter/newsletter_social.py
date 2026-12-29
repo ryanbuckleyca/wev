@@ -515,7 +515,15 @@ def mark_earlier_posted(cache: HandleCache, pending: list[tuple]) -> None:
                 cache.mark_tagged(platform, manifest["post_date"], urls=list(tagged.values()))
         if _legacy(manifest):
             # Its names are counted once: a name's profile may have changed since.
-            path.write_text(json.dumps({**manifest, "marked": True}, indent=2))
+            # Marked only if no other run replaced it meanwhile (a redraft's
+            # manifest describes its own posts).
+            with drafts_lock():
+                try:
+                    unchanged = json.loads(path.read_text()) == manifest
+                except (FileNotFoundError, json.JSONDecodeError):
+                    unchanged = False
+                if unchanged:
+                    path.write_text(json.dumps({**manifest, "marked": True}, indent=2))
     if pending:
         print(f"Counted as posted: {len(pending)} earlier draft(s)")
 
@@ -639,6 +647,7 @@ def main() -> None:
         recover_drafts()
         # Read earlier drafts while no other run is swapping one of them.
         pending = earlier_posted(post["post_date"])
+        hashtags = used_hashtags(slug)
     mentions, photos, article = parse_post(post["body_html"])
     photo = choose_photo(photos, args.photo)
     dropped = {compact(n) for n in args.drop}
@@ -655,7 +664,7 @@ def main() -> None:
     rows = resolve_all(mentions, cache, orgs, refresh)
     apply_earlier_tags(rows, pending)
 
-    copy = write_copy(post["title"], article, used_hashtags(slug))
+    copy = write_copy(post["title"], article, hashtags)
     files = draft_files(post, mentions, rows, copy, args.url, photo)
     write_drafts(folder, files)
     # Only now that this draft is written do earlier drafts count as posted.
