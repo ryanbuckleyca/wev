@@ -169,6 +169,16 @@ export function checkLinksInContent(
     linkRegex.lastIndex = 0;
 
     while ((match = linkRegex.exec(lineText)) !== null) {
+      // A code span that opens inside the link text binds first, so it isn't a
+      // link. (Backticks in the target are part of the target.)
+      const textEnd = match.index + match[0].indexOf("](");
+      const codeInside = codeRanges.find(
+        ([start]) => start > match!.index && start < textEnd,
+      );
+      if (codeInside && !inCode(match.index)) {
+        linkRegex.lastIndex = codeInside[1];
+        continue;
+      }
       if (inCode(match.index)) {
         // Carry on after the code span: a real link may follow it on the same line.
         const span = codeRanges.find(

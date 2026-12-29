@@ -248,6 +248,8 @@ test("checkLinksInContent: reads links as written around inline code", () => {
     "\\` [real](./missing-real.md) \\`",
     // A "[" inside code doesn't swallow the real link after it.
     "Use `[x` then [after](./missing-after.md).",
+    // Not a link: the code span opened in the text binds first.
+    "[a `b](./missing-inside-code.md)` d",
   ].join("\n");
 
   const results = checkLinksInContent(content, "/repo/docs/test.md", "/repo");

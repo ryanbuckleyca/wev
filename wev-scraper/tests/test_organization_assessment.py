@@ -3251,6 +3251,11 @@ def test_a_shortened_third_must_have_still_counts():
         "Participatory governance: absence of evidence",
         "Participatory governance \u2014 evidence lacking",
         "Participatory governance: no, not evident",
+        "Participatory governance: unclear whether members vote",
+        "Impact described intentionally: unclear whether impact is measured",
+        "Participatory governance: unknown how decisions are made",
+        "Participatory governance: lacks a board",
+        "Mission reinvestment: surplus goes to shareholders, not evidenced",
     ],
 )
 def test_a_label_saying_a_criterion_is_not_met_is_dropped(label):
@@ -3272,6 +3277,7 @@ def test_a_nonprofit_mention_is_not_read_as_not_met():
         "Mission reinvestment - surplus goes to people/community/mission, not private shareholders",
         "Mission reinvestment, not private shareholders",
         "Solidarity-driven culture - not as afterthought or greenwashing",
+        "Impact described intentionally - not just marketing but clearly described in mission",
     ],
 )
 def test_a_met_criterion_whose_explanation_has_a_not_is_kept(label):

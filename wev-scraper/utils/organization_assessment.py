@@ -2661,9 +2661,15 @@ _DENIAL_START = (
     r"|unable\s+to|nothing|absence\s+of|lack\s+of|lacking)"
 )
 _DENIAL = re.compile(
-    rf"^(?:{_DENIAL_START}(?:\s+[\w'/-]+){{0,3}}?\s+{_EVIDENCE_WORDS}\b"
+    rf"^(?:{_DENIAL_START}(?:\s+[\w'/-]+)?\s+{_EVIDENCE_WORDS}\b"
     rf"|{_NEGATION}\W*$|unconfirmed\b|unverified\b|n/?a\b"
     r"|.*\b(?:lacking|missing|absent)\W*$)"
+)
+
+
+_UNSURE = re.compile(
+    r"\b(?:unclear|unknown|unproven|lacks?|lacking|absent|missing|unconfirmed|unverified)\b"
+    r"|\bnot\s+(?:evident|evidenced|found|met|shown|demonstrated|documented|confirmed|verified)\b"
 )
 
 
@@ -2684,7 +2690,11 @@ def _says_not_met(label: str) -> bool:
         return False
     # "no, not evident" is the same denial as "not evident".
     explanation = re.sub(r"^no\s*[,;]\s*", "", parts[1].strip(" )"))
-    return bool(_DENIAL.match(explanation)) or explanation in {"no", "none"}
+    if _DENIAL.match(explanation) or explanation in {"no", "none"}:
+        return True
+    # Words that only ever mean "not met", anywhere in the explanation:
+    # "unclear whether members vote", "lacks a board", "…, not evidenced".
+    return bool(_UNSURE.search(explanation))
 
 
 def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
