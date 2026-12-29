@@ -170,12 +170,13 @@ select is(
 -- removed by hand at the end.
 create extension if not exists dblink;
 
+-- Local and CI test databases use the user's own name as its password.
 select dblink_connect('pgtap330a', format(
-  'host=%s port=%s dbname=%s user=postgres password=postgres',
-  host(inet_server_addr()), inet_server_port(), current_database()));
+  'host=%s port=%s dbname=%s user=%s password=%s',
+  host(inet_server_addr()), inet_server_port(), current_database(), current_user, current_user));
 select dblink_connect('pgtap330b', format(
-  'host=%s port=%s dbname=%s user=postgres password=postgres',
-  host(inet_server_addr()), inet_server_port(), current_database()));
+  'host=%s port=%s dbname=%s user=%s password=%s',
+  host(inet_server_addr()), inet_server_port(), current_database(), current_user, current_user));
 
 -- A run that stopped part-way may have left these.
 select dblink_exec('pgtap330a', $q$
