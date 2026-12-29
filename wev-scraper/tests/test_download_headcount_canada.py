@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,7 @@ from scripts.download_headcount_canada import (
     first_seen_window,
     is_full_headcount_record,
     iter_export_jobs,
+    jobs_dir,
     jobs_missing_source_data,
     load_dropped_job_ids,
     load_incomplete_job_ids,
@@ -753,6 +755,18 @@ def test_fresh_archive_backfill_replaces_short_nov_30_copies(tmp_path: Path):
     state = load_state(tmp_path)
     assert "full_record_backfill_completed_at" not in state
     assert "full_record_backfill_done" not in state
+
+    # The first run's QC file predates the rebuild, so QC is fetched again.
+    qc_files = list(jobs_dir(tmp_path).glob("*-qc-full.jsonl.gz"))
+    assert qc_files
+    for path in qc_files:
+        os.utime(path, (1, 1))
+    client.fetch_jobs.reset_mock()
+    summary = backfill_full_records(data_dir=tmp_path, client=client, known=collect_known_job_ids(tmp_path))
+    assert any(call.kwargs.get("state") == "QC" for call in client.fetch_jobs.call_args_list)
+    baseline = {row["job_id"]: row for row in _read_jsonl_gz(baseline_jobs_path(tmp_path))}
+    assert is_full_headcount_record(baseline[short_id])
+    assert load_incomplete_job_ids(tmp_path) == set()
 
 
 @pytest.mark.parametrize(

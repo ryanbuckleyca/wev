@@ -1256,7 +1256,16 @@ def backfill_full_records(
         if province in state.get("full_record_backfill_done", []):
             _log(f"Skipping {province} full-record backfill; it already finished")
             continue
-        existing = sorted(jobs_dir(data_dir).glob(f"*-{province.lower()}-full.jsonl.gz"))
+        # A file from a run that stopped before recording the province. One
+        # older than the baseline predates a rebuild, which brought the short
+        # copies back, so the province is fetched again.
+        baseline = baseline_jobs_path(data_dir)
+        baseline_mtime = baseline.stat().st_mtime if baseline.exists() else 0
+        existing = sorted(
+            path
+            for path in jobs_dir(data_dir).glob(f"*-{province.lower()}-full.jsonl.gz")
+            if path.stat().st_mtime >= baseline_mtime
+        )
         if existing:
             _log(f"Skipping {province} full-record backfill; {existing[-1].name} already exists")
             continue
