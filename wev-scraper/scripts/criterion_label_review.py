@@ -49,11 +49,14 @@ VERDICT_RE = re.compile(r"^- (met|not met|\?): (.+)$")
 def labels_to_confirm(sse_details: dict | None) -> list[str]:
     """The labels recorded as to confirm in an employer's stored flags."""
     flags = (sse_details or {}).get("flags") or []
-    return [
-        f[len(CRITERION_TO_CONFIRM_FLAG):]
+    # One line per label, spaces and line breaks collapsed, so a verdict
+    # written against it is found again on the next rebuild.
+    labels = (
+        " ".join(f[len(CRITERION_TO_CONFIRM_FLAG):].split())
         for f in flags
-        if isinstance(f, str) and f.startswith(CRITERION_TO_CONFIRM_FLAG) and len(f) > len(CRITERION_TO_CONFIRM_FLAG)
-    ]
+        if isinstance(f, str) and f.startswith(CRITERION_TO_CONFIRM_FLAG)
+    )
+    return list(dict.fromkeys(label for label in labels if label))
 
 
 def load_employers() -> list[dict]:

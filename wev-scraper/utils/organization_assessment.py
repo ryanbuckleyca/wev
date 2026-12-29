@@ -2280,7 +2280,9 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
         gated.get("nice_to_haves_met") or [], _ORG_NICE_TO_HAVE_LABELS
     )
     flags = list(gated.get("flags") or [])
-    flags += [f"{CRITERION_TO_CONFIRM_FLAG}{label}" for label in must_doubted + nice_doubted]
+    flags += list(dict.fromkeys(
+        f"{CRITERION_TO_CONFIRM_FLAG}{' '.join(label.split())}" for label in must_doubted + nice_doubted
+    ))
     return {**gated, "must_haves_met": must, "nice_to_haves_met": nice, "flags": flags}
 
 

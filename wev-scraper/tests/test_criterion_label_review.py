@@ -44,3 +44,14 @@ def test_a_question_mark_clears_a_saved_verdict(tmp_path):
     archive.write_text('{"7|Participatory governance: not evident": "met", "9|Other: x": "met"}', encoding="utf-8")
     listing.write_text(review.build_review([_row(7, ["Participatory governance: not evident"])], {}), encoding="utf-8")
     assert review.load_verdicts(listing, archive) == {"9|Other: x": "met"}
+
+
+def test_a_repeated_or_untidy_label_keeps_its_verdict(tmp_path):
+    rows = [_row(7, ["Participatory governance: not evident", "Participatory governance:  not evident ",
+                     "Mission reinvestment:\nnot shown"])]
+    assert review.labels_to_confirm(rows[0]["sse_details"]) == [
+        "Participatory governance: not evident", "Mission reinvestment: not shown"]
+    listing, archive = tmp_path / "list.md", tmp_path / "verdicts.json"
+    listing.write_text(review.build_review(rows, {}).replace("- ?: Mission", "- met: Mission"), encoding="utf-8")
+    verdicts = review.load_verdicts(listing, archive)
+    assert "- met: Mission reinvestment: not shown" in review.build_review(rows, verdicts)
