@@ -106,3 +106,18 @@ def test_has_all_must_haves_after_a_confirmation():
         "Organization's work contributes to social/community/environmental good",
     ])
     assert not has_all_must_haves(["Clear purpose beyond profit"])
+
+
+def test_a_criterion_already_listed_in_other_words_is_not_added_again():
+    details = {"nice_to_haves_met": ["Participatory governance - members vote"],
+               "flags": ["criterion_to_confirm=Participatory governance: unclear"]}
+    updated, _ = review.apply_verdicts(3, details, {"3|Participatory governance: unclear": "met"})
+    assert updated["nice_to_haves_met"] == ["Participatory governance - members vote"]
+
+
+def test_confirmed_names_are_written_properly():
+    from utils.organization_assessment import confirmed_criterion
+
+    assert confirmed_criterion("SSE governance model: not evident") == (
+        "nice_to_haves_met", "Explicit SSE governance model in public materials")
+    assert confirmed_criterion("Solidarity culture: unclear") == ("nice_to_haves_met", "Solidarity-driven culture")

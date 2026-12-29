@@ -48,6 +48,7 @@ from utils.organization_assessment import (  # noqa: E402
     CRITERION_TO_CONFIRM_FLAG,
     confirmed_criterion,
     has_all_must_haves,
+    lists_criterion,
 )
 
 CONFIRMED_FLAG = "criterion_confirmed="
@@ -173,7 +174,7 @@ def apply_verdicts(org_id: int, sse_details: dict, verdicts: Verdicts) -> tuple[
                 continue
             field, name = placed
             current = list(details.get(field) or [])
-            if name.lower() not in {str(m).lower() for m in current}:
+            if not lists_criterion(current, name):
                 details[field] = [*current, name]
             changes.append(f"met: {name} ({field}) from {label!r}")
         else:
@@ -196,6 +197,13 @@ def apply_all(rows: list[dict], verdicts: Verdicts, *, dry_run: bool) -> None:
     sb = None if dry_run else get_supabase_client()
     updated = 0
     for r in rows:
+        if sb is not None:
+            # Read the row again just before writing, so a run that changed it
+            # since the list was loaded isn't overwritten.
+            fresh = sb.table("organizations").select("sse_details,sse_rating").eq("id", r["id"]).execute().data
+            if not fresh or not isinstance(fresh[0].get("sse_details"), dict):
+                continue
+            r = {**r, **fresh[0]}
         details, changes = apply_verdicts(r["id"], r["sse_details"], verdicts)
         for change in changes:
             print(f"{r['name']} (id {r['id']}): {change}")
@@ -204,7 +212,9 @@ def apply_all(rows: list[dict], verdicts: Verdicts, *, dry_run: bool) -> None:
         updated += 1
         if sb is not None:
             sb.table("organizations").update({"sse_details": details}).eq("id", r["id"]).execute()
-        if has_all_must_haves(details.get("must_haves_met") or []) and r.get("sse_rating") not in ("strong_yes", "weak_yes"):
+        before = has_all_must_haves(r["sse_details"].get("must_haves_met") or [])
+        after = has_all_must_haves(details.get("must_haves_met") or [])
+        if after and not before and r.get("sse_rating") not in ("strong_yes", "weak_yes"):
             print(f"  rating to check: now meets all three must-haves but is rated {r.get('sse_rating') or '(none)'}")
     print(f"{'Would update' if dry_run else 'Updated'} {updated} employers")
 

@@ -2774,14 +2774,41 @@ def _doubted_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
     return _named_criterion_key(re.sub(r"\s+", " ", _UNSURE_WORDS.sub(" ", label.lower())).strip(), allowed)
 
 
+# How each criterion is written when a person confirms it (short forms map to
+# the full name).
+_CRITERION_NAMES = {
+    "clear purpose beyond profit": "Clear purpose beyond profit",
+    "impact described intentionally": "Impact described intentionally",
+    "organization's work contributes to social/community/environmental good":
+        "Organization's work contributes to social/community/environmental good",
+    "solidarity-driven culture": "Solidarity-driven culture",
+    "solidarity culture": "Solidarity-driven culture",
+    "participatory governance": "Participatory governance",
+    "explicit sse governance model": "Explicit SSE governance model in public materials",
+    "explicit sse governance model in public materials": "Explicit SSE governance model in public materials",
+    "sse governance model": "Explicit SSE governance model in public materials",
+    "investment in people": "Investment in people",
+    "mission reinvestment": "Mission reinvestment",
+}
+
+
 def confirmed_criterion(label: str) -> tuple[str, str] | None:
     """("must_haves_met" or "nice_to_haves_met", the criterion's name) for a label
     a person confirmed as met, e.g. ("must_haves_met", "Clear purpose beyond profit")."""
     for field, allowed in (("must_haves_met", _ORG_MUST_HAVE_LABELS), ("nice_to_haves_met", _ORG_NICE_TO_HAVE_LABELS)):
         key = _doubted_criterion_key(label, allowed)
         if key:
-            return field, key[0].upper() + key[1:]
+            return field, _CRITERION_NAMES.get(key, key[0].upper() + key[1:])
     return None
+
+
+def lists_criterion(labels: list[str], name: str) -> bool:
+    """Whether a met-criteria list already names the same criterion as *name*."""
+    allowed = _ORG_MUST_HAVE_LABELS | _ORG_NICE_TO_HAVE_LABELS
+    target = _CRITERION_NAMES.get(_allowed_criterion_key(name, allowed) or "", name)
+    return any(
+        _CRITERION_NAMES.get(_allowed_criterion_key(str(m), allowed) or "", None) == target for m in labels
+    )
 
 
 def has_all_must_haves(labels: list[str]) -> bool:
