@@ -348,7 +348,11 @@ def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
     other = other_subject(checked, subject)
     # Profiles set by hand are for whoever has the name; searched ones are only
     # for the subject they were searched for.
-    by_hand = {p for p in checked.get("set_by_hand", []) if p in PLATFORMS}
+    # "" ("none") is only ever set by hand, including in rows saved before
+    # set_by_hand was recorded.
+    by_hand = {p for p in checked.get("set_by_hand", []) if p in PLATFORMS} | {
+        p for p in PLATFORMS if (row or {}).get(p) == ""
+    }
     if row and row.get("searched_at") and not refresh:
         if not other:
             return row
@@ -381,6 +385,15 @@ def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
     }
     # A hand-set profile a refresh replaced is a searched one now.
     by_hand = {p for p in by_hand if found.get(p) == prior.get(p)}
+    if not other:
+        # The same subject: what this search couldn't tell (no single
+        # organization match, no website) keeps what was known before, so
+        # the kept profiles still clash with a different subject later.
+        subject = {
+            **subject,
+            "organization_id": subject["organization_id"] or checked.get("organization_id"),
+            "website": subject["website"] or checked.get("website"),
+        }
     saved, kept = cache.save_search(
         mention.name,
         row,

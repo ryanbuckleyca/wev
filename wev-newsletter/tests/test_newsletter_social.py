@@ -249,6 +249,35 @@ def test_refresh_keeps_the_organization_link_when_the_name_is_ambiguous(monkeypa
     assert row["organization_id"] == 7
 
 
+def test_a_legacy_none_survives_refreshes_for_another_subject(monkeypatch):
+    found = {"instagram": "https://www.instagram.com/theband/", "linkedin": None, "facebook": None}
+    monkeypatch.setattr(newsletter_social, "find_profiles", lambda name, **kw: found)
+    row = {"name_key": "cap", "name": "CAP", "instagram": "", "searched_at": "2026-12-01"}
+    cache = HandleCache(FakeClient([row]))
+    row = newsletter_social.resolve(Mention("CAP", "jobs"), cache, NoOrgs(), refresh=True)
+    assert row["instagram"] == ""
+    band = Mention("CAP", "music", is_artist=True)
+    row = newsletter_social.resolve(band, cache, NoOrgs(), refresh=True)
+    assert row["instagram"] == ""
+
+
+def test_a_refresh_that_learns_nothing_keeps_the_subject_evidence(monkeypatch):
+    monkeypatch.setattr(newsletter_social, "find_profiles", lambda name, **kw: {})
+    row = {
+        "name_key": "cap",
+        "name": "CAP",
+        "instagram": "https://www.instagram.com/capcharity/",
+        "searched_at": "2026-12-01",
+        "checked_for": {"kind": "organization", "organization_id": None, "website": "cap.org"},
+    }
+    cache = HandleCache(FakeClient([row]))
+    row = newsletter_social.resolve(Mention("CAP", "jobs"), cache, NoOrgs(), refresh=True)
+    assert row["checked_for"]["website"] == "cap.org"
+    other = Mention("CAP", "jobs", website="https://cap-quebec.ca")
+    row = newsletter_social.resolve(other, cache, NoOrgs(), refresh=False)
+    assert row["conflict"] and row["instagram"] is None
+
+
 def test_website_and_town_must_match_whole():
     from social_handles import mentions_host, mentions_place
 
