@@ -127,7 +127,10 @@ class Jobs(BaseModel):
         None,
         description='ESCO skill tags. NULL = not tagged yet: catch-up re-tags it when SHOULD_TAG_SKILLS is on (the tagger run on its own skips jobs that still have job_skills rows).',
     )
-    values: Optional[List[str]] = None
+    values: Optional[List[str]] = Field(
+        None,
+        description="Unused: a job's values are its employer's (organizations.values_list). NULL on jobs scraped since that change.",
+    )
     values_rated: Optional[Any] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
