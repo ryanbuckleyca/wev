@@ -19,6 +19,11 @@ import { parse } from "dotenv";
 import { findRepoRoot, loadProductionEnvOnly } from "../scripts/parse-env";
 import { publicTables, tableKey } from "./src/backup-tables";
 import {
+  afterKeyFilter,
+  readWholeTable,
+  type TableSource,
+} from "./src/table-reader";
+import {
   dumpDatabase,
   exportTable,
   listDumps,
@@ -123,38 +128,47 @@ async function backupProd(): Promise<void> {
   }
 }
 
+function prodTable(supabase: SupabaseClient, table: string): TableSource {
+  const key = tableKey(table);
+  return {
+    async count() {
+      const { count, error } = await supabase
+        .from(table)
+        .select("*", { count: "exact", head: true });
+      if (error) throw new Error(error.message);
+      return count ?? 0;
+    },
+    async page(after) {
+      let query = supabase.from(table).select("*");
+      if (after) query = query.or(afterKeyFilter(key, after));
+      for (const column of key) query = query.order(column);
+      const { data, error } = await query.limit(PAGE);
+      if (error) throw new Error(error.message);
+      return data;
+    },
+  };
+}
+
 async function exportProd(
   supabase: SupabaseClient,
   partial: string,
 ): Promise<void> {
   const written: string[] = [];
   for (const table of publicTables(path.join(ROOT, "supabase/migrations"))) {
-    const { count, error: countError } = await supabase
-      .from(table)
-      .select("*", { count: "exact" })
-      .limit(1);
-    if (countError?.code === "PGRST205") {
+    // Not a HEAD request: its error would have no code to tell this apart.
+    const { error: missing } = await supabase.from(table).select("*").limit(1);
+    if (missing?.code === "PGRST205") {
       console.log(`  ${table}: not in prod yet, skipped`);
       continue;
     }
-    if (countError) throw new Error(`${table}: ${countError.message}`);
+    if (missing) throw new Error(`${table}: ${missing.message}`);
 
-    const rows: unknown[] = [];
-    while (rows.length < (count ?? 0)) {
-      let page = supabase.from(table).select("*");
-      for (const column of tableKey(table)) page = page.order(column);
-      const { data, error } = await page.range(
-        rows.length,
-        rows.length + PAGE - 1,
-      );
-      if (error) throw new Error(`${table}: ${error.message}`);
-      if (!data.length) break;
-      rows.push(...data);
-    }
     // The match queue drains while we read; every other table must be complete.
-    if (rows.length < (count ?? 0) && table !== "job_match_recalc_queue") {
-      throw new Error(`${table}: read ${rows.length} of ${count} rows`);
-    }
+    const rows = await readWholeTable(prodTable(supabase, table), {
+      changing: table === "job_match_recalc_queue",
+    }).catch((error: Error) => {
+      throw new Error(`${table}: ${error.message}`);
+    });
     const name = `backup_public_${table}.json`;
     fs.writeFileSync(path.join(partial, name), JSON.stringify(rows, null, 2));
     written.push(name);
@@ -163,7 +177,11 @@ async function exportProd(
 
   fs.mkdirSync(PROD_DIR, { recursive: true });
   const archive = path.join(PROD_DIR, `prod-${stamp()}.tar.gz`);
-  execFileSync("tar", ["-czf", archive, "-C", partial, ...written]);
+  // Written in the partial folder, which is removed whatever happens, and only
+  // then given its name: a failed archive never counts as a backup.
+  const building = path.join(partial, ".archive.tar.gz");
+  execFileSync("tar", ["-czf", building, "-C", partial, ...written]);
+  fs.renameSync(building, archive);
   console.log(`✅ ${path.relative(ROOT, archive)} (${written.length} tables)`);
   copyOffComputer([archive]);
   removeOldest(

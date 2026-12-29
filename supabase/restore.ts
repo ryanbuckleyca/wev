@@ -5,7 +5,8 @@
  *   npm run restore -- <file.dump>       a specific one
  *
  * The current data is backed up first, so a restore can itself be undone.
- * Sign-in accounts' profiles and roles stay as they are now.
+ * Sign-in accounts' profiles and roles stay as they are now, and match
+ * scores are recalculated for them.
  * Prod is never restored from here: fix main, then npm run publish:prod.
  */
 import { spawnSync } from "node:child_process";
@@ -51,8 +52,13 @@ async function main(): Promise<void> {
   if (backup.status !== 0) {
     throw new Error("Could not back up the current data; nothing was changed");
   }
-  await restoreDump(MAIN_CONTAINER, file, { keep: ACCOUNT_TABLES });
-  console.log("✅ Main restored; every table matches the backup.");
+  await restoreDump(MAIN_CONTAINER, file, {
+    keep: ACCOUNT_TABLES,
+    rescore: true,
+  });
+  console.log(
+    "✅ Main restored from the backup; accounts kept and match scores recalculated.",
+  );
 }
 
 main().catch((error: unknown) => {
