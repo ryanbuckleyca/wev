@@ -1,8 +1,8 @@
-const fs = require('node:fs');
-const path = require('node:path');
+const fs = require("node:fs");
+const path = require("node:path");
 
 function readJson(filePath) {
-  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  return JSON.parse(fs.readFileSync(filePath, "utf8"));
 }
 
 function sumCoverage(files) {
@@ -75,23 +75,28 @@ function parsePythonCoverage(coverageJsonPath, repoRoot) {
 
   const filesObj = data.files || {};
   const files = Object.entries(filesObj).map(([filePath, fileData]) => {
-    const norm = filePath.replace(/\\/g, '/');
-    const rel = norm.startsWith(repoRoot.replace(/\\/g, '/') + '/')
+    const norm = filePath.replace(/\\/g, "/");
+    const rel = norm.startsWith(repoRoot.replace(/\\/g, "/") + "/")
       ? norm.slice(repoRoot.length + 1)
       : norm;
-    const relScraper = rel.replace(/^wev-scraper\//, '');
+    const relScraper = rel.replace(/^wev-scraper\//, "");
     return { filePath: relScraper, ...fileData };
   });
 
   const totals = data.totals || {};
-  const hasBranchTotals = typeof totals.num_branches === 'number';
+  const hasBranchTotals = typeof totals.num_branches === "number";
   const overall = {
-    lines: typeof totals.percent_covered === 'number' ? totals.percent_covered : null,
+    lines:
+      typeof totals.percent_covered === "number"
+        ? totals.percent_covered
+        : null,
     branches:
-      typeof totals.percent_covered_branches === 'number'
+      typeof totals.percent_covered_branches === "number"
         ? totals.percent_covered_branches
         : hasBranchTotals
-          ? (totals.num_branches > 0 ? (totals.covered_branches / totals.num_branches) * 100 : 100)
+          ? totals.num_branches > 0
+            ? (totals.covered_branches / totals.num_branches) * 100
+            : 100
           : null,
     totals,
   };
@@ -100,8 +105,13 @@ function parsePythonCoverage(coverageJsonPath, repoRoot) {
 }
 
 function main() {
-  const repoRoot = path.resolve(__dirname, '..');
-  const summaryPath = path.join(repoRoot, 'wev-bulletin', 'coverage', 'coverage-summary.json');
+  const repoRoot = path.resolve(__dirname, "..");
+  const summaryPath = path.join(
+    repoRoot,
+    "wev-bulletin",
+    "coverage",
+    "coverage-summary.json",
+  );
   if (!fs.existsSync(summaryPath)) {
     process.stderr.write(
       `Missing ${summaryPath}. Run: npm run test:coverage --prefix wev-bulletin\n`,
@@ -111,12 +121,17 @@ function main() {
 
   const summary = readJson(summaryPath);
   const allFiles = Object.entries(summary)
-    .filter(([k]) => k !== 'total')
+    .filter(([k]) => k !== "total")
     .map(([filePath, data]) => ({ filePath, ...data }));
 
-  const rel = (p) => p.replace(/\\/g, '/').replace(/^.*?wev-bulletin\//, '');
+  const rel = (p) => p.replace(/\\/g, "/").replace(/^.*?wev-bulletin\//, "");
 
-  const scraperCoveragePath = path.join(repoRoot, 'wev-scraper', 'coverage', 'coverage.json');
+  const scraperCoveragePath = path.join(
+    repoRoot,
+    "wev-scraper",
+    "coverage",
+    "coverage.json",
+  );
   const python = parsePythonCoverage(scraperCoveragePath, repoRoot);
   if (!python) {
     process.stderr.write(
@@ -127,61 +142,63 @@ function main() {
 
   const groups = [
     {
-      key: 'business',
-      label: 'Business logic / utils',
+      key: "business",
+      label: "Business logic / utils",
       minLines: 65,
       minBranches: 55,
       files: (f) =>
-        f.startsWith('lib/') &&
-        !f.startsWith('lib/hooks/') &&
-        !f.startsWith('lib/supabase/') &&
-        !f.startsWith('lib/testing/'),
+        f.startsWith("lib/") &&
+        !f.startsWith("lib/hooks/") &&
+        !f.startsWith("lib/supabase/") &&
+        !f.startsWith("lib/testing/"),
     },
     {
-      key: 'components',
-      label: 'React components',
+      key: "components",
+      label: "React components",
       minLines: 65,
       minBranches: 55,
-      files: (f) => f.startsWith('components/'),
+      files: (f) => f.startsWith("components/"),
     },
     {
-      key: 'api',
-      label: 'API routes / Server Actions',
+      key: "api",
+      label: "API routes / Server Actions",
       minLines: 60,
       minBranches: 40,
-      files: (f) => f.startsWith('app/api/') && f.endsWith('/route.ts'),
+      files: (f) => f.startsWith("app/api/") && f.endsWith("/route.ts"),
     },
     {
-      key: 'hooks',
-      label: 'Custom hooks',
+      key: "hooks",
+      label: "Custom hooks",
       minLines: 75,
       minBranches: 55,
-      files: (f) => f.startsWith('hooks/') || f.startsWith('lib/hooks/'),
+      files: (f) => f.startsWith("hooks/") || f.startsWith("lib/hooks/"),
     },
   ];
 
   const pythonGroups = [
     {
-      key: 'py-business',
-      label: 'Business logic / utils (Python)',
+      key: "py-business",
+      label: "Business logic / utils (Python)",
       minLines: 40,
       minBranches: 25,
       files: (f) =>
-        (f.startsWith('utils/') || f.startsWith('llm/') || f.startsWith('lib/')) &&
-        !f.startsWith('tests/') &&
-        !f.startsWith('scrapers/'),
+        (f.startsWith("utils/") ||
+          f.startsWith("llm/") ||
+          f.startsWith("lib/")) &&
+        !f.startsWith("tests/") &&
+        !f.startsWith("scrapers/"),
     },
     {
-      key: 'py-scraper-parsing',
-      label: 'Scraper parsing logic',
+      key: "py-scraper-parsing",
+      label: "Scraper parsing logic",
       minLines: 30,
       minBranches: 15,
       files: (f) =>
-        f.startsWith('scrapers/') ||
-        f === 'utils/extractors.py' ||
-        f === 'utils/normalize.py' ||
-        f === 'utils/field_management.py' ||
-        f === 'utils/location_parser.py',
+        f.startsWith("scrapers/") ||
+        f === "utils/extractors.py" ||
+        f === "utils/normalize.py" ||
+        f === "utils/field_management.py" ||
+        f === "utils/location_parser.py",
     },
   ];
 
@@ -209,7 +226,10 @@ function main() {
   linesOut.push(
     `Repo-wide gate (combined): lines ${fmt(combinedLinesPct)} (min ${globalTargets.minLines}%), branches ${fmt(combinedBranchesPct)} (min ${globalTargets.minBranches}%)`,
   );
-  if (combinedLinesPct < globalTargets.minLines || combinedBranchesPct < globalTargets.minBranches) {
+  if (
+    combinedLinesPct < globalTargets.minLines ||
+    combinedBranchesPct < globalTargets.minBranches
+  ) {
     failed = true;
   }
 
@@ -258,20 +278,22 @@ function main() {
     }
   }
 
-  process.stdout.write(linesOut.join('\n') + '\n');
+  process.stdout.write(linesOut.join("\n") + "\n");
   // By default this only reports: a group under its target is printed but the
   // run still passes. With --strict, any group under its target fails the run.
   // Missing coverage files, or a group that matches no files (usually a renamed
   // folder), always fail, because then nothing was checked.
   if (noFiles) {
-    process.stdout.write('Some groups match no files: fix their patterns in this script.\n');
+    process.stdout.write(
+      "Some groups match no files: fix their patterns in this script.\n",
+    );
     process.exit(1);
   }
-  const strict = process.argv.slice(2).includes('--strict');
+  const strict = process.argv.slice(2).includes("--strict");
   if (failed && strict) process.exit(1);
   if (failed) {
     process.stdout.write(
-      'Some groups are under their targets (report only; use --strict to fail the run).\n',
+      "Some groups are under their targets (report only; use --strict to fail the run).\n",
     );
   }
   process.exit(0);
