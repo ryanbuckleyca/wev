@@ -23,8 +23,10 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [sentEmail, setSentEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { captchaToken, turnstileProps, recycleTurnstileAfterAuthError, clearCaptchaToken } =
-    useAuthTurnstile(t('auth.forgotPassword.captchaError'), setError);
+  const { captchaToken, turnstileProps, recycleTurnstileAfterAuthError } = useAuthTurnstile(
+    t('auth.forgotPassword.captchaError'),
+    setError,
+  );
 
   const supabase = createClient();
 
@@ -47,28 +49,35 @@ export default function ForgotPasswordPage() {
 
     if (error) {
       setError(error.message);
-      recycleTurnstileAfterAuthError();
     } else {
       setSentEmail(email);
-      clearCaptchaToken();
     }
+    // Spend the token either way; sending another link needs a fresh one.
+    recycleTurnstileAfterAuthError();
 
     setLoading(false);
   }
 
   const handleRequestAnother = async () => {
-    if (!sentEmail) return false;
+    if (!sentEmail || !captchaToken) return false;
 
     const baseUrl = getSiteBaseUrl();
     const { error } = await supabase.auth.resetPasswordForEmail(sentEmail, {
       redirectTo: `${baseUrl}/${locale}/reset-password`,
+      captchaToken,
     });
+    recycleTurnstileAfterAuthError();
 
     return !error;
   };
 
   if (sentEmail) {
-    return <CheckEmailCard onPrimaryAction={handleRequestAnother} />;
+    return (
+      <CheckEmailCard onPrimaryAction={handleRequestAnother}>
+        {/* Sending another link needs a fresh token. */}
+        <TurnstileWidget {...turnstileProps} onlyWhenNeeded />
+      </CheckEmailCard>
+    );
   }
 
   return (

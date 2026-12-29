@@ -33,7 +33,7 @@ describe('CheckEmailCard', () => {
     vi.useRealTimers();
   });
 
-  it('renders the shared check email UI and counts down from 30s', async () => {
+  it('renders the shared check email UI and counts down from 60s', async () => {
     const onPrimaryAction = vi.fn().mockResolvedValue(true);
 
     render(<CheckEmailCard onPrimaryAction={onPrimaryAction} />);
@@ -42,14 +42,14 @@ describe('CheckEmailCard', () => {
     expect(
       screen.getByText(/if an account exists for this email, we['’]ll send you a link/i),
     ).toBeVisible();
-    expect(screen.getByRole('button', { name: /try again in 30s/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /try again in 60s/i })).toBeDisabled();
     expect(screen.getByRole('link', { name: /log in/i })).toBeVisible();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
 
-    expect(screen.getByRole('button', { name: /try again in 29s/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /try again in 59s/i })).toBeDisabled();
     expect(onPrimaryAction).not.toHaveBeenCalled();
   });
 

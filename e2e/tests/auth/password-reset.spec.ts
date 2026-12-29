@@ -5,6 +5,7 @@ import {
   confirmEmailFromInboxAndExpectHome,
   expectLoginFailsInFreshContext,
   expectLoginSucceedsInFreshContext,
+  requestAnotherResetLinkAndOpenIt,
   resetPasswordFromInboxAndExpectHome,
   submitSignupAndExpectCheckEmail,
 } from "@e2e/support/auth-flow";
@@ -53,6 +54,25 @@ test.describe("Password reset flow @auth-email", () => {
           newPassword,
         );
       });
+    } finally {
+      await deleteAuthUserByEmail(mailbox.emailAddress).catch(() => undefined);
+    }
+  });
+
+  test("sends another reset link that works", async ({ authPage }) => {
+    // Waits out the real 60s cooldown before asking for the second link.
+    test.setTimeout(240_000);
+    const mailbox = await createEphemeralInbox();
+
+    try {
+      await submitSignupAndExpectCheckEmail(
+        authPage,
+        mailbox.emailAddress,
+        buildStrongPassword("WevInitial!"),
+        "en",
+      );
+      await confirmEmailFromInboxAndExpectHome(authPage, mailbox, "en");
+      await requestAnotherResetLinkAndOpenIt(authPage, mailbox, "en");
     } finally {
       await deleteAuthUserByEmail(mailbox.emailAddress).catch(() => undefined);
     }
