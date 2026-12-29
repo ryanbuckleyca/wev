@@ -497,12 +497,10 @@ def test_a_redraft_replaces_the_whole_set_or_nothing(tmp_path, monkeypatch):
     # Interrupted between the two renames: the old set comes back.
     folder.rename(tmp_path / ".issue.old")
     newsletter_social.recover_drafts()
-    assert (folder / "review.md").read_text() == "old"
-    # Another run may be writing its own, so a half-written set waits for its issue.
-    assert partial.exists()
+    assert (folder / "review.md").read_text() == "old" and not partial.exists()
 
     newsletter_social.write_drafts(folder, {"instagram.txt": "new", "manifest.json": "{}"})
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["issue"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".lock", "issue"]
     assert sorted(p.name for p in folder.iterdir()) == ["instagram.txt", "manifest.json"]
     assert (folder / "instagram.txt").read_text() == "new"
 
@@ -658,3 +656,38 @@ def test_a_refreshed_shared_name_keeps_the_conflict_whichever_comes_first(monkey
     job = Mention("CAP", "jobs", website="https://cap-charity.org")
     rows = newsletter_social.resolve_all([job, band], cache, NoOrgs(), {"cap"})
     assert rows["cap"].get("conflict") and rows["cap"]["instagram"] is None
+
+
+def test_a_swap_waits_for_another_run_holding_the_lock(tmp_path, monkeypatch):
+    """Recovery and a draft swap never overlap: the second one waits for the first."""
+    import threading
+    import time
+
+    monkeypatch.setattr(newsletter_social, "OUT", tmp_path)
+    events = []
+
+    def other_run():
+        with newsletter_social.drafts_lock():
+            events.append("other starts")
+            time.sleep(0.2)
+            events.append("other ends")
+
+    thread = threading.Thread(target=other_run)
+    thread.start()
+    time.sleep(0.05)
+    newsletter_social.write_drafts(tmp_path / "issue", {"review.md": "x"})
+    events.append("this wrote")
+    thread.join()
+    assert events == ["other starts", "other ends", "this wrote"]
+
+
+def test_another_searchs_profile_is_not_marked_set_by_hand():
+    """A write lost to another search, not to a --set, is not a hand-set profile."""
+    cache = HandleCache(FakeClient([{"name_key": "cap", "name": "CAP", "instagram": None}]))
+    before = cache.get("CAP")
+    # Another search saves its own profile first.
+    cache.save("CAP", instagram="https://www.instagram.com/other/")
+    _, kept = cache.save_search(
+        "CAP", before, {"instagram": "https://www.instagram.com/mine/"}, searched_at="2026-12-29"
+    )
+    assert kept == []

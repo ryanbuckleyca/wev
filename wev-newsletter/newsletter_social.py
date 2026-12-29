@@ -19,6 +19,8 @@ wev-newsletter/drafts/<slug>/. Check that list before posting.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import re
 import shutil
@@ -518,35 +520,51 @@ def mark_earlier_posted(cache: HandleCache, pending: list[tuple]) -> None:
         print(f"Counted as posted: {len(pending)} earlier draft(s)")
 
 
+@contextlib.contextmanager
+def drafts_lock():
+    """Let one run at a time swap or recover draft folders.
+
+    Another run waits here instead of seeing a swap half done. The lock is
+    released when the run ends, even if it crashes.
+    """
+    OUT.mkdir(parents=True, exist_ok=True)
+    with open(OUT / ".lock", "w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def recover_drafts(slug: str = "*") -> None:
-    """Finish or undo a redraft that was interrupted while swapping folders."""
+    """Finish or undo a redraft that was interrupted while swapping folders.
+
+    Call it holding drafts_lock, so no other run is in the middle of a swap.
+    """
     for old in OUT.glob(f".{slug}.old"):
         folder = OUT / old.name[1 : -len(".old")]
         if folder.exists():
             shutil.rmtree(old)
         else:
             old.rename(folder)
-    if slug == "*":
-        # Half-written drafts are only removed for one issue at a time: another
-        # run may be writing its own right now.
-        return
     for new in OUT.glob(f".{slug}.new"):
         shutil.rmtree(new)
 
 
 def write_drafts(folder: Path, files: dict[str, str]) -> None:
     """Replace the folder's drafts as one complete set, never a mix of old and new."""
-    recover_drafts(folder.name)
-    new = folder.with_name(f".{folder.name}.new")
-    old = folder.with_name(f".{folder.name}.old")
-    new.mkdir(parents=True)
-    for name, text in files.items():
-        (new / name).write_text(text)
-    if folder.exists():
-        folder.rename(old)
-    new.rename(folder)
-    if old.exists():
-        shutil.rmtree(old)
+    with drafts_lock():
+        recover_drafts(folder.name)
+        new = folder.with_name(f".{folder.name}.new")
+        old = folder.with_name(f".{folder.name}.old")
+        new.mkdir(parents=True)
+        for name, text in files.items():
+            (new / name).write_text(text)
+        if folder.exists():
+            folder.rename(old)
+        new.rename(folder)
+        if old.exists():
+            shutil.rmtree(old)
 
 
 def review_line(row: dict, platform: str) -> str:
@@ -617,7 +635,8 @@ def main() -> None:
 
     post, slug = fetch_post(args.url)
     folder = OUT / slug
-    recover_drafts()
+    with drafts_lock():
+        recover_drafts()
 
     pending = earlier_posted(post["post_date"])
     mentions, photos, article = parse_post(post["body_html"])

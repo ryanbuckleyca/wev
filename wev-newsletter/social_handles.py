@@ -224,15 +224,14 @@ class HandleCache:
             query = query.is_(platform, "null") if old is None else query.eq(platform, old)
             if query.execute().data:
                 written.append(platform)
-            else:
-                kept.append(platform)
-        # A platform marked set by hand while the search ran is kept too, even
-        # where the search left it alone (it found nothing, or the same profile).
-        # (Not one the search then overwrote: that one holds the search's profile.)
+        # A platform someone set by hand while the search ran is kept: one whose
+        # write failed because of that change, or one the search left alone (it
+        # found nothing, or the same profile). A write that failed because
+        # another search got there first is not a hand-set profile.
         current = self.get(name) or {}
         earlier = ((before or {}).get("checked_for") or {}).get("set_by_hand", [])
         for platform in (current.get("checked_for") or {}).get("set_by_hand", []):
-            if platform not in earlier and platform not in kept + written:
+            if platform not in earlier and platform not in written:
                 kept.append(platform)
         row = self._table().update(fields).eq("name_key", short).execute().data[0]
         return row, kept
