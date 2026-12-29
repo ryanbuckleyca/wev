@@ -26,8 +26,11 @@ picked from their dropdown.
 A saved profile records who it was checked for. If `review.md` says one was
 "saved for someone else" (same short name, different organization or website),
 run again with `--refresh "Name"` to search for this one, or give the right
-profile with `--set`; a profile set by hand is used for whoever has the name.
-This also clears the warning after two organizations were merged into one.
+profile with `--set`; a profile set by hand is used for whoever has the name,
+while the row's searched profiles stay with the subject they were found for.
+`--refresh` also clears the warning after two organizations were merged into
+one. Two subjects with the same short name in one issue share one row, so only
+one of them can be tagged.
 A `--set` made while a draft is searching is kept.
 
 The `social_handles` table is defined in `supabase/migrations/`.

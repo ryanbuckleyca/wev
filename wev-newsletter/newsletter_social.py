@@ -312,7 +312,7 @@ def other_subject(checked: dict | None, subject: dict) -> str | None:
     The same organization record settles it; otherwise an artist is not an
     organization, and two different websites are two different subjects.
     """
-    if not checked:  # saved before this was recorded, or set by hand
+    if not checked or "kind" not in checked:  # saved before this was recorded
         return None
     ids = (checked.get("organization_id"), subject["organization_id"])
     if all(ids):
@@ -337,16 +337,21 @@ def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
         "organization_id": org.get("id"),
         "website": _host(website),
     }
-    other = other_subject((row or {}).get("checked_for"), subject)
+    checked = (row or {}).get("checked_for") or {}
+    other = other_subject(checked, subject)
+    # Profiles set by hand are for whoever has the name; searched ones are only
+    # for the subject they were searched for.
+    by_hand = {p for p in checked.get("set_by_hand", []) if p in PLATFORMS}
     if row and row.get("searched_at") and not refresh:
         if not other:
             return row
         # Same short name, someone else: a wrong tag is worse than none.
         return {
             **row,
-            **{p: None for p in PLATFORMS},
+            **{p: None for p in PLATFORMS if p not in by_hand},
             "conflict": f"saved for {other}, not this one;"
             f' run with --refresh "{mention.name}" to search for this one',
+            "conflict_platforms": [p for p in PLATFORMS if p not in by_hand],
         }
     location = mention.location or org.get("location")
     town = re.split(r"[,/(]", location)[-1 if "/" in location else 0].strip() if location else ""
@@ -362,11 +367,13 @@ def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
     # A stored profile (entered by hand or imported) wins, unless a refresh
     # finds a new one. Another subject's profiles are not carried over.
     # "" means "none", set by hand: it stays even through a refresh.
-    prior = {} if other else (row or {})
+    prior = {p: row[p] for p in by_hand} if other else (row or {})
     found = {
         p: "" if prior.get(p) == "" else (url if refresh else None) or prior.get(p) or url
         for p, url in found.items()
     }
+    # A hand-set profile a refresh replaced is a searched one now.
+    by_hand = {p for p in by_hand if found.get(p) == prior.get(p)}
     saved, kept = cache.save_search(
         mention.name,
         row,
@@ -375,10 +382,15 @@ def resolve(mention: Mention, cache: HandleCache, orgs, refresh: bool) -> dict:
         # organization the name was linked to before.
         organization_id=org.get("id") or (None if other else (row or {}).get("organization_id")),
         searched_at=datetime.now(timezone.utc).isoformat(),
-        checked_for=subject,
+        checked_for={**subject, "set_by_hand": sorted(by_hand)} if by_hand else subject,
     )
     for platform in kept:
         print(f"  kept your change to {platform} for {mention.name}, made during the search")
+    if kept:
+        # Those were set by hand while the search ran.
+        saved = cache.save(
+            mention.name, checked_for={**subject, "set_by_hand": sorted(by_hand | set(kept))}
+        )
     return saved
 
 
@@ -403,9 +415,14 @@ def set_handles(cache: HandleCache, name: str, pairs: list[str]) -> None:
         if fields[platform] != before.get(platform):
             # The old profile's tag date is not the new one's.
             fields[f"{platform}_tagged_at"] = None
-    # Set by hand: no longer tied to the subject a search checked it for, so
-    # the next run uses it instead of reporting "saved for someone else".
-    cache.save(name, checked_for=None, **fields)
+    # Set by hand: used for whoever has the name, even where the row was
+    # searched for someone else. The row's other, searched, profiles stay tied
+    # to the subject they were searched for.
+    checked = before.get("checked_for")
+    if checked:
+        hand = set(checked.get("set_by_hand", [])) | {p for p in PLATFORMS if p in fields}
+        fields["checked_for"] = {**checked, "set_by_hand": sorted(hand)}
+    cache.save(name, **fields)
     print(f"Saved {name}: { {p: v for p, v in fields.items() if p in PLATFORMS} }")
 
 
@@ -507,7 +524,7 @@ def write_drafts(folder: Path, files: dict[str, str]) -> None:
 
 
 def review_line(row: dict, platform: str) -> str:
-    if row.get("conflict"):
+    if row.get("conflict") and platform in row.get("conflict_platforms", PLATFORMS):
         return f"- {platform}: not used, {row['conflict']}"
     value = row.get(platform)
     return f"- {platform}: {value or ('none (set by hand)' if value == '' else 'not found')}"

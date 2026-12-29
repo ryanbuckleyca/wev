@@ -6,9 +6,11 @@
 --
 --   {"kind": "artist" | "organization",
 --    "organization_id": 123 | null,
---    "website": "coco-net.org" | null}
+--    "website": "coco-net.org" | null,
+--    "set_by_hand": ["instagram", ...]}   -- optional
 --
--- Null for rows saved before this column or set by hand: those are reused as before.
+-- Profiles set by hand (--set) are used for whoever has the name; the others
+-- only for the subject searched for. Null for rows saved before this column.
 
 alter table public.social_handles
   add column if not exists checked_for jsonb;

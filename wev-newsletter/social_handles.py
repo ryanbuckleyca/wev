@@ -189,8 +189,8 @@ class HandleCache:
         return self._client.table("social_handles")
 
     def check(self) -> None:
-        """Fail before any credit is spent if the table is not there."""
-        self._table().select("id").limit(1).execute()
+        """Fail before any credit is spent if the table (or its newest column) is not there."""
+        self._table().select("id,checked_for").limit(1).execute()
 
     def get(self, name: str) -> dict | None:
         rows = self._table().select("*").eq("name_key", compact(name)).execute().data

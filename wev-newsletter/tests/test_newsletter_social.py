@@ -412,6 +412,7 @@ def test_a_correction_made_during_the_search_is_kept(monkeypatch):
     assert row["facebook"] == ""
     assert row["linkedin"] == "https://www.linkedin.com/company/found/"
     assert row["searched_at"]
+    assert row["checked_for"]["set_by_hand"] == ["facebook", "instagram"]
 
 
 def test_tag_history_credits_the_profile_not_the_name(tmp_path, monkeypatch):
@@ -533,34 +534,51 @@ def test_a_redraft_leaves_another_issues_swap_alone(tmp_path, monkeypatch):
     assert other.exists()
 
 
+def _cap_charity_row():
+    return {
+        "name_key": "cap",
+        "name": "CAP",
+        "instagram": "https://www.instagram.com/capcharity/",
+        "linkedin": "https://www.linkedin.com/company/capcharity/",
+        "facebook": None,
+        "searched_at": "2026-01-01",
+        "checked_for": {"kind": "organization", "organization_id": None, "website": "cap-charity.org"},
+    }
+
+
 def test_a_set_after_a_conflict_is_used_and_survives_a_refresh(monkeypatch):
     """CAP the band after CAP the charity: --set fixes it, and --refresh doesn't undo it."""
     monkeypatch.setattr(
         newsletter_social, "find_profiles", lambda name, **kw: {p: None for p in newsletter_social.PLATFORMS}
     )
-    client = FakeClient(
-        [
-            {
-                "name_key": "cap",
-                "name": "CAP",
-                "instagram": "https://www.instagram.com/capcharity/",
-                "linkedin": None,
-                "facebook": None,
-                "searched_at": "2026-01-01",
-                "checked_for": {"kind": "organization", "organization_id": None, "website": "cap-charity.org"},
-            }
-        ]
-    )
-    cache = HandleCache(client)
+    cache = HandleCache(FakeClient([_cap_charity_row()]))
     band = Mention("CAP", "art", website="https://capband.com")
     assert newsletter_social.resolve(band, cache, NoOrgs(), refresh=False).get("conflict")
 
     newsletter_social.set_handles(cache, "CAP", ["instagram=@capband", "facebook=none"])
     row = newsletter_social.resolve(band, cache, NoOrgs(), refresh=False)
-    assert not row.get("conflict")
     assert row["instagram"] == "https://www.instagram.com/capband/"
+    assert row["linkedin"] is None  # the charity's, searched for it
+    assert newsletter_social.review_line(row, "instagram").endswith("capband/")
+    assert "not used" in newsletter_social.review_line(row, "linkedin")
 
     newsletter_social.resolve(band, cache, NoOrgs(), refresh=True)
     saved = cache.get("CAP")
     assert saved["instagram"] == "https://www.instagram.com/capband/"
     assert saved["facebook"] == ""
+    assert saved["linkedin"] is None
+    assert saved["checked_for"]["website"] == "capband.com"
+    assert saved["checked_for"]["set_by_hand"] == ["facebook", "instagram"]
+
+
+def test_setting_one_platform_keeps_the_others_tied_to_their_subject(monkeypatch):
+    """Fixing the charity's Facebook doesn't hand its LinkedIn to the band."""
+    cache = HandleCache(FakeClient([_cap_charity_row()]))
+    newsletter_social.set_handles(cache, "CAP", ["facebook=https://www.facebook.com/capcharity"])
+    band = Mention("CAP", "art", website="https://capband.com")
+    row = newsletter_social.resolve(band, cache, NoOrgs(), refresh=False)
+    assert row.get("conflict")
+    assert row["linkedin"] is None and row["instagram"] is None
+    assert row["facebook"] == "https://www.facebook.com/capcharity/"
+    charity = Mention("CAP", "jobs", website="https://cap-charity.org")
+    assert newsletter_social.resolve(charity, cache, NoOrgs(), refresh=False)["linkedin"].endswith("capcharity/")
