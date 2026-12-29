@@ -3397,14 +3397,17 @@ def test_where_a_doubtful_label_goes(label, expected):
 @pytest.mark.parametrize(
     "label, denies",
     [
-        ("Registered charity: no. 12345 RR0001", False),
-        ("Registered charity: No 12345", False),
+        ("Registered charity: no. 123456789 RR0001", False),
+        ("Registered charity: No 123456789", False),
+        ("Registered charity: no #123456789RR0001", False),
         ("Registered charity: no", True),
+        ("Registered charity: no 12345", True),
         ("Participatory governance: no members vote", True),
-        ("Registered charity: no #12345", False),
         ("Impact described intentionally: no 2023 report found", True),
+        ("Impact described intentionally: no. 2023 report found", True),
+        ("Participatory governance: no 20000 members", True),
+        ("Participatory governance: no # of members given", True),
         ("Investment in people: no 401k or benefits listed", True),
-        ("Participatory governance: no 1-member-1-vote structure", True),
         ("Participatory governance: no. of members unknown", True),
     ],
 )
@@ -3417,7 +3420,7 @@ def test_a_charity_number_is_still_evidence_for_an_inc_company():
         _assessment_json(
             canonical_name="Example Inc.",
             slug="example-inc",
-            nice_to_haves_met=["Registered charity: no. 12345 RR0001", "Investment in people"],
+            nice_to_haves_met=["Registered charity: no. 123456789 RR0001", "Investment in people"],
         ),
         "Example Inc.",
     )
