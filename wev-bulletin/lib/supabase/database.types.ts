@@ -864,6 +864,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      publish_baseline: {
+        Row: {
+          published_at: string;
+          row_hashes: Json;
+          table_name: string;
+        };
+        Insert: {
+          published_at?: string;
+          row_hashes: Json;
+          table_name: string;
+        };
+        Update: {
+          published_at?: string;
+          row_hashes?: Json;
+          table_name?: string;
+        };
+        Relationships: [];
+      };
       publish_changes: {
         Row: {
           batch: string;
@@ -1011,6 +1029,7 @@ export type Database = {
       };
       social_handles: {
         Row: {
+          checked_for: Json | null;
           created_at: string;
           facebook: string | null;
           facebook_tagged_at: string | null;
@@ -1025,6 +1044,7 @@ export type Database = {
           searched_at: string | null;
         };
         Insert: {
+          checked_for?: Json | null;
           created_at?: string;
           facebook?: string | null;
           facebook_tagged_at?: string | null;
@@ -1039,6 +1059,7 @@ export type Database = {
           searched_at?: string | null;
         };
         Update: {
+          checked_for?: Json | null;
           created_at?: string;
           facebook?: string | null;
           facebook_tagged_at?: string | null;
@@ -1214,7 +1235,7 @@ export type Database = {
         Returns: number;
       };
       apply_publish: {
-        Args: { p_batch: string; p_expected: Json };
+        Args: { p_batch: string; p_before?: Json; p_expected: Json };
         Returns: Json;
       };
       bulk_update_skill_embeddings: {
@@ -1306,7 +1327,6 @@ export type Database = {
         Returns: Json;
       };
       is_valid_cv_import_metadata: { Args: { payload: Json }; Returns: boolean };
-      join_words: { Args: { p_values: string[] }; Returns: string };
       job_location_score: {
         Args: {
           p_job_accuracy_type: string;
@@ -1324,6 +1344,7 @@ export type Database = {
         };
         Returns: number;
       };
+      join_words: { Args: { p_values: string[] }; Returns: string };
       location_score_for_pair: {
         Args: {
           p_job_accuracy_type: string;
@@ -1383,6 +1404,7 @@ export type Database = {
         Args: { p_keys: string[]; p_table: string };
         Returns: Json;
       };
+      publish_expired_jobs: { Args: { p_ids: string[] }; Returns: number };
       publish_fingerprints: {
         Args: { p_sse_only: boolean; p_table: string };
         Returns: Json;
