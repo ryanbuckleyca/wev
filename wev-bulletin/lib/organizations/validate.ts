@@ -77,9 +77,15 @@ function isValidWebsite(url: string | null | undefined): boolean {
 
 export function validateOrgInput(
   data: Partial<OrgFormInput>,
-  options: { requireName?: boolean; requireSlug?: boolean } = {},
+  // isUpdate: checking an update. An update saves the old single field only
+  // when no English value is sent at all (see buildOrgUpdateFields).
+  options: { requireName?: boolean; requireSlug?: boolean; isUpdate?: boolean } = {},
 ): OrgValidationError | null {
-  const { requireName = true, requireSlug = true } = options;
+  const { requireName = true, requireSlug = true, isUpdate = false } = options;
+  // The English text that will be saved: on create a blank English value falls
+  // back to the old single field (buildOrgPayload); on update only a missing one does.
+  const englishToSave = (en: string | null | undefined, legacy: string | null | undefined) =>
+    isUpdate && en !== undefined ? (en?.trim() ?? '') : en?.trim() || legacy?.trim() || '';
 
   if (requireName && !data.name?.trim()) {
     return { field: 'name', error: 'name_required' };
@@ -100,10 +106,9 @@ export function validateOrgInput(
     return { field: 'website', error: 'website_invalid' };
   }
 
-  // Use `||` (not `??`) so a blank English value falls back to the old single
-  // field, exactly as buildOrgPayload does when it saves. Otherwise a too-long
-  // old value could slip past this check and still get saved.
-  const descriptionEn = data.description_en?.trim() || data.description?.trim() || '';
+  // Check the English text that will actually be saved, so a too-long old
+  // value can't slip past and a value that won't be saved isn't checked.
+  const descriptionEn = englishToSave(data.description_en, data.description);
   if (descriptionEn.length > MAX_ORG_DESCRIPTION_LENGTH) {
     return { field: 'description_en', error: 'description_too_long' };
   }
@@ -112,7 +117,7 @@ export function validateOrgInput(
     return { field: 'description_fr', error: 'description_too_long' };
   }
 
-  const missionEn = data.mission_statement_en?.trim() || data.mission_statement?.trim() || '';
+  const missionEn = englishToSave(data.mission_statement_en, data.mission_statement);
   if (missionEn.length > MAX_ORG_MISSION_LENGTH) {
     return { field: 'mission_statement_en', error: 'mission_too_long' };
   }

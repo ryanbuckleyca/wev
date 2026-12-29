@@ -112,6 +112,7 @@ export async function updateOrganization(id: number, data: OrgUpdateInput): Prom
   const validationError = validateOrgInput(data, {
     requireName: data.name !== undefined,
     requireSlug: data.slug !== undefined,
+    isUpdate: true,
   });
   if (validationError) {
     return { ok: false, error: validationError.error, field: validationError.field };

@@ -61,16 +61,45 @@ export function findMarkdownFiles(dir: string): string[] {
 }
 
 /**
- * Removes inline code from one line of markdown. Inline code starts with a run
+ * Finds the inline code in one line of markdown. Inline code starts with a run
  * of backticks and ends at the next run of the same length, so both `a` and
- * ``a `b` c`` are removed whole. A backtick with no closing partner is left in
- * place, the same way markdown shows it as a plain character.
+ * ``a `b` c`` count whole. A backtick escaped with a backslash, or one with no
+ * closing partner, is a plain character.
  *
  * @param lineText One line of markdown text.
- * @returns The line with every inline code span removed.
+ * @returns [start, end) positions of each inline code span.
  */
-export function stripInlineCode(lineText: string): string {
-  return lineText.replace(/(?<!`)(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, "");
+export function inlineCodeRanges(lineText: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let i = 0;
+  while (i < lineText.length) {
+    if (lineText[i] === "\\") {
+      i += 2; // an escaped character, backtick or not, is plain text
+      continue;
+    }
+    if (lineText[i] !== "`") {
+      i += 1;
+      continue;
+    }
+    let runEnd = i;
+    while (lineText[runEnd] === "`") runEnd += 1;
+    const run = lineText.slice(i, runEnd);
+    // The closing run must be exactly as long (no backtick right before or after it).
+    let close = -1;
+    for (let j = lineText.indexOf(run, runEnd); j !== -1; j = lineText.indexOf(run, j + 1)) {
+      if (lineText[j - 1] !== "`" && lineText[j + run.length] !== "`") {
+        close = j;
+        break;
+      }
+    }
+    if (close === -1) {
+      i = runEnd; // no partner: these backticks are plain characters
+      continue;
+    }
+    ranges.push([i, close + run.length]);
+    i = close + run.length;
+  }
+  return ranges;
 }
 
 /**
@@ -125,14 +154,23 @@ export function checkLinksInContent(
       return;
     }
 
-    // Drop inline code like `[text](./path.md)` first: it is an example to
-    // read, not a real link, so it should not be checked.
-    const textOutsideCode = stripInlineCode(lineText);
+    // A link that starts inside inline code, like `[text](./path.md)`, is an
+    // example to read, not a real link, so it is not checked. Links are found in
+    // the line as written, so code inside a link's own target is left alone.
+    const codeRanges = inlineCodeRanges(lineText);
+    const inCode = (index: number) =>
+      codeRanges.some(([start, end]) => index >= start && index < end);
 
     let match: RegExpExecArray | null;
     linkRegex.lastIndex = 0;
 
-    while ((match = linkRegex.exec(textOutsideCode)) !== null) {
+    while ((match = linkRegex.exec(lineText)) !== null) {
+      if (inCode(match.index)) {
+        // Carry on after the code span, so a link inside it isn't matched piecemeal.
+        const span = codeRanges.find(([start, end]) => match!.index >= start && match!.index < end);
+        if (span) linkRegex.lastIndex = Math.max(linkRegex.lastIndex, span[1]);
+        continue;
+      }
       const linkText = match[1];
       const rawTarget = match[2];
 

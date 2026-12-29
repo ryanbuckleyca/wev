@@ -296,8 +296,14 @@ def _source_category_prompt_lines(org: dict) -> list[str]:
                     "Source category context (not a sector): " + ", ".join(facets)
                 )
             # Plain labels seen earlier join the background line, unless this
-            # payload already covers them.
-            covered = {t.lower() for t in context_parts + _clean_list(raw_values)}
+            # payload already puts them in the prompt. A label the payload holds
+            # but doesn't show (an ambiguous one) stays as background.
+            ambiguous = {
+                str(a.get("term", "")).strip().lower()
+                for a in candidate.get("ambiguous_terms") or []
+                if isinstance(a, dict)
+            }
+            covered = {t.lower() for t in context_parts + _clean_list(raw_values)} - ambiguous
             extra_context = [t for t in plain_context if t.lower() not in covered]
             if context_parts or (lines and extra_context):
                 lines.append(

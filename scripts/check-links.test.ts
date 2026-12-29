@@ -7,7 +7,7 @@ import {
   checkLinksInContent,
   checkLinksInFile,
   findMarkdownFiles,
-  stripInlineCode,
+  inlineCodeRanges,
 } from "./check-links";
 
 test("checkLinksInContent: ignores links inside 3-backtick code fences", () => {
@@ -231,10 +231,31 @@ test("repository READMEs: ensures distributed README files are discoverable and 
   }
 });
 
-test("stripInlineCode: removes single and double backtick spans", () => {
-  assert.equal(stripInlineCode("a `[x](./y.md)` b"), "a  b");
-  assert.equal(stripInlineCode("a ``code with ` inside`` b"), "a  b");
-  assert.equal(stripInlineCode("no closing ` here"), "no closing ` here");
+test("inlineCodeRanges: finds single and double backtick spans", () => {
+  assert.deepEqual(inlineCodeRanges("a `[x](./y.md)` b"), [[2, 15]]);
+  assert.deepEqual(inlineCodeRanges("a ``code with ` inside`` b"), [[2, 24]]);
+  assert.deepEqual(inlineCodeRanges("no closing ` here"), []);
+  assert.deepEqual(inlineCodeRanges("\\` [x](./y.md) \\`"), []);
+});
+
+test("checkLinksInContent: reads links as written around inline code", () => {
+  const content = [
+    // Backticks inside a link's own target are part of the target.
+    "See [file](./`file`.md).",
+    // Not a link: inline code sits between the brackets and the target.
+    "[label]`sample`(./missing-not-a-link.md)",
+    // Escaped backticks are plain text, so this link is real.
+    "\\` [real](./missing-real.md) \\`",
+  ].join("\n");
+
+  const results = checkLinksInContent(content, "/repo/docs/test.md", "/repo");
+  assert.deepEqual(
+    results.map((r) => [r.line, r.target]),
+    [
+      [1, "./`file`.md"],
+      [3, "./missing-real.md"],
+    ],
+  );
 });
 
 test("checkLinksInContent: ignores links inside inline code spans", () => {

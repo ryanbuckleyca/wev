@@ -63,3 +63,18 @@ def test_a_plain_label_alone_is_background():
     assert _source_category_prompt_lines({"source_category": "Farming"}) == [
         "Source category context: Farming"
     ]
+
+
+def test_an_ambiguous_plain_label_stays_as_background():
+    # The shape build_source_categories_payload writes for an ambiguous label.
+    payload = {
+        "raw": ["Health", "Odd label"],
+        "resolved_sector_ids": [],
+        "facet_ids": [],
+        "ambiguous_terms": [{"term": "Health", "sector_ids": ["a", "b"], "facet_ids": []}],
+        "unresolved_terms": ["Odd label"],
+    }
+    lines = _source_category_prompt_lines(
+        {"source_category": "Health", "extra": {"source_categories": payload}}
+    )
+    assert lines == ["Source category context (unresolved): Odd label, Health"]

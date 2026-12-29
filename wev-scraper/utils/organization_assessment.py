@@ -2645,10 +2645,30 @@ def _criterion_label_key(label: str) -> str:
 
 
 _NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]governmental)\b")
-_NOT_MET = re.compile(
-    r"\b(?:no|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven)\b"
-    r"|\bnon-|\bun(?:clear|stated|known|proven|documented)"
+_NEGATION = r"(?:no|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
+_NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented)")
+# An explanation that only denies the criterion: "not evident", "isn't found", "no".
+_DENIAL = re.compile(
+    rf"^{_NEGATION}(?:\s+(?:been\s+|really\s+|clearly\s+)?"
+    r"(?:evident|evidenced|found|met|clear|shown|present|demonstrated|stated|documented"
+    r"|mentioned|visible|applicable|described|confirmed|available)\b.*)?\W*$"
 )
+
+
+def _says_not_met(label: str) -> bool:
+    """Whether a label says its criterion is not met.
+
+    The criterion's own words decide ("Unclear purpose beyond profit"). An
+    explanation only counts when it is a plain denial ("Participatory governance:
+    not evident"), so "Impact described intentionally - not CSR/greenwashing"
+    is still met.
+    """
+    text = _NONPROFIT_WORDS.sub(" ", label.strip().lower().replace("\u2019", "'"))
+    text = re.sub(r"^\d+\s*[.)]\s*", "", text)
+    parts = re.split(r"\s*[:\u2013\u2014]\s*|\s+-\s+|\s*\(", text, maxsplit=1)
+    if _NOT_MET.search(parts[0]):
+        return True
+    return len(parts) > 1 and bool(_DENIAL.match(parts[1].strip(" )")))
 
 
 def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
@@ -2660,7 +2680,7 @@ def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
     """
     # "No participatory governance found", "Unclear purpose beyond profit" or
     # "Participatory governance: not evident" say the criterion is not met.
-    if _NOT_MET.search(_NONPROFIT_WORDS.sub(" ", label.lower())):
+    if _says_not_met(label):
         return None
     key = _criterion_label_key(label)
     if key in allowed:

@@ -50,7 +50,7 @@ Run Vitest and Next.js tasks with the Node version pinned in the repo's `.nvmrc`
 | DB tests (pgTAP)                     | 100% of defined scenarios |
 | E2E critical flows                   | 100% of defined flows     |
 
-**CI gate:** 80% lines/branches repo-wide. Fail below it.
+**CI:** 80% lines/branches repo-wide is the target. CI runs `coverage:guidelines`, which reports misses without failing; `coverage:guidelines:strict` fails below a target.
 
 ---
 

@@ -58,6 +58,27 @@ describe('validateOrgInput', () => {
       }),
     ).toEqual({ field: 'mission_statement_en', error: 'mission_too_long' });
   });
+
+  it('on update, ignores an old field that will not be saved', () => {
+    // An update with an English value (even blank) never saves the old field.
+    const update = { isUpdate: true, requireName: false, requireSlug: false };
+    expect(
+      validateOrgInput(
+        { description_en: '', description: 'x'.repeat(MAX_ORG_DESCRIPTION_LENGTH + 1) },
+        update,
+      ),
+    ).toBeNull();
+    expect(
+      validateOrgInput(
+        { mission_statement_en: '', mission_statement: 'x'.repeat(MAX_ORG_MISSION_LENGTH + 1) },
+        update,
+      ),
+    ).toBeNull();
+    // With no English value sent, the old field is saved, so it is checked.
+    expect(
+      validateOrgInput({ description: 'x'.repeat(MAX_ORG_DESCRIPTION_LENGTH + 1) }, update),
+    ).toEqual({ field: 'description_en', error: 'description_too_long' });
+  });
 });
 
 describe('buildOrgPayload', () => {

@@ -3229,6 +3229,9 @@ def test_a_shortened_third_must_have_still_counts():
         "Participatory governance not found",
         "Impact described intentionally: no",
         "Social/community/environmental good - not evidenced",
+        "Impact described intentionally: isn't evident",
+        "Impact described intentionally: isn\u2019t evident",
+        "Participatory governance doesn't apply",
     ],
 )
 def test_a_label_saying_a_criterion_is_not_met_is_dropped(label):
@@ -3241,3 +3244,15 @@ def test_a_nonprofit_mention_is_not_read_as_not_met():
         "Clear purpose beyond profit (registered not-for-profit)", oa._ORG_MUST_HAVES_FOR_YES
     )
     assert key == "clear purpose beyond profit"
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Impact described intentionally - not CSR/greenwashing or marketing slogans",
+        "Mission reinvestment - surplus goes to people/community/mission, not private shareholders",
+    ],
+)
+def test_a_met_criterion_whose_explanation_has_a_not_is_kept(label):
+    allowed = oa._ORG_MUST_HAVES_FOR_YES | oa._ORG_NICE_TO_HAVE_LABELS
+    assert oa._allowed_criterion_key(label, allowed) is not None
