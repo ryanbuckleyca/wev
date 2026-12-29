@@ -17,14 +17,17 @@ from pydantic import BaseModel, Field
 
 
 class Bookmarks(BaseModel):
+    created_at: str
     user_id: UUID = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
-    job_id: UUID = Field(
-        ...,
-        description="Note:\nThis is a Primary Key.<pk/>\nThis is a Foreign Key to `jobs.id`.<fk table='jobs' column='id'/>",
-    )
-    created_at: Optional[str] = 'now()'
+    job_id: UUID = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
     notes: Optional[str] = None
-    tags: Optional[List[str]] = None
+    tags: List[str]
+    job_title: Optional[str] = Field(
+        None,
+        description='Filled in when the job is deleted, like organization and listing_url.',
+    )
+    organization: Optional[str] = None
+    listing_url: Optional[str] = None
 
 
 class ProfileSkills(BaseModel):
@@ -61,7 +64,10 @@ class ScrapeRuns(BaseModel):
     jobs_found: Optional[int] = 0
     jobs_added: Optional[int] = 0
     run_at: Optional[str] = 'now()'
-    source_id: Optional[UUID] = None
+    source_id: Optional[UUID] = Field(
+        None,
+        description="Note:\nThis is a Foreign Key to `sources.id`.<fk table='sources' column='id'/>",
+    )
 
 
 class JobSkills(BaseModel):
@@ -76,6 +82,13 @@ class JobSkills(BaseModel):
     score: float
     source: str
     created_at: str
+
+
+class PublishState(BaseModel):
+    target: str = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    table_name: str = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    row_hashes: Any
+    published_at: str
 
 
 class Jobs(BaseModel):
@@ -106,20 +119,24 @@ class Jobs(BaseModel):
     sse_details: Optional[Any] = None
     is_sse: Optional[bool] = False
     work_type: str = Field(..., description='remote | hybrid | office')
-    values: List[str]
-    skills: List[str] = Field(
-        ..., description='ESCO skill concept URIs tagged to this job (max 10).'
+    language: str = Field(
+        ...,
+        description='Language the posting is written in: en, fr, or bilingual (written in both). Set from the text. What the job asks the person to speak is in language_required.',
     )
-    language: str
+    skills: Optional[List[str]] = Field(
+        None,
+        description='ESCO skill tags. NULL = not tagged yet: catch-up re-tags it when SHOULD_TAG_SKILLS is on (the tagger run on its own skips jobs that still have job_skills rows).',
+    )
+    values: Optional[List[str]] = None
     values_rated: Optional[Any] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    geocode_accuracy_type: Optional[str] = None
     unit_text: Optional[str] = None
     min_value: Optional[int] = None
     max_value: Optional[int] = None
     hours_per_week: Optional[int] = None
     compensation_meta: Optional[Any] = None
-    geocode_accuracy_type: Optional[str] = None
-    lat: Optional[float] = None
-    lng: Optional[float] = None
     fts: Optional[str] = None
     fts_en: Optional[str] = None
     fts_fr: Optional[str] = None
@@ -130,11 +147,48 @@ class Jobs(BaseModel):
     )
     search_municipality: Optional[str] = None
     search_province: Optional[str] = None
-    skills_raw: Optional[Any] = None
+    skills_raw: Optional[Any] = Field(
+        None,
+        description="Skills the posting asks for. Each item is {label, quote, verified}: the skill name made from the posting's own words, the words it came from (null for skills extracted before 2026-12-15), and whether that quote was found in the posting or kept by a person. NULL = not extracted yet; [] = extracted, none.",
+    )
     skill_embedding: Optional[str] = None
     skill_details: Optional[Any] = None
-    qualifications: Optional[Any] = None
+    qualifications: Optional[Any] = Field(
+        None,
+        description='Education, experience and credential (licence or certification) requirements the posting explicitly states. Each item is {kind, label, quote}. Empty array when none are stated.',
+    )
     skill_phrase_embedding: Optional[str] = None
+    benefits: Optional[Any] = Field(
+        None,
+        description='Benefits the posting explicitly offers. Each item is {label, quote}; the quote is verbatim from the posting. Empty array when none are stated.',
+    )
+    language_required: Optional[Any] = Field(
+        None,
+        description="Languages the job asks for. Each item is {language (ISO 639 code), level (required | asset), quote (the posting's words)}. NULL = not read yet; [] = the posting states none.",
+    )
+    language_needed: Optional[str] = Field(
+        None,
+        description="Language(s) needed to do the job: en (English only), fr (French only) or bilingual. Generated from language_required (required items only) and language (the posting's written language, needed unless written in both).",
+    )
+    updated_at: str = Field(
+        ...,
+        description='When the row last changed; set by trigger jobs_set_updated_at on every update. Not for ordering listings (backfills touch many rows): use date_posted.',
+    )
+    posting_rounds: int = Field(
+        ...,
+        description='Hiring rounds: 1 when first saved, +1 each time the job is posted again more than 60 days after its last posting. A refresh within 60 days is the same round.',
+    )
+    location_municipalities: List[str] = Field(
+        ...,
+        description="Every place's municipality, main place first; null for a province-wide place. Lines up with location_provinces and location_links. Kept current from job_locations.",
+    )
+    location_provinces: List[str]
+    location_links: List[str] = Field(
+        ...,
+        description="Each place's own posting, or null to use listing_url. Lines up with location_municipalities.",
+    )
+    search_municipalities: Optional[List[str]] = None
+    search_provinces: Optional[List[str]] = None
 
 
 class Profiles(BaseModel):
@@ -146,17 +200,14 @@ class Profiles(BaseModel):
     created_at: Optional[str] = 'now()'
     updated_at: Optional[str] = 'now()'
     skills: Optional[List[str]] = None
-    work_types: Optional[List[str]] = None
-    values_rated: Optional[Any] = None
     skills_rated: Optional[Any] = None
+    values_rated: Optional[Any] = None
+    work_types: Optional[List[str]] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
     location_display_name: Optional[str] = None
     municipality: Optional[str] = None
     province: Optional[str] = None
-    ideal_work_environment: Optional[str] = Field(
-        None, description='User-described ideal workplace environment (free text)'
-    )
     cv_import: Optional[Any] = Field(
         None,
         description='CV import metadata only: { filename, imported_at, source, locale }',
@@ -166,34 +217,32 @@ class Profiles(BaseModel):
 
 
 class EscoSkills(BaseModel):
-    concept_uri: str = Field(
-        ...,
-        description='Stable ESCO concept URI identifier.\n\nNote:\nThis is a Primary Key.<pk/>',
-    )
-    skill_type: str = Field(
-        ..., description='ESCO skill type tail value (e.g. skill, knowledge).'
-    )
-    reuse_level: str = Field(
-        ..., description='ESCO reuse level tail value (e.g. transversal, cross-sector).'
-    )
-    preferred_label_en: str = Field(
-        ..., description='Preferred ESCO skill label in English.'
-    )
-    preferred_label_fr: str = Field(
-        ..., description='Preferred ESCO skill label in French.'
-    )
-    alternative_label_en: List[str] = Field(
-        ..., description='Alternative labels in English.'
-    )
-    alternative_label_fr: List[str] = Field(
-        ..., description='Alternative labels in French.'
-    )
-    description_en: str = Field(..., description='Description in English.')
-    description_fr: str = Field(..., description='Description in French.')
-    scope_note_en: str = Field(..., description='Scope note in English.')
-    scope_note_fr: str = Field(..., description='Scope note in French.')
-    updated_at: str
+    concept_uri: str = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    skill_type: Optional[str] = None
+    reuse_level: Optional[str] = None
+    preferred_label_en: Optional[str] = None
+    preferred_label_fr: Optional[str] = None
+    alternative_label_en: Optional[List[str]] = None
+    alternative_label_fr: Optional[List[str]] = None
+    description_en: Optional[str] = None
+    description_fr: Optional[str] = None
+    scope_note_en: Optional[str] = None
+    scope_note_fr: Optional[str] = None
+    updated_at: Optional[str] = None
     embedding: Optional[str] = None
+
+
+class JobLocations(BaseModel):
+    job_id: UUID = Field(
+        ...,
+        description="Note:\nThis is a Primary Key.<pk/>\nThis is a Foreign Key to `jobs.id`.<fk table='jobs' column='id'/>",
+    )
+    place_key: str = Field(
+        ...,
+        description="Note:\nThis is a Primary Key.<pk/>\nThis is a Foreign Key to `places.key`.<fk table='places' column='key'/>",
+    )
+    is_primary: bool
+    listing_url: Optional[str] = None
 
 
 class MatchedJobs(BaseModel):
@@ -220,18 +269,18 @@ class MatchedJobs(BaseModel):
     sse_details: Optional[Any] = None
     is_sse: Optional[bool] = None
     work_type: Optional[str] = None
-    values: Optional[List[str]] = None
-    skills: Optional[List[str]] = None
     language: Optional[str] = None
+    skills: Optional[List[str]] = None
+    values: Optional[List[str]] = None
     values_rated: Optional[Any] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    geocode_accuracy_type: Optional[str] = None
     unit_text: Optional[str] = None
     min_value: Optional[int] = None
     max_value: Optional[int] = None
     hours_per_week: Optional[int] = None
     compensation_meta: Optional[Any] = None
-    geocode_accuracy_type: Optional[str] = None
-    lat: Optional[float] = None
-    lng: Optional[float] = None
     fts: Optional[str] = None
     fts_en: Optional[str] = None
     fts_fr: Optional[str] = None
@@ -247,13 +296,41 @@ class MatchedJobs(BaseModel):
     skill_details: Optional[Any] = None
     qualifications: Optional[Any] = None
     skill_phrase_embedding: Optional[str] = None
+    benefits: Optional[Any] = None
+    language_required: Optional[Any] = None
+    language_needed: Optional[str] = None
+    updated_at: Optional[str] = None
+    posting_rounds: Optional[int] = None
+    location_municipalities: Optional[List[str]] = None
+    location_provinces: Optional[List[str]] = None
+    location_links: Optional[List[str]] = None
+    search_municipalities: Optional[List[str]] = None
+    search_provinces: Optional[List[str]] = None
     source: Optional[str] = None
     org_governance_category: Optional[str] = None
     org_governance_subtype: Optional[str] = None
     org_sector_id: Optional[str] = None
+    org_values_list: Optional[List[str]] = None
+    org_values_rated: Optional[Any] = None
     match_score: Optional[float] = None
     value_score: Optional[float] = None
     skill_score: Optional[float] = None
+
+
+class PublishChanges(BaseModel):
+    batch: UUID = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    table_name: str = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    row_key: str = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    doc: Optional[Any] = None
+
+
+class Places(BaseModel):
+    key: str = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    municipality: Optional[str] = None
+    province: Optional[str] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    geocode_accuracy_type: Optional[str] = None
 
 
 class JobSkillPhrases(BaseModel):
@@ -269,6 +346,24 @@ class JobSkillPhrases(BaseModel):
     embedding_query: Optional[str] = None
 
 
+class SocialHandles(BaseModel):
+    id: int = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    name_key: str
+    name: str
+    organization_id: Optional[int] = Field(
+        None,
+        description="Note:\nThis is a Foreign Key to `organizations.id`.<fk table='organizations' column='id'/>",
+    )
+    instagram: Optional[str] = None
+    linkedin: Optional[str] = None
+    facebook: Optional[str] = None
+    searched_at: Optional[str] = None
+    instagram_tagged_at: Optional[str] = None
+    linkedin_tagged_at: Optional[str] = None
+    facebook_tagged_at: Optional[str] = None
+    created_at: str
+
+
 class UserRoles(BaseModel):
     user_id: UUID = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
     roles: Optional[List[str]] = None
@@ -278,32 +373,21 @@ class UserRoles(BaseModel):
 
 class JobMatches(BaseModel):
     user_id: UUID = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
-    job_id: UUID = Field(
-        ...,
-        description="Note:\nThis is a Primary Key.<pk/>\nThis is a Foreign Key to `jobs.id`.<fk table='jobs' column='id'/>",
-    )
-    score: Optional[float] = None
+    job_id: UUID = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    score: float
+    shared_skills: Optional[List[str]] = None
     shared_values: List[str]
-    updated_at: Optional[str] = 'now()'
-    value_score: Optional[float] = Field(
+    skill_score: Optional[float] = None
+    value_score: Optional[float] = None
+    location_score: Optional[float] = Field(
         None,
-        description='Match score based on shared values (0-1, null if no values present).',
-    )
-    skill_score: Optional[float] = Field(
-        None,
-        description='Match score based on shared skills (0-1, null if no skills present).',
-    )
-    shared_skills: List[str] = Field(
-        ..., description='ESCO concept URIs shared between user and job.'
+        description='Match score based on ideal_work_environment overlap with job text (0-1). Null when profile did not opt into location or did not provide an ideal_work_environment.',
     )
     work_type_score: Optional[float] = Field(
         None,
         description='Match score based on work type preference (0-1). Defaults to 1.0 when the profile has no work_types set.',
     )
-    location_score: Optional[float] = Field(
-        None,
-        description='Match score based on ideal_work_environment overlap with job text (0-1). Null when profile did not opt into location or did not provide an ideal_work_environment.',
-    )
+    updated_at: str
 
 
 class Cities(BaseModel):
@@ -340,7 +424,7 @@ class Organizations(BaseModel):
     sector_id: Optional[str] = None
     language: Optional[str] = Field(
         None,
-        description='Primary public language of the organization (en, fr, or bilingual). Distinct from jobs.language (role/posting requirements).',
+        description='Primary public language of the organization (en, fr, or bilingual). Existing values are preserved. New classifications use objective signals: the organization-owned website (declared en+fr materials yield bilingual) plus an LLM assessment of the official name; a research-derived public_language observation is only a tiebreaker when those are silent. Generated descriptions, mission text, and jobs.language are not classification evidence.',
     )
     description_en: Optional[str] = Field(
         None, description='Public organization description in English.'
@@ -372,11 +456,11 @@ class Organizations(BaseModel):
     )
     governance_category: Optional[str] = Field(
         None,
-        description='SSE governance parent category (GOV_1..GOV_5, or EXCLUDED). Source of truth: wev-scraper/utils/governance_taxonomy.py (v1). Replaces the legacy type axis.',
+        description='SSE governance parent category (GOV_1..GOV_5, or EXCLUDED). Source of truth: wev-scraper/utils/governance_taxonomy.py (v1.1). Replaces the legacy type axis.',
     )
     governance_subtype: Optional[str] = Field(
         None,
-        description='SSE governance subtype (13 codes or EXCLUDED_NON_SSE). EXCLUDED_NON_SSE <=> is_sse=false.',
+        description='SSE governance subtype (14 codes or EXCLUDED_NON_SSE). EXCLUDED_NON_SSE <=> is_sse=false.',
     )
     governance_confidence: Optional[float] = None
     governance_reasoning: Optional[str] = None
@@ -384,6 +468,54 @@ class Organizations(BaseModel):
         ...,
         description='Open-vocabulary snake_case delivery-mode tags (platform_coop, b2b_procurement, ...). NOT a governance axis.',
     )
+    values_raw: Optional[List[str]] = Field(
+        None,
+        description='Verbatim published values/principles items from an employer-owned page. NULL = not checked; {} = none published.',
+    )
+    values_source_url: Optional[str] = Field(
+        None, description='Employer-owned page that values_raw was copied from.'
+    )
+
+
+class JobSightings(BaseModel):
+    id: int = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    job_id: UUID = Field(
+        ...,
+        description="Note:\nThis is a Foreign Key to `jobs.id`.<fk table='jobs' column='id'/>",
+    )
+    source_id: Optional[UUID] = Field(
+        None,
+        description="Note:\nThis is a Foreign Key to `sources.id`.<fk table='sources' column='id'/>",
+    )
+    listing_url: str
+    date_posted: Optional[str] = None
+    first_seen: str
+
+
+class SectorRemapV25CommunityCivic(BaseModel):
+    organization_id: int = Field(
+        ...,
+        description="Note:\nThis is a Primary Key.<pk/>\nThis is a Foreign Key to `organizations.id`.<fk table='organizations' column='id'/>",
+    )
+    prior_sector_id: str
+    remapped_at: str
+
+
+class OrganizationAssessmentEvidence(BaseModel):
+    id: int = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    organization_id: int = Field(
+        ...,
+        description="Note:\nThis is a Foreign Key to `organizations.id`.<fk table='organizations' column='id'/>",
+    )
+    created_at: str
+    fields_written: List[str]
+    model: Optional[str] = None
+    backend: Optional[str] = None
+    prompt_truncated: Optional[bool] = None
+    search_query: Optional[str] = None
+    search_text: Optional[str] = None
+    sources: Any
+    values_evidence: Optional[Any] = None
 
 
 class JobMatchRecalcQueue(BaseModel):
@@ -412,14 +544,22 @@ class Model(BaseModel):
     request_logs: Optional[RequestLogs] = None
     scrape_runs: Optional[ScrapeRuns] = None
     job_skills: Optional[JobSkills] = None
+    publish_state: Optional[PublishState] = None
     jobs: Optional[Jobs] = None
     profiles: Optional[Profiles] = None
     esco_skills: Optional[EscoSkills] = None
+    job_locations: Optional[JobLocations] = None
     matched_jobs: Optional[MatchedJobs] = None
+    publish_changes: Optional[PublishChanges] = None
+    places: Optional[Places] = None
     job_skill_phrases: Optional[JobSkillPhrases] = None
+    social_handles: Optional[SocialHandles] = None
     user_roles: Optional[UserRoles] = None
     job_matches: Optional[JobMatches] = None
     cities: Optional[Cities] = None
     organizations: Optional[Organizations] = None
+    job_sightings: Optional[JobSightings] = None
+    sector_remap_v25_community_civic: Optional[SectorRemapV25CommunityCivic] = None
+    organization_assessment_evidence: Optional[OrganizationAssessmentEvidence] = None
     job_match_recalc_queue: Optional[JobMatchRecalcQueue] = None
     sources: Optional[Sources] = None

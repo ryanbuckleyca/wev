@@ -1,4 +1,5 @@
 import { resetAndSeedDatabase } from "@supabase/seeder";
+import { isTestDatabaseUrl, keepTestDatabase } from "@supabase/test-database";
 import { config as loadEnv } from "dotenv";
 import fs from "node:fs";
 import path from "node:path";
@@ -11,10 +12,12 @@ function loadEnvironmentVariables() {
   const envPath = path.join(rootDir, ".env");
   const envTestPath = path.join(rootDir, ".env.test");
 
-  loadEnv({ path: envPath });
-  if (fs.existsSync(envTestPath)) {
-    loadEnv({ path: envTestPath, override: true });
-  }
+  keepTestDatabase(() => {
+    loadEnv({ path: envPath });
+    if (fs.existsSync(envTestPath)) {
+      loadEnv({ path: envTestPath, override: true });
+    }
+  });
 }
 
 /**
@@ -28,12 +31,9 @@ function validateDatabaseUrl(supabaseUrl: string, secretKey: string) {
     process.exit(1);
   }
 
-  const { hostname } = new URL(supabaseUrl);
-  const isLocalHost = hostname === "localhost" || hostname === "127.0.0.1";
-
-  if (!isLocalHost) {
+  if (!isTestDatabaseUrl(supabaseUrl)) {
     console.error(
-      `❌ ERROR: Refusing to seed a non-local database. SUPABASE_URL hostname is '${hostname}'.`,
+      `❌ ERROR: Refusing to seed '${supabaseUrl}': it is not the wev-test database. Run E2E through 'npm run test:e2e' from the repo root.`,
     );
     process.exit(1);
   }

@@ -3,7 +3,19 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from scrape import ScraperOrchestrator, ScraperResults, initialize_runtime_env, main
+from scrape import (
+    ScraperOrchestrator,
+    ScraperResults,
+    initialize_runtime_env,
+    main,
+    run_headcount_canada_download,
+)
+
+
+@pytest.fixture(autouse=True)
+def no_real_headcount_download():
+    with patch("scrape.run_headcount_canada_download", return_value=0):
+        yield
 
 
 def test_scraper_results_init():
@@ -436,6 +448,16 @@ def test_main_flow(mock_orch_class, mock_init):
 
 @patch("scrape.initialize_runtime_env")
 @patch("scrape.ScraperOrchestrator")
+def test_main_exits_3_when_only_some_sources_failed(mock_orch_class, mock_init):
+    """scrape:prod carries on after status 3 only; a crash exits 1."""
+    mock_orch_class.return_value.had_failures.return_value = True
+    with patch("sys.argv", ["scrape.py", "--env", "local"]), pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 3
+
+
+@patch("scrape.initialize_runtime_env")
+@patch("scrape.ScraperOrchestrator")
 def test_main_forwards_apis_flag(mock_orch_class, mock_init):
     """Cover main forwards apis flag."""
     mock_orch = mock_orch_class.return_value
@@ -498,71 +520,106 @@ def test_main_vpn_does_not_force_headed_mode(mock_orch_class, mock_init, monkeyp
 
 @patch("scrape.initialize_runtime_env")
 @patch("scrape.ScraperOrchestrator")
-def test_main_prod_confirmation_propagates_to_child_scripts(mock_orch_class, mock_init, monkeypatch):
-    monkeypatch.setenv("PROD_CONFIRMED", "1")
-    monkeypatch.delenv("CONFIRM_PROD_RUN", raising=False)
-    # main() sets these. setenv first so monkeypatch records them (delenv alone
-    # records nothing for an absent key) and undoes main()'s values afterwards.
-    for key in ("USE_PROD_DB", "ENV_MODE"):
-        monkeypatch.setenv(key, "")
-        monkeypatch.delenv(key)
-    mock_orch = mock_orch_class.return_value
-    mock_orch.post_scrape_errors = 0
-    mock_orch.had_failures.return_value = False
-
-    with patch("scrape.parse_args") as mock_args:
-        args = MagicMock()
-        args.prod = True
-        args.publish = False
-        args.staging = False
-        args.env = "local"
-        args.dry_run = False
-        args.compare = False
-        args.provider = None
-        args.max_jobs = None
-        args.headed = False
-        args.vpn = False
-        args.list_sources = False
-        args.slug = None
-        args.apis = False
-        mock_args.return_value = args
-
+@pytest.mark.parametrize("argv", [["--prod"], ["--publish"]])
+def test_main_refuses_production(mock_orch_class, mock_init, monkeypatch, argv):
+    monkeypatch.setenv("CONFIRM_PROD_RUN", "YES")
+    with patch("sys.argv", ["scrape.py", *argv]), pytest.raises(SystemExit) as exc:
         main()
-
-        assert os.environ["USE_PROD_DB"] == "1"
-        assert os.environ["PROD_CONFIRMED"] == "1"
-        assert os.environ["CONFIRM_PROD_RUN"] == "YES"
-        mock_orch.run.assert_called_once()
+    assert "publish:prod" in str(exc.value.code)
+    mock_orch_class.assert_not_called()
 
 
 @patch("scrape.initialize_runtime_env")
 @patch("scrape.ScraperOrchestrator")
-def test_main_prod_noninteractive_requires_confirmation(mock_orch_class, mock_init, monkeypatch):
-    monkeypatch.delenv("PROD_CONFIRMED", raising=False)
-    monkeypatch.delenv("CONFIRM_PROD_RUN", raising=False)
-    for key in ("USE_PROD_DB", "ENV_MODE"):
-        monkeypatch.setenv(key, "")
-        monkeypatch.delenv(key)
+@pytest.mark.parametrize(
+    ("argv", "downloads"),
+    [
+        ([], 1),
+        (["--dry-run"], 0),
+        (["--env", "staging"], 0),
+        (["--source", "mac"], 0),
+        (["--apis"], 0),
+        # A capped test run leaves the archive alone: the pull has no limit of its own.
+        (["--max-jobs", "5"], 0),
+    ],
+)
+def test_main_updates_headcount_archive_on_local_scrapes(mock_orch_class, mock_init, monkeypatch, argv, downloads):
+    mock_orch_class.return_value.had_failures.return_value = False
+    with (
+        patch.dict("os.environ"),
+        patch("sys.argv", ["scrape.py", *argv]),
+        patch("scrape.run_headcount_canada_download", return_value=0) as download,
+    ):
+        main()
+    assert download.call_count == downloads
 
-    with patch("scrape.parse_args") as mock_args, patch("sys.stdin.isatty", return_value=False):
-        args = MagicMock()
-        args.prod = True
-        args.publish = False
-        args.staging = False
-        args.env = "local"
-        args.dry_run = False
-        args.compare = False
-        args.provider = None
-        args.max_jobs = None
-        args.headed = False
-        args.vpn = False
-        args.list_sources = False
-        args.slug = None
-        args.apis = False
-        mock_args.return_value = args
 
-        with pytest.raises(SystemExit) as exc:
-            main()
+@patch("scrape.initialize_runtime_env")
+@patch("scrape.ScraperOrchestrator")
+def test_main_without_headcount_key_skips_archive_and_succeeds(mock_orch_class, mock_init, monkeypatch):
+    """A contributor without a Headcount key still gets a passing full local scrape."""
+    monkeypatch.delenv("HEADCOUNTLABS_API_KEY", raising=False)
+    mock_orch_class.return_value.had_failures.return_value = False
+    with (
+        patch.dict("os.environ"),
+        # A developer's own .env must not bring the key back.
+        patch("scrape.ensure_env_loaded"),
+        patch("sys.argv", ["scrape.py"]),
+        patch("scrape.run_headcount_canada_download", side_effect=run_headcount_canada_download) as download,
+        patch("scrape.subprocess.run") as run,
+    ):
+        main()
+    download.assert_called_once()
+    run.assert_not_called()
+    mock_orch_class.return_value.run.assert_called_once()
 
-        assert exc.value.code == 1
-        mock_orch_class.assert_not_called()
+
+@pytest.mark.parametrize("argv", [["--dry-r"], ["--comp"], ["--list-sour"], ["--en=staging"], ["--stagin"]])
+def test_options_must_be_spelled_out(argv):
+    from scrape import parse_args
+
+    with patch("sys.argv", ["scrape.py", *argv]), pytest.raises(SystemExit) as exc:
+        parse_args()
+    assert exc.value.code == 2
+
+
+@patch("scrape.initialize_runtime_env")
+@patch("scrape.ScraperOrchestrator")
+def test_main_reports_archive_failure_as_partial(mock_orch_class, mock_init):
+    """A failed Headcount archive pull is a partial failure, not a crash."""
+    from scrape import PARTIAL_FAILURE_EXIT
+
+    mock_orch_class.return_value.had_failures.return_value = False
+    with (
+        patch.dict("os.environ"),
+        patch("sys.argv", ["scrape.py"]),
+        patch("scrape.run_headcount_canada_download", return_value=1),
+        patch("scrape._log") as log,
+        pytest.raises(SystemExit) as exc,
+    ):
+        main()
+    assert exc.value.code == PARTIAL_FAILURE_EXIT
+    mock_orch_class.return_value.run.assert_called_once()
+    messages = " ".join(str(call.args[0]) for call in log.call_args_list)
+    assert "archive download failed" in messages
+    assert "database scrape itself finished without failures" in messages
+
+
+@patch("scrape.initialize_runtime_env")
+@patch("scrape.ScraperOrchestrator")
+def test_main_names_both_failures_when_archive_and_scrape_fail(mock_orch_class, mock_init):
+    """When both parts fail, the closing line says so instead of blaming only the archive."""
+    from scrape import PARTIAL_FAILURE_EXIT
+
+    mock_orch_class.return_value.had_failures.return_value = True
+    with (
+        patch.dict("os.environ"),
+        patch("sys.argv", ["scrape.py"]),
+        patch("scrape.run_headcount_canada_download", return_value=1),
+        patch("scrape._log") as log,
+        pytest.raises(SystemExit) as exc,
+    ):
+        main()
+    assert exc.value.code == PARTIAL_FAILURE_EXIT
+    messages = " ".join(str(call.args[0]) for call in log.call_args_list)
+    assert "the database scrape also had failures" in messages

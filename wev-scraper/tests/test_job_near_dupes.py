@@ -4,6 +4,7 @@ from utils.job_near_dupes import (
     cluster_near_duplicate_jobs,
     is_confident_duplicate_pair,
     is_near_duplicate_pair,
+    is_other_office_pair,
     job_quality_score,
     normalize_job_title_tokens,
     title_jaccard,
@@ -681,3 +682,74 @@ def test_keeper_ignores_legacy_job_values():
     newer = {"values": [], "summary": "Runs programs.", "description": desc, "scraped_at": "2026-06-01"}
     assert job_quality_score(newer) > job_quality_score(older)
     assert _row_quality_score(newer) > _row_quality_score(older)
+
+
+def _office(city, province, url, body=None, title="Civil Engineer"):
+    return {
+        "job_title": title,
+        "listing_url": url,
+        "date_posted": "2026-11-01",
+        "municipality": city,
+        "province": province,
+        "description": body or ("Design stormwater systems for municipal clients. " * 30).strip(),
+    }
+
+
+def test_same_posting_in_another_city_is_another_office():
+    vancouver = _office("Vancouver", "BC", "https://ecoworks.eco.ca/jobs/101-civil")
+    edmonton = _office("Edmonton", "AB", "https://ecoworks.eco.ca/jobs/102-civil")
+    assert is_other_office_pair(vancouver, edmonton)
+    assert not is_confident_duplicate_pair(vancouver, edmonton)
+
+
+def test_a_province_wide_listing_is_another_office():
+    vancouver = _office("Vancouver", "BC", "https://ecoworks.eco.ca/jobs/101-civil")
+    alberta = _office(None, "AB", "https://ecoworks.eco.ca/jobs/103-civil")
+    assert is_other_office_pair(vancouver, alberta)
+
+
+def test_same_city_or_province_only_is_not_another_office():
+    vancouver = _office("Vancouver", "BC", "https://ecoworks.eco.ca/jobs/101-civil")
+    assert not is_other_office_pair(vancouver, _office("Vancouver", "BC", "https://ecoworks.eco.ca/jobs/104-civil"))
+    assert not is_other_office_pair(vancouver, _office(None, "BC", "https://ecoworks.eco.ca/jobs/105-civil"))
+
+
+def test_another_city_with_other_text_is_another_opening():
+    vancouver = _office("Vancouver", "BC", "https://ecoworks.eco.ca/jobs/101-civil")
+    other = _office(
+        "Edmonton", "AB", "https://ecoworks.eco.ca/jobs/106-civil",
+        body=("Lead site inspections for highway projects across the region. " * 30).strip(),
+    )
+    assert not is_other_office_pair(vancouver, other)
+
+
+def test_another_office_needs_the_same_role():
+    vancouver = _office("Vancouver", "BC", "https://ecoworks.eco.ca/jobs/101-civil")
+    manager = _office("Edmonton", "AB", "https://ecoworks.eco.ca/jobs/107-pm", title="Project Manager")
+    assert not is_other_office_pair(vancouver, manager)
+
+
+def test_a_row_naming_only_its_province_is_not_another_office():
+    toronto = _office("Toronto", "ON", "https://jobs.jobvite.com/von/job/a")
+    ontario = {**_office(None, "ON", "https://jobs.jobvite.com/von/job/b"), "location": "Ontario, Canada"}
+    assert not is_other_office_pair(toronto, ontario)
+
+
+def test_the_same_board_listing_in_two_places_is_one_posting_not_two_offices():
+    """One listing id on a board is one posting, even if its copies show other places."""
+    from utils.job_near_dupes import board_listing_id
+
+    a = _office("Vancouver", "BC", "https://www.charityvillage.com/job/civil-engineer-324389")
+    b = _office("Edmonton", "AB", "https://www.charityvillage.com/jobs?locality=Edmonton&jobId=324389")
+    assert board_listing_id(a["listing_url"]) == board_listing_id(b["listing_url"]) == "324389"
+    assert not is_other_office_pair(a, b)
+
+
+def test_the_same_listing_number_on_two_boards_can_still_be_two_offices():
+    """Two boards can give different postings the same number: the place and text checks decide."""
+    from utils.job_near_dupes import board_listing_id
+
+    a = _office("Vancouver", "BC", "https://www.charityvillage.com/job/civil-engineer-324389")
+    b = _office("Edmonton", "AB", "https://jobs.example.org/careers?jobId=324389")
+    assert board_listing_id(a["listing_url"]) == board_listing_id(b["listing_url"])
+    assert is_other_office_pair(a, b)

@@ -83,6 +83,31 @@ describe('JobCard', () => {
     expect(screen.getByText('$90,000 – $110,000')).toBeVisible();
   });
 
+  it('shows every place of a job in several cities', () => {
+    mockUseRouter.mockReturnValue(mockRouter() as never);
+    const job = {
+      ...defaultJob,
+      location_municipalities: ['Vancouver', 'Edmonton', 'Surrey'],
+      location_provinces: ['BC', 'AB', 'BC'],
+      location_links: [null, 'https://example.com/jobs/1-edmonton', null],
+    };
+
+    const { unmount } = renderJobCard({ job });
+    expect(screen.getByRole('link', { name: 'Vancouver, BC' })).toHaveAttribute(
+      'href',
+      'https://example.com/jobs/1',
+    );
+    expect(screen.getByRole('link', { name: 'Edmonton, AB' })).toHaveAttribute(
+      'href',
+      'https://example.com/jobs/1-edmonton',
+    );
+    expect(screen.getByRole('link', { name: 'Surrey, BC' })).toBeVisible();
+    unmount();
+
+    renderJobCard({ job, initialExpanded: false });
+    expect(screen.getByText(/Vancouver, BC \+ 2 more/)).toBeVisible();
+  });
+
   it('shows a bookmark button and a collapse button', () => {
     mockUseRouter.mockReturnValue(mockRouter() as never);
 
@@ -142,6 +167,23 @@ describe('JobCard', () => {
     renderJobCard();
 
     expect(screen.queryByRole('button', { name: SSE_LABEL })).not.toBeInTheDocument();
+  });
+
+  it('shows admins where the job came from', () => {
+    mockUseRouter.mockReturnValue(mockRouter() as never);
+
+    renderJobCard({ isAdmin: true, job: { ...defaultJob, source: 'Eco Canada' } });
+
+    expect(screen.getByText('ecocan')).toBeVisible();
+    expect(screen.getByTitle('Found on Eco Canada')).toBeVisible();
+  });
+
+  it('does not show the source to non-admin users', () => {
+    mockUseRouter.mockReturnValue(mockRouter() as never);
+
+    renderJobCard({ job: { ...defaultJob, source: 'Eco Canada' } });
+
+    expect(screen.queryByText('ecocan')).not.toBeInTheDocument();
   });
 
   it('shows the match score and value pills for a logged-in user with a match', () => {

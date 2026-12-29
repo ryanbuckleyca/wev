@@ -20,9 +20,9 @@ Two things were left:
 Nothing is written without --apply.
 
 Usage (from wev-scraper/):
-    venv/bin/python -m scripts.cleanup_csi_repair --prod \\
+    venv/bin/python -m scripts.cleanup_csi_repair \\
         --report reviews/csi_employers_<time>.md                  # report only
-    venv/bin/python -m scripts.cleanup_csi_repair --prod \\
+    venv/bin/python -m scripts.cleanup_csi_repair \\
         --report reviews/csi_employers_<time>.md --apply          # write
 """
 
@@ -41,8 +41,7 @@ ensure_env_loaded()
 from utils.env import is_truthy_env  # noqa: E402
 from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run  # noqa: E402
 
-# Ask before writing to production however it was chosen: --prod, or
-# USE_PROD_DB=1 already set in the environment.
+# --prod and USE_PROD_DB=1 are refused: prod only changes through publish:prod.
 if "--apply" in sys.argv[1:] and ("--prod" in sys.argv[1:] or is_truthy_env("USE_PROD_DB")):
     confirm_prod_run(full_prod=True)
 if "--prod" in sys.argv[1:]:
@@ -158,7 +157,7 @@ def _job_count(org_id: int) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0], allow_abbrev=False)
-    parser.add_argument("--prod", action="store_true", help="Use the production database")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument("--apply", action="store_true", help="Merge and write the notes (default: report only)")
     parser.add_argument("--report", type=Path, required=True, help="a reviews/csi_employers_<time>.md report")
     args = parser.parse_args(argv)
@@ -212,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:  # noqa: BLE001 - report it and go on with the rest
             print(f"  ✗ {j['id']} note not written: {exc}")
     print(f"\nNoted {written} of {len(jobs)} jobs. Assess the one new employer left (The W-EDGE, #3453):")
-    print("  venv/bin/python -m scripts.process_unprocessed   # always production")
+    print("  venv/bin/python -m scripts.process_unprocessed")
     return 0
 
 

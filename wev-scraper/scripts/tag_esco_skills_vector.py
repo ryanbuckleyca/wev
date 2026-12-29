@@ -10,7 +10,7 @@ Per-job flow:
   6. Mirror URIs onto jobs.skills
 
 Usage:
-    python -m scripts.tag_esco_skills_vector [--dry-run] [--prod|--publish] [--backfill]
+    python -m scripts.tag_esco_skills_vector [--dry-run] [--backfill]
         [--job-ids ID ...] [--limit N] [--retag] [--workers N]
 """
 
@@ -25,61 +25,16 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-# Load env before any DB import. Mirror unified_post_processor.py: always load
-# .env, then if --prod is set, override with .env.production so SUPABASE_URL /
-# SUPABASE_SECRET_KEY point at prod. We can't rely on dotenv-cli at the
-# npm layer because it is first-wins (won't override .env values).
-from settings import ensure_env_loaded, load_env_file  # noqa: E402
+# Load env before any DB import.
+from settings import ensure_env_loaded  # noqa: E402
+from utils.prod_env import bootstrap_prod_from_argv  # noqa: E402
 
 ensure_env_loaded()
-_has_prod = "--prod" in sys.argv[1:]
-_has_publish = "--publish" in sys.argv[1:]
-if _has_prod or _has_publish:
-    _root = Path(__file__).resolve().parent.parent.parent
-    _scraper = Path(__file__).resolve().parent.parent
-    _prod_env = (
-        _root / ".env.production"
-        if (_root / ".env.production").exists()
-        else _scraper / ".env.production"
-    )
-    if not _prod_env.exists():
-        print(f"❌ {_prod_env} not found — required for --prod/--publish.", file=sys.stderr)
-        sys.exit(1)
-    load_env_file(_prod_env)
-    if _has_prod:
-        # Full prod: use Jina API (JINA_API_KEY) instead of local torch.
-        os.environ["ENV_MODE"] = "prod"
-        print("▶ LLM/embed routing: ENV_MODE=prod (Jina API, not local torch)")
-    else:
-        # Publish: prod DB credentials but keep ENV_MODE=local for local embeddings.
-        os.environ["ENV_MODE"] = "local"
-        print("▶ LLM/embed routing: ENV_MODE=local (--publish → local HuggingFace Jina)")
-
-# --prod confirmation before utils.db import
-if (_has_prod or _has_publish) and os.environ.get("CONFIRM_PROD_RUN") == "YES":
-    os.environ["USE_PROD_DB"] = "1"
-    print("🔥 Using PRODUCTION database (confirmation skipped)")
-elif _has_prod or _has_publish:
-    if sys.stdin.isatty():
-        print("\nWARNING: You are about to run against the PRODUCTION database.")
-        print("This will modify real data.\n")
-        _resp = input("Type YES to continue, anything else to abort: ")
-        if _resp.strip() != "YES":
-            print("Aborted.")
-            sys.exit(1)
-    elif os.environ.get("CONFIRM_PROD_RUN") != "YES":
-        print("Refusing to run against production in non-interactive mode. Set CONFIRM_PROD_RUN=YES to override.")
-        sys.exit(1)
-    os.environ["USE_PROD_DB"] = "1"
-    print("🔥 Using PRODUCTION database")
-elif os.environ.get("USE_PROD_DB") == "1":
-    print("🔥 Using PRODUCTION database (USE_PROD_DB=1)")
-else:
-    print("🧪 Using TEST database")
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
 
 # Deferred imports: `utils.db` and `JinaEmbeddingService` (and their dependencies)
 # read Supabase / Jina config from `os.environ` as soon as they load. They must run
-# only after `ensure_env_loaded()`, optional `.env.production`, and the --prod gate
+# only after `ensure_env_loaded()` and the --prod check
 # above. noqa: E402 tells ruff/flake8 to allow imports after executable code.
 from llm.jina_embedding import (  # noqa: E402
     ConfigurationError,
@@ -681,8 +636,6 @@ def main() -> None:
     """Helper: main."""
     parser = argparse.ArgumentParser(description="Tag ESCO skills via Jina v3 vector embeddings")
     parser.add_argument("--dry-run", action="store_true", help="Log candidates without writing to DB")
-    parser.add_argument("--prod", action="store_true", help="Target production DB with remote Jina API")
-    parser.add_argument("--publish", action="store_true", help="Target production DB with local Jina embeddings")
     parser.add_argument("--retag", action="store_true", help="Re-process jobs that already have job_skills rows")
     parser.add_argument("--backfill", action="store_true", help="Process all jobs with no jina-v3 job_skills rows")
     parser.add_argument("--job-ids", nargs="+", metavar="ID", help="Process specific job IDs")

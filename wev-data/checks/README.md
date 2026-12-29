@@ -24,7 +24,7 @@ after a session: it renames each file by its status and updates these tables.
 | Files               | To do | Half done | Done |
 | ------------------- | ----- | --------- | ---- |
 | Jobs (`jobs/`)      | 34    | 16        | 0    |
-| Employers (`orgs/`) | 33    | 3         | 11   |
+| Employers (`orgs/`) | 30    | 0         | 17   |
 
 | Check (block)                       | Left | Reviewed | Time left (about) |
 | ----------------------------------- | ---- | -------- | ----------------- |
@@ -32,7 +32,7 @@ after a session: it renames each file by its status and updates these tables.
 | Jobs: details                       | 50   | 0        | 2.5 h             |
 | Jobs: skills                        | 34   | 16       | 2.8 h             |
 | Employers: profile as stored        | 0    | 10       | –                 |
-| Employers: profile re-read          | 6    | 10       | 36 min            |
+| Employers: profile re-read          | 0    | 16       | –                 |
 | Employers: membership               | 30   | 0        | 2.0 h             |
 | Membership list (assessor's doubts) | 0    | 0        | –                 |
 
@@ -96,10 +96,12 @@ as one page.
 3. **Details** (50 jobs). Qualifications and benefits have never been
    measured. About 3 minutes each, in job files you already know from the
    skills block.
-4. **Profile re-read** (6 left, then more). Descriptions were right 3 times
-   in 10: the weakest answer we have. To check more employers (it calls the
-   model, writes nothing to the database):
-   `cd wev-scraper && venv/bin/python -m scripts.check_employers --prod --limit 30`
+4. **Profile re-read** (16 reviewed, more to add). Descriptions were right
+   about 1 time in 5: the weakest answer we have. (The 29 Dec re-check ran on
+   the fallback model, gemini-3.5-flash-lite, because flash was over its daily
+   limit, so these shares mostly measure flash-lite.) To check more employers (it
+   calls the model, writes nothing to the database):
+   `cd wev-scraper && venv/bin/python -m scripts.check_employers --limit 30`
 
 About 25–30 reviewed blocks per check is where a score stops moving by 10
 points with each mistake.

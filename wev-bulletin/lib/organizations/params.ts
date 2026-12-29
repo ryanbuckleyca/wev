@@ -5,15 +5,16 @@
  * the API route (`app/api/organizations/route.ts`) so the two stay in sync.
  */
 
+import { BULLETIN_MAX_AGE_DAYS } from '@/lib/bulletin/constants';
 import { canonicalizeSectorId } from '@/lib/sectors';
 import { resolveOrgSortBy } from './utils';
 
 /** Activity window values synced between URL, client hooks, and server. */
-export type ActivityWindow = 'all' | '28d' | '90d';
+export type ActivityWindow = 'all' | '42d' | '90d';
 
 const ACTIVITY_DAYS: Record<ActivityWindow, number | null> = {
   all: null,
-  '28d': 28,
+  '42d': BULLETIN_MAX_AGE_DAYS,
   '90d': 90,
 };
 
@@ -24,17 +25,19 @@ export function activityWindowToDays(window: ActivityWindow): number | null {
 
 /** Parse the raw `activity` query param into a validated ActivityWindow value. */
 export function parseActivityWindow(raw: string | null | undefined): ActivityWindow {
-  if (raw === '28d' || raw === '90d') return raw;
+  if (raw === '28d') return '42d'; // links made before the window became 6 weeks
+  if (raw === '42d' || raw === '90d') return raw;
   return 'all';
 }
 
 /**
- * Org detail jobs list: default to the 28-day (active) window so older postings
+ * Org detail jobs list: default to the 6-week (active) window so older postings
  * stay opt-in via `?activity=90d` or `?activity=all`.
  */
 export function parseOrgJobsActivityWindow(raw: string | null | undefined): ActivityWindow {
-  if (raw === 'all' || raw === '90d' || raw === '28d') return raw;
-  return '28d';
+  if (raw === '28d') return '42d';
+  if (raw === 'all' || raw === '90d' || raw === '42d') return raw;
+  return '42d';
 }
 
 export interface OrgIndexParams {

@@ -10,15 +10,17 @@ dupes remain handled by cleanup_job_duplicates / scrape-time URL checks.
 Confident content clones are also auto-skipped at insert time in save_job.
 
 Usage:
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod --dry-run
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod --start 3
-    CONFIRM_PROD_RUN=YES ./venv/bin/python -m scripts.review_near_duplicate_jobs --prod --days 45
+    ./venv/bin/python -m scripts.review_near_duplicate_jobs
+    ./venv/bin/python -m scripts.review_near_duplicate_jobs --dry-run
+    ./venv/bin/python -m scripts.review_near_duplicate_jobs --start 3
+    ./venv/bin/python -m scripts.review_near_duplicate_jobs --days 45
 
 Keys while reviewing
 --------------------
   1..N     keep that row; delete the others (asks y/N)
   k 1 2    keep those list items; delete the rest
+  m N      one posting at several places: keep N, add the others' cities to it,
+           move their links and bookmarks, delete them
   l N      re-lookup location for list item N from its scraped description,
            then Geocode (fixes Eco Canada metadata / Hamilton Township misses)
   s        skip this cluster
@@ -35,14 +37,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    print("Using PRODUCTION database")
-else:
-    print("Using TEST database")
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+print(f"Using {database_name()}")
 
 from utils.db import fetch_all_rows, supabase  # noqa: E402
 from utils.job_near_dupes import (  # noqa: E402
@@ -234,6 +232,7 @@ def print_cluster(index: int, total: int, cluster: NearDupeCluster) -> None:
     print()
     print("  1..N     keep that row (delete the others)")
     print("  k 1 2    keep those rows (delete the rest)")
+    print("  m N      keep that row with every row's city (merge the others into it)")
     print("  l N      re-lookup location from description + geocode")
     print("  s        skip")
     print("  i ID     keep job uuid ID")
@@ -315,6 +314,7 @@ def parse_choice(raw: str, jobs: list[dict]) -> tuple[str, Any]:
 
     keep → single survivor id
     keep_many → list of survivor ids
+    merge → survivor id that takes the others' places
     relookup → 1-based list index
     skip / quit / invalid
     """
@@ -334,6 +334,11 @@ def parse_choice(raw: str, jobs: list[dict]) -> tuple[str, Any]:
         if not (1 <= n <= len(jobs)):
             return "invalid", None
         return "relookup", n
+    if lower.startswith("m "):
+        parts = lower.split()
+        if len(parts) != 2 or not parts[1].isdigit() or not (1 <= int(parts[1]) <= len(jobs)):
+            return "invalid", None
+        return "merge", str(jobs[int(parts[1]) - 1]["id"])
     if lower.startswith("k "):
         parts = lower.split()[1:]
         if not parts:
@@ -397,7 +402,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Interactively review near-duplicate jobs (similar title, close dates, different URLs)."
     )
-    parser.add_argument("--prod", action="store_true", help="Use production database.")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -455,7 +460,7 @@ def main() -> None:
                 raw = "q"
             action, value = parse_choice(raw, jobs)
             if action == "invalid":
-                print("  Invalid. Use 1..N, k 1 2, l N, s, i <uuid>, or q.")
+                print("  Invalid. Use 1..N, k 1 2, m N, l N, s, i <uuid>, or q.")
                 continue
             if action == "quit":
                 print(
@@ -476,6 +481,23 @@ def main() -> None:
                 # Stay on cluster so you can keep after fixing geo.
                 print_cluster(index, total, NearDupeCluster(cluster.org_key, cluster.org_label, jobs))
                 continue
+
+            if action == "merge":
+                keep = next(j for j in jobs if str(j["id"]) == value)
+                rest = [j for j in jobs if str(j["id"]) != value]
+                print(f"  Keep {value} ({keep.get('job_title')}) with the places of {[str(j['id']) for j in rest]}")
+                if args.dry_run:
+                    print("  (dry-run — no DB writes)")
+                elif confirm("  Apply? [y/N] > "):
+                    from scripts.merge_job_offices import merge_offices
+
+                    removed = merge_offices(keep, rest)
+                    print(f"  merged {len(removed)} of {len(rest)}")
+                else:
+                    print("  not applied — still on this cluster.")
+                    continue
+                kept += 1
+                break
 
             if action == "keep":
                 survivor_ids = [value]

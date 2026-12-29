@@ -14,11 +14,10 @@ list to ``wev-data/checks/membership_list.md``, with its tables in
     verdicts.json  every verdict written so far, including employers no
                    longer on the list (they come back with it if they return)
 
-A local run writes everything to ``checks/tools/membership/local/`` so its verdicts (keyed by
-organization id) never mix with production's.
+It reads main, the local database prod is published from, so verdicts keyed
+by organization id hold for both.
 
-    # production (reads only)
-    venv/bin/python -m scripts.membership_review --prod
+    venv/bin/python -m scripts.membership_review
 
 Verdicts you write in membership_list.md are kept when the list is rebuilt.
 """
@@ -38,21 +37,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "wev-scraper"))
 
-# The database is chosen from --prod alone, before any DB client loads.
-DB_TARGET = "prod" if "--prod" in sys.argv[1:] else "local"
-
 from settings import ensure_env_loaded  # noqa: E402
 
 ensure_env_loaded()
-if DB_TARGET == "prod":
+if "--prod" in sys.argv[1:]:
     from utils.prod_env import bootstrap_prod_from_argv  # noqa: E402
 
     bootstrap_prod_from_argv(["--prod"], Path(__file__))
-os.environ["USE_PROD_DB"] = "1" if DB_TARGET == "prod" else "0"
+os.environ["USE_PROD_DB"] = "0"
 
-# Verdicts are keyed by organization id, which differs between databases.
-OUT = ROOT / "wev-data" / "checks" / "tools" / "membership" / ("" if DB_TARGET == "prod" else "local")
-REVIEW = OUT.parents[1] / "membership_list.md" if DB_TARGET == "prod" else OUT / "review.md"
+OUT = ROOT / "wev-data" / "checks" / "tools" / "membership"
+REVIEW = OUT.parents[1] / "membership_list.md"
 TABLE = OUT / "all.csv"
 ARCHIVE = OUT / "verdicts.json"
 
@@ -152,7 +147,7 @@ def build_review(rows: list[dict], verdicts: dict[int, tuple[str, str]]) -> str:
     lines = [
         "# Membership check",
         "",
-        f"Built {date.today().isoformat()} from {DB_TARGET} (read only). "
+        f"Built {date.today().isoformat()} from main (read only). "
         f"{len(rows)} employers are stored as member-governed non-profits (GOV_4), or were"
         " excluded on a membership claim not found on their pages:",
         "",
@@ -192,7 +187,7 @@ def build_review(rows: list[dict], verdicts: dict[int, tuple[str, str]]) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--prod", action="store_true", help="read production (default: local)")
+    ap.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     ap.parse_args()
     rows = []
     for org in load_member_governed():

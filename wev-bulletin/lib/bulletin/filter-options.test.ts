@@ -114,3 +114,19 @@ describe('bulletin filter option helpers', () => {
     expect(toggleMunicipalitySelection(['Ottawa'], 'Ottawa')).toEqual([]);
   });
 });
+
+describe('buildFilterOptions with several places', () => {
+  it('offers every place of a job', () => {
+    const options = buildFilterOptions([
+      {
+        organization: 'PS Technologies',
+        province: 'BC',
+        municipality: 'Vancouver',
+        location_municipalities: ['Vancouver', 'Edmonton'],
+        location_provinces: ['BC', 'AB'],
+      } as JobPosting,
+    ]);
+    expect(options.provinces).toEqual(['AB', 'BC']);
+    expect(options.municipalitiesByProvince).toEqual({ AB: ['Edmonton'], BC: ['Vancouver'] });
+  });
+});

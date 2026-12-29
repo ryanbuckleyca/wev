@@ -50,6 +50,9 @@ export interface OrgJobPosting {
   work_type: string | null;
   municipality?: string | null;
   province?: string | null;
+  location_municipalities?: (string | null)[] | null;
+  location_provinces?: (string | null)[] | null;
+  location_links?: (string | null)[] | null;
   summary?: string | null;
   wage?: string | null;
   unit_text?: JobRow['unit_text'];

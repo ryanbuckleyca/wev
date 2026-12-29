@@ -3,6 +3,8 @@
 import json
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from scripts import remove_reposts
 
 DESC = "We are hiring a child and youth care worker to support young people in our group homes. " * 3
@@ -118,66 +120,25 @@ def test_apply_counts_a_copy_that_moved_during_removal_as_skipped(tmp_path):
     assert _apply(tmp_path, plain, removed=False) == (1, ["a"])
 
 
-def test_remove_moves_sightings_back_when_the_delete_hits_nothing():
+@pytest.mark.parametrize("data, removed", [(True, True), (False, False), (None, False)])
+def test_remove_is_one_database_call(data, removed):
+    """Links, bookmarks and the delete go in one call, so a stop part-way can't
+    leave bookmarks on a deleted copy (see remove_job_copy)."""
     client = MagicMock()
-    table = client.table.return_value
-    table.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [
-        {"id": 7}
-    ]
-    delete = table.delete.return_value.eq.return_value.eq.return_value.eq.return_value
-    delete.execute.return_value.data = []
+    client.rpc.return_value.execute.return_value.data = data
     with patch.object(remove_reposts, "supabase", client):
         ok = remove_reposts._remove("b", {"id": "a", "listing_url": "https://example.org/a", "date_posted": "2026-09-04"})
-    assert ok is False
-    assert [c.args[0] for c in table.update.call_args_list] == [{"job_id": "b"}, {"job_id": "a"}]
-
-
-def test_remove_moves_every_page_of_sightings():
-    """A copy with more sightings than one request returns still has them all moved."""
-    client = MagicMock()
-    table = client.table.return_value
-    page = table.select.return_value.eq.return_value.order.return_value.limit.return_value
-    first = list(range(1, remove_reposts.PAGE + 1))
-    page.execute.return_value.data = [{"id": i} for i in first]
-    page.gt.return_value.execute.return_value.data = [{"id": remove_reposts.PAGE + 1}]
-    table.delete.return_value.eq.return_value.eq.return_value.eq.return_value.execute.return_value.data = [{"id": "a"}]
-    with patch.object(remove_reposts, "supabase", client), patch.object(remove_reposts, "_move_bookmarks"):
-        ok = remove_reposts._remove("b", {"id": "a", "listing_url": "https://example.org/a", "date_posted": "2026-09-04"})
-    assert ok is True
-    page.gt.assert_called_once_with("id", remove_reposts.PAGE)
-    moved = [i for c in table.update.return_value.in_.call_args_list for i in c.args[1]]
-    assert moved == first + [remove_reposts.PAGE + 1]
-    assert all(c.args[0] == {"job_id": "b"} for c in table.update.call_args_list)
-    # Both batches are sent, not just built: unsent ones would go with the copy.
-    assert table.update.return_value.in_.return_value.execute.call_count == 2
-
-
-def _bookmarks_client(on_copy, on_kept):
-    client = MagicMock()
-    table = client.table.return_value
-    def select_eq(_col, value):
-        if value == "a":  # bookmarks on the removed copy
-            return MagicMock(execute=MagicMock(return_value=MagicMock(data=on_copy)))
-        return MagicMock(eq=MagicMock(return_value=MagicMock(
-            execute=MagicMock(return_value=MagicMock(data=on_kept)))))
-    table.select.return_value.eq.side_effect = select_eq
-    return client, table
-
-
-def test_a_bookmark_on_the_copy_moves_to_the_kept_job():
-    client, table = _bookmarks_client([{"user_id": "u1", "job_id": "a", "notes": "call Fri", "tags": ["x"]}], [])
-    with patch.object(remove_reposts, "supabase", client):
-        remove_reposts._move_bookmarks("b", "a")
-    table.update.assert_called_once_with({"job_id": "b"})
-    table.delete.assert_not_called()
-
-
-def test_someone_who_saved_both_keeps_one_bookmark_with_both_notes_and_tags():
-    client, table = _bookmarks_client(
-        [{"user_id": "u1", "job_id": "a", "notes": "call Fri", "tags": ["x"]}],
-        [{"user_id": "u1", "job_id": "b", "notes": None, "tags": ["y"]}],
+    assert ok is removed
+    client.rpc.assert_called_once_with(
+        "remove_job_copy",
+        {"p_keep_id": "b", "p_remove_id": "a", "p_listing_url": "https://example.org/a", "p_date_posted": "2026-09-04"},
     )
+    client.table.assert_not_called()
+
+
+def test_remove_passes_a_missing_date_as_null():
+    client = MagicMock()
+    client.rpc.return_value.execute.return_value.data = True
     with patch.object(remove_reposts, "supabase", client):
-        remove_reposts._move_bookmarks("b", "a")
-    table.update.assert_called_once_with({"notes": "call Fri", "tags": ["x", "y"]})
-    table.delete.assert_called_once()
+        remove_reposts._remove("b", {"id": "a", "listing_url": "https://example.org/a", "date_posted": ""})
+    assert client.rpc.call_args.args[1]["p_date_posted"] is None

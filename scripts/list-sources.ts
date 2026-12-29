@@ -5,7 +5,7 @@ import {
   envHelpLines,
   loadEnvFiles,
   parseEnvFlag,
-  type ScrapeEnv,
+  type TargetEnv,
 } from "./parse-env";
 
 function loadExplicitOnlySlugs(): Set<string> {
@@ -67,16 +67,14 @@ async function main() {
   const argv = process.argv.slice(2);
 
   if (argv.includes("--help") || argv.includes("-h")) {
-    console.error(
-      envHelpLines("scrape:list-sources", ["local", "staging", "prod"]),
-    );
+    console.error(envHelpLines("scrape:list-sources", ["local", "staging"]));
     process.exit(0);
   }
 
   const env = parseEnvFlag(argv, {
-    allow: ["local", "staging", "prod"],
+    allow: ["local", "staging"],
     defaultEnv: "local",
-  }) as ScrapeEnv;
+  }) as TargetEnv;
 
   loadEnvFiles(env);
 

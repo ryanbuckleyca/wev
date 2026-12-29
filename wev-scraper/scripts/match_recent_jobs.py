@@ -2,9 +2,9 @@
 """Run skills matcher on the most recent N jobs."""
 
 
+from utils.prod_env import database_name
 
-# Default to test database
-print("🧪 Using TEST database")
+print(f"Using {database_name()}")
 
 # USE_PROD_DB must be set before importing utils.db, which creates the Supabase client at module load time.
 from scripts.calculate_matches import calculate_matches_for_job  # noqa: E402

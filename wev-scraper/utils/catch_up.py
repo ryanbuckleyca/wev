@@ -117,31 +117,64 @@ def job_needs_skills(job: Dict[str, Any]) -> bool:
 # ---------------------------------------------------------------------------
 
 
+_JOB_COLUMNS = (
+    "id, listing_url, summary, is_sse, language, skills, skills_raw, "
+    "organization_id, job_title, organization, municipality, province, "
+    "location, scraped_at"
+)
+# Rows per request when fetching posting text by id (keeps the URL short).
+_DESCRIPTION_CHUNK = 100
+
+
+def _job_needs(job: Dict[str, Any]) -> List[str]:
+    """What this job is still missing. Reads the posting text for the skills check."""
+    needs: List[str] = []
+    if not (job.get("summary") or "").strip():
+        needs.append("summary")
+    if job.get("is_sse") is None:
+        needs.append("sse")
+    if job.get("language") not in VALID_LANGUAGES:
+        needs.append("language")
+    if job_needs_skills(job):
+        needs.append("skills")
+    if job.get("organization_id") is None:
+        needs.append("organization_id")
+    return needs
+
+
+def _fetch_descriptions(ids: List[Any]) -> Dict[Any, Any]:
+    """Posting text for these jobs, by id."""
+    found: Dict[Any, Any] = {}
+    for start in range(0, len(ids), _DESCRIPTION_CHUNK):
+        chunk = ids[start:start + _DESCRIPTION_CHUNK]
+        resp = supabase.table("jobs").select("id, description").in_("id", chunk).execute()
+        for row in resp.data or []:
+            found[row["id"]] = row.get("description")
+    return found
+
+
 def find_unprocessed_jobs() -> List[Tuple[Dict[str, Any], List[str]]]:
-    """Return (job, needs[]) tuples for every job that is missing post-processing fields."""
-    jobs: List[dict] = fetch_all_rows(
-        "jobs",
-        "id, listing_url, summary, is_sse, language, skills, skills_raw, "
-        "description, organization_id, job_title, organization, municipality, province, "
-        "location, scraped_at",
-        order_by="scraped_at",
-        desc=False,
-    )
+    """Return (job, needs[]) tuples for every job that is missing post-processing fields.
+
+    Posting text is the largest column, so it is not read for every job. First
+    every job is read without it; jobs that could still need something (with
+    a stand-in text for the skills check) then get their real text, and the
+    full check runs on those alone. Same answer as checking every job with
+    its text, for far less data.
+    """
+    jobs: List[dict] = fetch_all_rows("jobs", _JOB_COLUMNS, order_by="scraped_at", desc=False)
+    candidates = [j for j in jobs if _job_needs({**j, "description": "text"})]
+    if not candidates:
+        return []
+    descriptions = _fetch_descriptions([j["id"] for j in candidates])
     unprocessed: List[Tuple[Dict[str, Any], List[str]]] = []
-    for j in jobs:
-        needs: List[str] = []
-        if not (j.get("summary") or "").strip():
-            needs.append("summary")
-        if j.get("is_sse") is None:
-            needs.append("sse")
-        if j.get("language") not in VALID_LANGUAGES:
-            needs.append("language")
-        if job_needs_skills(j):
-            needs.append("skills")
-        if j.get("organization_id") is None:
-            needs.append("organization_id")
+    for j in candidates:
+        if j["id"] not in descriptions:
+            continue  # deleted since the first read
+        job = {**j, "description": descriptions[j["id"]]}
+        needs = _job_needs(job)
         if needs:
-            unprocessed.append((j, needs))
+            unprocessed.append((job, needs))
     return unprocessed
 
 
@@ -1149,7 +1182,10 @@ def _load_parked_org_rows() -> List[dict]:
         supabase.table("organizations")
         .select(
             "id, name, municipality, province, location, website, assessment_skip_reason, "
-            "sector_id, governance_subtype, description, description_en, description_fr, language, values_list"
+            "sector_id, governance_subtype, description, description_en, description_fr, language, values_list, "
+            # sse_details holds "description via=absent": an org checked and found
+            # to publish no description is not listed as missing one.
+            "sse_details"
         )
         .not_.is_("assessment_skip_reason", "null")
         .order("id")
@@ -1777,11 +1813,13 @@ def _retry_service_failures(rows: List[dict]) -> tuple[List[str], List[dict]]:
     return lines, _load_parked_org_rows()
 
 
-def review_parked_organizations(*, interactive: bool) -> List[str]:
+def review_parked_organizations(*, interactive: bool, retry_failures: bool = True) -> List[str]:
     """List organizations the scraper has stopped assessing, and choose when a terminal is attached.
 
     Those parked by an AI service failure are first assessed once more without
     asking (_retry_service_failures); only what is still parked is listed.
+    retry_failures=False skips that automatic assessment (the run was told to
+    leave organizations alone) and just lists them.
     ``r`` clears the flag and assesses that organization once in this run.
     ``i`` writes ``ignored`` so later runs leave it off the list.
     Enter leaves the flag in place for the next scrape.
@@ -1789,7 +1827,9 @@ def review_parked_organizations(*, interactive: bool) -> List[str]:
     rows = _load_parked_org_rows()
     if not rows:
         return []
-    retried, rows = _retry_service_failures(rows)
+    retried: List[str] = []
+    if retry_failures:
+        retried, rows = _retry_service_failures(rows)
     if not rows:
         return retried
     if not interactive:
@@ -1898,7 +1938,7 @@ def maintain_organization_duplicates(*, interactive: bool) -> List[str]:
             lines.append(
                 "This run is not a terminal, so those pairs were not prompted. "
                 "Re-run the scraper in a terminal, or: "
-                "python -m scripts.merge_duplicate_organizations --prod --needs-review --interactive"
+                "python -m scripts.merge_duplicate_organizations --needs-review --interactive"
             )
     return lines
 
@@ -2014,7 +2054,11 @@ def catch_up_unprocessed(*, skip_orgs: bool = False, skip_jobs: bool = False) ->
         review_failed = False
         try:
             review_lines.extend(
-                review_parked_organizations(interactive=sys.stdin.isatty())
+                review_parked_organizations(
+                    interactive=sys.stdin.isatty(),
+                    # With skip_orgs set, no organization is assessed by itself.
+                    retry_failures=not skip_orgs,
+                )
             )
         except Exception as exc:
             review_failed = True

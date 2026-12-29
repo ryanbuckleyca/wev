@@ -2,6 +2,8 @@
 from typing import TypedDict
 from unittest.mock import patch
 
+import pytest
+
 from lib.compensation import CompensationExtraction
 
 
@@ -250,11 +252,28 @@ def test_a_thin_posting_that_gets_real_text_has_its_skills_extracted_again(mock_
     mock_extract.return_value = _make_extraction()
     from utils.db import _build_update_row
 
-    thin = {"id": "job-1", "description": "Domaine: Santé et services sociaux 35h semaine", "skills_raw": []}
-    assert _build_update_row(_base_job(description=_REAL_POSTING), "src-1", thin)["skills_raw"] is None
+    thin = {"id": "job-1", "description": "Domaine: Santé et services sociaux 35h semaine", "skills_raw": [], "skills": []}
+    row = _build_update_row(_base_job(description=_REAL_POSTING), "src-1", thin)
+    assert row["skills_raw"] is None
+    assert row["skills"] is None
     # Not when it was already a real posting (an empty list there is the model's answer).
     real = {"id": "job-1", "description": _REAL_POSTING, "skills_raw": []}
     assert "skills_raw" not in _build_update_row(_base_job(description=_REAL_POSTING + " Bienvenue!"), "src-1", real)
+
+
+@patch("utils.db.extract_and_guard")
+@pytest.mark.parametrize("tag_skills", ["0", "1"])
+def test_override_rescrape_keeps_matched_skills(mock_extract, monkeypatch, tag_skills):
+    """The existing-row lookup loads skills so an override update does not blank them."""
+    mock_extract.return_value = _make_extraction()
+    monkeypatch.setenv("SHOULD_TAG_SKILLS", tag_skills)
+    monkeypatch.setenv("SHOULD_RE_TAG_SKILLS", "0")
+    from utils.db import _EXISTING_JOB_COLUMNS, _build_update_row
+
+    assert "skills" in [column.strip() for column in _EXISTING_JOB_COLUMNS.split(",")]
+    existing = {"id": "job-1", "description": _REAL_POSTING, "skills_raw": ["CRM"], "skills": ["uri-1"]}
+    row = _build_update_row(_base_job(description=_REAL_POSTING), "src-1", existing)
+    assert row["skills"] == ["uri-1"]
 
 
 @patch("utils.db.extract_and_guard")
@@ -328,3 +347,20 @@ def test_rescrape_without_wage_text_keeps_the_stored_pay():
     row = _build_update_row(_base_job(wage=None), "src-1", _confirmed("$78-$80,000"))
     for column in ("wage", "unit_text", "min_value", "max_value", "hours_per_week", "compensation_meta"):
         assert column not in row
+
+
+def test_job_row_leaves_unmatched_skills_null():
+    """[] means "matched, no hits"; a job saved that way was never matched later."""
+    from utils.db import _job_row
+
+    job = {
+        "organization": "Org",
+        "job_title": "Title",
+        "location": "Toronto, ON",
+        "listing_url": "https://example.com/1",
+        "description": "Full posting.",
+        "employment_type": "full-time",
+        "wage": None,
+    }
+    assert _job_row(job, "source-1")["skills"] is None
+    assert _job_row({**job, "skills": ["uri-1"]}, "source-1")["skills"] == ["uri-1"]

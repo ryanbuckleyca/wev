@@ -11,9 +11,8 @@ province / coordinates are left untouched — they were derived through the
 geocoding path, which already collapses the repeat.
 
 Usage:
-    python -m scripts.backfill_repeated_location_tokens [--dry-run] [--prod] [--limit N]
+    python -m scripts.backfill_repeated_location_tokens [--dry-run] [--limit N]
 
-    --prod        Load ``.env.production`` (requires ``CONFIRM_PROD_RUN=YES``).
     --dry-run     Log intended updates without writing.
     --limit       Max rows to update (default: no cap).
     --batch-size  Rows per DB page (default: 500).
@@ -25,14 +24,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    print("Using PRODUCTION database")
-else:
-    print("Using TEST database")
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+print(f"Using {database_name()}")
 
 from utils.db import supabase  # noqa: E402
 from utils.location_parser import (  # noqa: E402

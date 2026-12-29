@@ -13,18 +13,13 @@ import argparse
 import sys
 from pathlib import Path
 
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
 # When run as __main__, handle --prod before importing utils.db.
 if __name__ == "__main__":
-    # --prod must load .env.production before utils.db is imported, or the
-    # client is built from the local .env settings.
-    if "--prod" in sys.argv[1:]:
-        confirm_prod_run(full_prod=True)
-        bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-        print("🔥 Using PRODUCTION database")
-    else:
-        print("🧪 Using TEST database")
+    # --prod is refused: prod only changes through npm run publish:prod.
+    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+    print(f"Using {database_name()}")
 
 from utils.db import fetch_all_rows, supabase
 
@@ -113,7 +108,7 @@ def main() -> None:
     parser.add_argument(
         "--prod",
         action="store_true",
-        help="Use production database (confirmed at startup).",
+        help="No longer available: use npm run publish:prod",
     )
 
     args = parser.parse_args()

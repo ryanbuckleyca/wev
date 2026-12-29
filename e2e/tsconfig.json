@@ -12,6 +12,7 @@
       "@/*": ["../wev-bulletin/*"],
       "@supabase/dataset": ["../supabase/src/dataset"],
       "@supabase/seeder": ["../supabase/src/seeder"],
+      "@supabase/test-database": ["../supabase/src/test-database"],
       "@supabase/database.types": ["../supabase/src/database.types"]
     }
   },

@@ -109,7 +109,9 @@ def _job_row(job, source_id, *, organization_id=None):
         "sse_rating": job.get("sse_rating"),
         "sse_details": job.get("sse_details"),
         "is_sse": job.get("is_sse"),
-        "skills": job.get("skills") or [],
+        # NULL = not matched to ESCO yet. [] means matched with no hits, so a
+        # new job saved as [] is never matched if its run stops early.
+        "skills": job.get("skills") or None,
         # The language the posting is written in, read from its text; the
         # board's default only when the text is too short to tell.
         "language": _posting_language(job),
@@ -173,7 +175,7 @@ def _extract_response_data(response):
 # a scrape returns empty or placeholder values (see preserve_core_fields_on_empty_scrape).
 _EXISTING_JOB_COLUMNS = (
     "id, listing_url, job_title, description, summary, sse_rating, sse_details, is_sse, skills_raw,"
-    " wage, compensation_meta"
+    " skills, wage, compensation_meta"
 )
 
 
@@ -229,7 +231,7 @@ _NEAR_DUPE_DATE_WINDOW_DAYS = 21
 _REPOST_COLUMNS = (
     "id, job_title, listing_url, date_posted, description, employment_type, "
     "municipality, province, location, unit_text, min_value, max_value, source_id, "
-    "close_date, posting_rounds, wage"
+    "close_date, posting_rounds, wage, location_municipalities, location_provinces"
 )
 _REPOST_MAX_PAGES = 3
 # Text at least this alike is the same posting edited, not a different job.
@@ -255,6 +257,10 @@ def _find_same_job(job, *, organization_id=None):
     alike. Anything less certain (another city, changed pay, very different
     text) is inserted as usual, and scripts/remove_reposts.py puts it in front
     of a person. Raises on DB errors.
+
+    The city may be one of the job's extra offices (job_locations): then the
+    returned row has "at_extra_office": True, and the caller refreshes that
+    office (see _add_office) without touching the job's main place or link.
     """
     from utils.job_near_dupes import (
         cities_same,
@@ -285,17 +291,29 @@ def _find_same_job(job, *, organization_id=None):
     text = description_normalized(job.get("description"))
     url = (job.get("listing_url") or "").strip().rstrip("/")
 
+    def same_place(place):
+        if job_city_key(job) or job_city_key(place):
+            return cities_same(job, place)
+        # No city on either: two known provinces are two openings.
+        here, there = (str(x.get("province") or "").strip().upper() for x in (job, place))
+        return not (here and there and here != there)
+
+    def extra_offices(row):
+        """The job's other places, as rows; the main one (listed first) is the row itself."""
+        places = list(zip(row.get("location_municipalities") or [], row.get("location_provinces") or [], strict=False))
+        if (row.get("municipality") or "").strip() or (row.get("province") or "").strip():
+            places = places[1:]
+        return [{"municipality": m, "province": p} for m, p in places]
+
     def compare(row):
-        """None if not the same job, else whether its text changed."""
+        """None if not the same job, else (whether its text changed, the extra office it is at or None)."""
         if (row.get("listing_url") or "").strip().rstrip("/") == url:
             return None
-        if job_city_key(job) or job_city_key(row):
-            if not cities_same(job, row):
-                return None
+        if same_place(row):
+            at_extra_office = None
         else:
-            # No city on either: two known provinces are two openings.
-            here, there = (str(x.get("province") or "").strip().upper() for x in (job, row))
-            if here and there and here != there:
+            at_extra_office = next((place for place in extra_offices(row) if same_place(place)), None)
+            if at_extra_office is None:
                 return None
         same_wage = bool(wage) and " ".join((row.get("wage") or "").split()) == wage
         if not same_wage and (row.get("unit_text"), row.get("min_value"), row.get("max_value")) != pay:
@@ -303,9 +321,9 @@ def _find_same_job(job, *, organization_id=None):
         if material_role_conflict(job, row):
             return None
         if description_normalized(row.get("description")) == text:
-            return False
+            return False, at_extra_office
         if description_ratio(row.get("description"), job.get("description")) >= SAME_JOB_ALIKE:
-            return True
+            return True, at_extra_office
         return None
 
     cursor_id = None
@@ -324,9 +342,10 @@ def _find_same_job(job, *, organization_id=None):
         resp = query.execute()
         rows = resp.data if isinstance(getattr(resp, "data", None), list) else []
         for row in rows:
-            changed = compare(row)
-            if changed is not None:
-                matches.append((row, changed))
+            found = compare(row)
+            if found is not None:
+                changed, at_extra_office = found
+                matches.append(({**row, "at_extra_office": at_extra_office} if at_extra_office else row, changed))
         if len(rows) < _NEAR_DUPE_CANDIDATE_PAGE or not rows[-1].get("id"):
             break
         cursor_id = rows[-1]["id"]
@@ -403,7 +422,7 @@ def _update_same_job(existing, job, source_id, *, text_changed):
     return update
 
 
-def _find_confident_near_duplicate(job, *, organization_id=None, source_id=None):
+def _find_confident_near_duplicate(job, *, organization_id=None, source_id=None, pair=None):
     """Return an existing job that is a high-confidence content clone (different URL).
 
     Used to stop board-side ID churn (e.g. Eco Canada re-listing the same req
@@ -419,6 +438,7 @@ def _find_confident_near_duplicate(job, *, organization_id=None, source_id=None)
 
     from utils.job_near_dupes import is_confident_duplicate_pair, parse_job_date
 
+    pair = pair or is_confident_duplicate_pair
     title = (job.get("job_title") or "").strip()
     if not title or not (job.get("description") or "").strip():
         return None
@@ -472,7 +492,7 @@ def _find_confident_near_duplicate(job, *, organization_id=None, source_id=None)
         resp = query.execute()
         rows = resp.data if isinstance(getattr(resp, "data", None), list) else []
         for row in rows:
-            if is_confident_duplicate_pair(probe, row):
+            if pair(probe, row):
                 return row
         if len(rows) < _NEAR_DUPE_CANDIDATE_PAGE:
             return None
@@ -480,6 +500,77 @@ def _find_confident_near_duplicate(job, *, organization_id=None, source_id=None)
         if not cursor_id:
             return None
     return None
+
+
+def _find_other_office(job, *, organization_id=None, source_id=None):
+    """Return the job this posting is another office of: same role and text, another place."""
+    from utils.job_near_dupes import is_other_office_pair
+
+    return _find_confident_near_duplicate(
+        job, organization_id=organization_id, source_id=source_id, pair=is_other_office_pair
+    )
+
+
+def _add_office(existing, job, source_id) -> bool:
+    """Add this posting's place to the job it is another office of, and record its link.
+
+    Raises if the place cannot be added. Once it is, nothing raises (that would
+    insert a second row); returns False if the job's dates could not be
+    refreshed, so the caller can report it. The link is then not recorded, so
+    the next scrape tries again."""
+    supabase.rpc(
+        "add_job_location",
+        {
+            "p_job_id": existing["id"],
+            "p_municipality": job.get("municipality"),
+            "p_province": job.get("province"),
+            "p_lat": job.get("lat"),
+            "p_lng": job.get("lng"),
+            "p_accuracy": job.get("geocode_accuracy_type"),
+            "p_listing_url": job.get("listing_url"),
+        },
+    ).execute()
+    # The place is in now, so nothing below may raise: that would insert a
+    # second row. Dates go before the sighting, because a recorded sighting
+    # makes the next scrape skip this link; a failed step is redone next time.
+    if not _refresh_office_dates(existing, job):
+        return False
+    try:
+        _add_sighting(existing, job, source_id)
+    except Exception as e:
+        scraper_log(f"Added a place to job {existing['id']} but could not record its link: {e}")
+    return True
+
+
+def _refresh_office_dates(existing, job) -> bool:
+    """A newer posting at any office keeps the job's date (and a later deadline) current.
+
+    Without this, a job reposted only at an extra city would age off the board
+    while a fresh posting exists. The main link and text are left alone.
+    """
+    new_date = (job.get("date_posted") or "").strip() or None
+    old_date = existing.get("date_posted")
+    update = {}
+    if new_date and (not old_date or new_date > str(old_date)):
+        update["date_posted"] = new_date
+        # Back long after its last posting, as on the main place: a new round.
+        if _new_round(old_date, new_date):
+            update["posting_rounds"] = (existing.get("posting_rounds") or 1) + 1
+    close_date = (job.get("close_date") or "").strip() or None
+    old_close = existing.get("close_date")
+    if close_date and (not old_close or close_date > str(old_close)):
+        update["close_date"] = close_date
+    if not update:
+        return True
+    # Only if the row still has the date read above, so a newer save is not undone.
+    query = supabase.table("jobs").update(update).eq("id", existing["id"])
+    query = query.eq("date_posted", old_date) if old_date else query.is_("date_posted", "null")
+    try:
+        query.execute()
+    except Exception as e:
+        scraper_log(f"Added a place to job {existing['id']} but could not refresh its date: {e}")
+        return False
+    return True
 
 
 def _build_update_row(job, source_id, existing_data, *, organization_id=None):
@@ -517,6 +608,7 @@ def _build_update_row(job, source_id, existing_data, *, organization_id=None):
             and len(posting_text(existing_data.get("description"))) < MIN_POSTING_CHARS
             and len(posting_text(row.get("description"))) >= MIN_POSTING_CHARS):
         row["skills_raw"] = None
+        row["skills"] = None
 
     # New posting text: the stored language requirements quoted the old text,
     # so they are read again (NULL = not read yet).
@@ -662,14 +754,53 @@ def save_job(job, source_id, *, resolver=None):
     # board): update the one row we have instead of adding a copy. Board ID
     # churn caught by the near-duplicate check is the same job too. Fail open:
     # a probe error inserts, and the copy is caught by scripts/remove_reposts.py.
+    # Another office goes before the near-duplicate check: a posting with only
+    # a province (Alberta) can pass that check against a job in a city
+    # elsewhere (Vancouver, BC), and would then be a sighting, not a place.
     try:
         same, text_changed = _find_same_job(job, organization_id=organization_id)
-        near = None if same else _find_confident_near_duplicate(
+        office = None if same else _find_other_office(
+            job, organization_id=organization_id, source_id=source_id
+        )
+        near = None if same or office else _find_confident_near_duplicate(
             job, organization_id=organization_id, source_id=source_id
         )
     except Exception as e:
         scraper_log(f"Error checking for the same job (proceeding with insert): {e}")
-        same, text_changed, near = None, False, None
+        same, text_changed, near, office = None, False, None, None
+    if same and same.get("at_extra_office"):
+        # Reposted at one of the job's extra offices: refresh that office's
+        # link and the job's dates; the main place, link and text stay. The
+        # office matched (not this posting's own, possibly partial, place) is
+        # the one refreshed, so "Edmonton, AB" without a city adds no "AB".
+        matched = same["at_extra_office"]
+        place = matched.get("municipality") or matched.get("province") or job.get("location")
+        new_date = (job.get("date_posted") or "").strip() or None
+        old_date = same.get("date_posted")
+        try:
+            if old_date and (not new_date or new_date <= str(old_date)):
+                # An older copy: record its link, keep the office's newer one.
+                _add_sighting(same, job, source_id)
+                scraper_log(f"Same job as {same['id']} (older copy at its {place} office, link recorded): {short_url}")
+                return "skipped", None
+            has_city = bool((job.get("municipality") or "").strip())
+            office_job = {
+                **job,
+                "municipality": matched.get("municipality"),
+                "province": matched.get("province"),
+                # This posting's coordinates only describe the office if it named the city.
+                "lat": job.get("lat") if has_city else None,
+                "lng": job.get("lng") if has_city else None,
+                "geocode_accuracy_type": job.get("geocode_accuracy_type") if has_city else None,
+            }
+            if not _add_office(same, office_job, source_id):
+                # Its link is not recorded, so the next scrape tries again.
+                return "error", None
+        except Exception as e:
+            scraper_log(f"❌ Error refreshing {place} on job {same['id']} from its repost: {e}")
+            return "error", None
+        scraper_log(f"Same job as {same['id']}, reposted at its {place} office: {short_url}")
+        return "reposted", None
     if same:
         try:
             update = _update_same_job(same, job, source_id, text_changed=text_changed)
@@ -705,6 +836,18 @@ def save_job(job, source_id, *, resolver=None):
         else:
             scraper_log(f"Near-duplicate of existing job {near.get('id')} ({near_url}), link recorded: {short_url}")
         return "skipped", None
+
+    # The same posting at another office: one job with several places, not a
+    # row per city. Fail open: if the place can't be added, the row is inserted.
+    if office:
+        place = job.get("municipality") or job.get("province") or job.get("location")
+        try:
+            _add_office(office, job, source_id)
+        except Exception as e:
+            scraper_log(f"Could not add {place} to job {office.get('id')} (inserting instead): {e}")
+        else:
+            scraper_log(f"Another office of job {office.get('id')}, added {place}: {short_url}")
+            return "skipped", None
 
     scraper_log(f"Inserting new job: {short_url}")
     try:

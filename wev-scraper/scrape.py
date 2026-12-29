@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import traceback
 from dataclasses import dataclass, field
@@ -7,9 +8,7 @@ from typing import Any, Dict, List, Set
 
 from settings import ensure_env_loaded, load_env_file
 from utils.prod_env import (
-    apply_prod_overrides,
-    confirm_prod_run,
-    resolve_prod_env_path,
+    refuse_prod,
     resolve_staging_env_path,
 )
 
@@ -40,7 +39,7 @@ COMPARE_FIELDS = ["job_title", "organization", "location", "wage", "employment_t
 
 
 def list_sources() -> None:
-    """List sources from the active Supabase project (respects --staging / --prod / --publish)."""
+    """List sources from the active Supabase project (respects --staging)."""
     _log(f"Listing sources from {get_supabase_url()}")
     response = supabase.table("sources").select("name,slug").order("slug").execute()
     if not response.data:
@@ -627,21 +626,16 @@ class ScraperOrchestrator:
         sys.exit(1)
 
 
+# Some sources failed but what the others saved is good. Any other non-zero
+# status (a crash, a fatal error, bad options) means the run itself failed.
+PARTIAL_FAILURE_EXIT = 3
+
+
 def resolve_scrape_env(args) -> str:
-    """Resolve target env from --env or legacy flags."""
-    legacy: list[str] = []
-    if args.staging:
-        legacy.append("staging")
-    if args.prod:
-        legacy.append("prod")
-    if args.publish:
-        legacy.append("publish")
-    if len(legacy) > 1:
-        print("Error: only one of --staging, --prod, --publish may be set.", file=sys.stderr)
-        sys.exit(2)
-    if legacy:
-        return legacy[0]
-    return args.env
+    """Resolve target env from --env or legacy flags. Prod only gets published copies."""
+    if args.prod or args.publish:
+        refuse_prod()
+    return "staging" if args.staging else args.env
 
 
 def parse_args():
@@ -649,18 +643,20 @@ def parse_args():
     parser = argparse.ArgumentParser(
         description="WEV Scraper Orchestrator",
         epilog=(
-            "npm aliases: scrape:local, scrape:staging, scrape:prod, scrape:publish\n"
+            "npm aliases: scrape:local, scrape:staging\n"
             "(each runs: npm run scrape -- --env <name>)\n"
             "List slugs:  npm run scrape:list-sources\n"
-            "One source:  npm run scrape:prod -- --source mac\n"
+            "One source:  npm run scrape:local -- --source mac\n"
             "All APIs:    npm run scrape:local -- --apis\n"
             "One API:     npm run scrape:local -- --source serpapi"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        # scripts/scrape-prod.ts reads these options by their full names.
+        allow_abbrev=False,
     )
     parser.add_argument(
         "--env",
-        choices=["local", "staging", "prod", "publish"],
+        choices=["local", "staging"],
         default="local",
         help="Target environment (default: local)",
     )
@@ -726,12 +722,22 @@ def initialize_runtime_env(env: str):
         else:
             _log(f"⚠️ Warning: --env staging but {staging_env} not found.")
 
-    if env in ("prod", "publish"):
-        prod_env = resolve_prod_env_path(script_dir / "scrape.py")
-        if not prod_env.exists():
-            _log(f"❌ {prod_env} not found — required for --env prod / publish.")
-            sys.exit(1)
-        apply_prod_overrides(prod_env, full_prod=(env == "prod"))
+
+def run_headcount_canada_download() -> int:
+    """Run the standalone Headcount Canada archive command.
+
+    Kept as a subprocess so the downloader can also be run on its own, and
+    so this call is easy to remove from scrape later.
+    """
+    # The root .env may hide wev-scraper/.env; the downloader reads both, so check both.
+    ensure_env_loaded()
+    if not (os.environ.get("HEADCOUNTLABS_API_KEY") or "").strip():
+        _log("Skipping Headcount Canada archive download: HEADCOUNTLABS_API_KEY not set.")
+        return 0
+    script = Path(__file__).resolve().parent / "scripts" / "download_headcount_canada.py"
+    _log("▶ Running Headcount Canada archive download...")
+    completed = subprocess.run([sys.executable, str(script)], check=False)
+    return completed.returncode
 
 
 def main():
@@ -764,13 +770,18 @@ def main():
         list_sources()
         sys.exit(0)
 
-    if env in ("prod", "publish"):
-        os.environ["USE_PROD_DB"] = "1"
-        confirm_prod_run(full_prod=(env == "prod"))
-
     if args.slug and args.apis:
         print("Error: use either --source <slug> or --apis, not both.", file=sys.stderr)
         sys.exit(2)
+
+    archive_failed = False
+    full_scrape = not (args.slug or args.apis or args.dry_run or args.compare)
+    if env == "local" and full_scrape:
+        if args.max_jobs:
+            # The archive pull has no per-run limit, so a quick capped run leaves it alone.
+            _log("Skipping Headcount Canada archive download: --max-jobs limits this run.")
+        else:
+            archive_failed = run_headcount_canada_download() != 0
 
     # 3. Orchestrate
     orchestrator = ScraperOrchestrator(
@@ -781,8 +792,20 @@ def main():
     )
     orchestrator.run()
 
-    if orchestrator.had_failures():
-        sys.exit(1)
+    scrape_failed = orchestrator.had_failures()
+    if archive_failed:
+        # Name each part, so a failed archive pull is not read as a failed scrape.
+        _log(
+            "⚠️ Headcount Canada archive download failed (see its log above); "
+            + (
+                "the database scrape also had failures."
+                if scrape_failed
+                else "the database scrape itself finished without failures."
+            )
+        )
+    if scrape_failed or archive_failed:
+        # Not 1: a crash exits 1, and scrape:prod only carries on after this.
+        sys.exit(PARTIAL_FAILURE_EXIT)
 
 
 if __name__ == "__main__":

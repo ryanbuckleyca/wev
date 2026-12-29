@@ -148,7 +148,7 @@ describe('JobListings empty state', () => {
   });
 
   it('shows "Your filters are hiding all X available jobs" when filters eliminate all results, accounting for the 4-week age limit', () => {
-    // totalJobsCount represents jobs <= 4 weeks old (not filtered by user preferences)
+    // totalJobsCount represents open jobs <= 6 weeks old (not filtered by user preferences)
     // When user has filters that hide all of these, show the message
     const filters = createMockFilters({ hasAnyFilters: true });
     renderWithFilters({ ...defaultProps, jobs: [], totalJobsCount: 42 }, filters);

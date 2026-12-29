@@ -23,7 +23,7 @@ Each skill below was kept, but its quote was not found in the posting: the
 model may have re-worded the posting, or made the skill up. Open the link,
 replace each "?" with `keep` or `drop`, then run (from wev-scraper/):
 
-    venv/bin/python -m scripts.apply_skill_review {path} [--prod]
+    venv/bin/python -m scripts.apply_skill_review {path}
 
 `keep` marks the skill verified; `drop` removes it from the job.
 """

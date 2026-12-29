@@ -69,14 +69,14 @@ describe('buildOrgActiveFilterChips', () => {
   it('creates a chip for activity window', () => {
     const onRemove = vi.fn();
     const chips = buildOrgActiveFilterChips({
-      filters: { ...baseFilters, activityWindow: '28d' },
+      filters: { ...baseFilters, activityWindow: '42d' },
       ...baseChipHandlers,
       onRemoveActivity: onRemove,
     });
 
     expect(chips).toHaveLength(1);
     expect(chips[0].id).toBe('activity');
-    expect(chips[0].label).toBe('activity28d');
+    expect(chips[0].label).toBe('activity42d');
     chips[0]!.onRemove!();
     expect(onRemove).toHaveBeenCalled();
   });

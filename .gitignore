@@ -22,6 +22,8 @@ out/
 next-env.d.ts
 
 # Testing
+# Generated copy of supabase/ for the local test database (scripts/test-db.ts)
+.supabase-test/
 coverage/
 .output/
 results/
@@ -99,3 +101,9 @@ wev-scraper/data/attachments/
 # Change lists written by scripts/backfill_work_type.py
 backfill_work_type_*.csv
 wev-scraper/reviews/
+
+# Newsletter social drafts
+wev-newsletter/drafts/
+
+# Local Headcount Labs job dumps (keep out of git for now)
+wev-data/trad-jobs-data/

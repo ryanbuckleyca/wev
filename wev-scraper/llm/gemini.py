@@ -275,37 +275,25 @@ class GeminiProvider(BaseLLMProvider):
         return text
 
     def get_token_limits(self) -> dict:
-        """Return token limits for Gemini provider.
+        """Return size limits for the Gemini models used here.
 
-        Confirmed limits (March 2026, free tier):
-          gemini-2.5-flash      : 4 RPM, 24 RPD, 1M input ctx, 65,535 output tokens
-          gemini-2.5-flash-lite : 8 RPM, 22 RPD, 1M input ctx, 65,535 output tokens
+        Both the Flash and Flash-Lite models take about 1M tokens in and
+        65,535 out, so one set of numbers covers both. Requests-per-minute and
+        per-day quotas are left out: nothing reads them, and Google changes
+        them often (check the Gemini API rate-limits page for today's numbers).
 
-        RPD is the binding constraint on the free tier. This 50K budget packs up
-        to 10 jobs per request; job processing (llm.unified_provider) sends about
-        3 per request by default (UNIFIED_BATCH_TOKENS=4000) because answers are
-        better, at about 4x the requests: on the free tier that is roughly 60-70
-        jobs per model per day. Use a paid key, or UNIFIED_BATCH_TOKENS=0.
+        On the free tier the daily request quota runs out first. This 50K
+        budget packs up to 10 jobs per request; job processing
+        (llm.unified_provider) sends about 3 per request by default
+        (UNIFIED_BATCH_TOKENS=4000) because answers are better, at about 4x the
+        requests. Use a paid key, or UNIFIED_BATCH_TOKENS=0, for more volume.
         """
-        if "flash-lite" in self._model:
-            return {
-                "context_window": 1_048_576,
-                "max_output_tokens": 65_535,
-                "max_tokens_per_request": 900_000,  # 90% of context window (leave room for output)
-                "requests_per_minute": 8,
-                "requests_per_day": 22,
-                "recommended_batch_size": 50_000,
-            }
-        else:
-            # gemini-2.5-flash
-            return {
-                "context_window": 1_048_576,
-                "max_output_tokens": 65_535,
-                "max_tokens_per_request": 900_000,
-                "requests_per_minute": 4,
-                "requests_per_day": 24,
-                "recommended_batch_size": 50_000,
-            }
+        return {
+            "context_window": 1_048_576,
+            "max_output_tokens": 65_535,
+            "max_tokens_per_request": 900_000,  # 90% of context window (leave room for output)
+            "recommended_batch_size": 50_000,
+        }
 
     def summarize_text(self, text: str, max_chars: int = 300, org_name: str | None = None, job_title: str | None = None) -> str:
         """Summarize a job description in one sentence, up to max_chars. No grounding.
@@ -333,7 +321,7 @@ class GeminiProvider(BaseLLMProvider):
             if "429" in err_msg or "resource_exhausted" in err_msg or "quota" in err_msg:
                 raise LLMProviderError(
                     "Gemini rate limit or quota exceeded. "
-                    "Free tier: about 20-24 requests a day per model (see get_token_limits). "
+                    "The free tier allows only a small number of requests a day per model. "
                     "Quota resets at midnight Pacific. "
                     f"key_last4={self._key_last4()} raw_error={err_msg_raw}"
                 ) from e

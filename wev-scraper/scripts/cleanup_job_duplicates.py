@@ -2,10 +2,8 @@
 """Clean up duplicate jobs based on listing_url.
 
 Usage:
-    python -m scripts.cleanup_job_duplicates --dry-run          # preview (test DB)
-    python -m scripts.cleanup_job_duplicates                    # delete dupes (test DB)
-    python -m scripts.cleanup_job_duplicates --prod --dry-run   # preview (prod DB)
-    python -m scripts.cleanup_job_duplicates --prod             # delete dupes (prod DB)
+    python -m scripts.cleanup_job_duplicates --dry-run          # preview (main)
+    python -m scripts.cleanup_job_duplicates                    # delete dupes (main)
 """
 
 import argparse
@@ -13,18 +11,13 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from utils.prod_env import bootstrap_prod_from_argv, confirm_prod_run
+from utils.prod_env import bootstrap_prod_from_argv, database_name
 
-# --prod must load .env.production before utils.db is imported, or the
-# client is built from the local .env settings.
-if "--prod" in sys.argv[1:]:
-    confirm_prod_run(full_prod=True)
-    bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
-    print("Using PRODUCTION database")
-else:
-    print("Using TEST database")
+# --prod is refused: prod only changes through npm run publish:prod.
+bootstrap_prod_from_argv(sys.argv[1:], Path(__file__))
+print(f"Using {database_name()}")
 
-from utils.db import fetch_all_rows, supabase
+from utils.db import fetch_all_rows, supabase  # noqa: E402
 
 
 def _row_quality_score(job: dict) -> tuple:
@@ -77,6 +70,10 @@ def cleanup_job_duplicates(dry_run: bool = False):
         print("DRY RUN — no rows deleted.")
         return
 
+    if input(f"Delete these {len(ids_to_delete)} rows from {database_name()}? Type YES: ") != "YES":
+        print("Cancelled; nothing was deleted.")
+        return
+
     batch_size = 100
     deleted = 0
     for i in range(0, len(ids_to_delete), batch_size):
@@ -96,7 +93,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Remove duplicate jobs by listing_url, keeping the best row."
     )
-    parser.add_argument("--prod", action="store_true", help="Use production database (confirmed at startup).")
+    parser.add_argument("--prod", action="store_true", help="No longer available: use npm run publish:prod")
     parser.add_argument("--dry-run", action="store_true", help="Preview what would be deleted without actually deleting.")
     args = parser.parse_args()
     cleanup_job_duplicates(dry_run=args.dry_run)

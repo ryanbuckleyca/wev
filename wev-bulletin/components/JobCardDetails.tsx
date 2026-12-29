@@ -1,14 +1,44 @@
 'use client';
 
+import { Fragment } from 'react';
 import NextLink from 'next/link';
 import { type JobPosting } from '@/lib/supabase';
 import { formatCompensation } from '@/lib/compensation/helpers';
+import { placeLabel, shownPlaces } from '@/lib/bulletin/job-places';
+import { safeUrl } from '@/lib/url';
 
 interface JobCardDetailsProps {
   job: JobPosting;
   locale: string;
   t: (key: string, values?: Record<string, string | number>) => string;
   formatDate: (date: string) => string;
+}
+
+/** Every place, each linking to its own posting (the job's for the main place). */
+function JobWhere({ job, t }: { job: JobPosting; t: JobCardDetailsProps['t'] }) {
+  const places = shownPlaces(job);
+  if (!places) {
+    return <span className="job-value">{job.location || t('jobCard.nA')}</span>;
+  }
+  return (
+    <span className="job-value">
+      {places.map((place, i) => {
+        const href = safeUrl(place.link || job.listing_url);
+        return (
+          <Fragment key={placeLabel(place)}>
+            {i > 0 && ' · '}
+            {href ? (
+              <a href={href} target="_blank" rel="noopener noreferrer" className="job-link">
+                {placeLabel(place)}
+              </a>
+            ) : (
+              placeLabel(place)
+            )}
+          </Fragment>
+        );
+      })}
+    </span>
+  );
 }
 
 export default function JobCardDetails({ job, locale, t, formatDate }: JobCardDetailsProps) {
@@ -38,7 +68,7 @@ export default function JobCardDetails({ job, locale, t, formatDate }: JobCardDe
       </div>
       <div className="job-detail-line">
         <span className="job-label">{t('jobCard.where')} </span>
-        <span className="job-value">{job.location || t('jobCard.nA')}</span>
+        <JobWhere job={job} t={t} />
         <br />
       </div>
       {job.summary && (

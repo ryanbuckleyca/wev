@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { applyBulletinAgeFilter, postedWithinToDays } from './age-filter';
+import { BULLETIN_MAX_AGE_DAYS, bulletinAgeCutoffIso, bulletinToday } from './constants';
 
 describe('postedWithinToDays', () => {
   it('maps known windows, caps at the hard ceiling, and ignores any', () => {
     expect(postedWithinToDays('1-week')).toBe(7);
     expect(postedWithinToDays('2-weeks')).toBe(14);
     expect(postedWithinToDays('3-weeks')).toBe(21);
-    // '1-month' (30d) is clamped to the 28-day hard ceiling.
     expect(postedWithinToDays('1-month')).toBe(28);
     expect(postedWithinToDays('any')).toBeNull();
     expect(postedWithinToDays('nonsense')).toBeNull();
@@ -17,6 +17,7 @@ describe('applyBulletinAgeFilter', () => {
   function makeQuery() {
     const query = {
       gte: vi.fn((_column: string, _value: string) => query),
+      or: vi.fn((_filters: string) => query),
     };
     return query;
   }
@@ -29,6 +30,31 @@ describe('applyBulletinAgeFilter', () => {
     expect(query.gte).toHaveBeenCalledTimes(1);
     expect(query.gte.mock.calls[0]?.[0]).toBe('date_posted');
     expect(typeof query.gte.mock.calls[0]?.[1]).toBe('string');
+  });
+
+  it('keeps jobs posted any time on the cutoff day, like the publisher', () => {
+    const now = Date.parse('2026-12-28T23:30:00Z');
+    const cutoff = bulletinAgeCutoffIso(now);
+    expect(BULLETIN_MAX_AGE_DAYS).toBe(42);
+    expect(cutoff).toBe('2026-11-16');
+    // date_posted is text: both a bare day and an early timestamp that day pass.
+    expect('2026-11-16' >= cutoff).toBe(true);
+    expect('2026-11-16T00:05:00Z' >= cutoff).toBe(true);
+    expect('2026-11-15T23:59:00Z' >= cutoff).toBe(false);
+  });
+
+  it('leaves out jobs whose closing date has passed', () => {
+    const query = makeQuery();
+
+    applyBulletinAgeFilter(query, 'any');
+
+    expect(query.or).toHaveBeenCalledWith(`close_date.is.null,close_date.gte.${bulletinToday()}`);
+  });
+
+  it('keeps a job open until its closing day ends in Vancouver', () => {
+    // A summer date: time-zone data disagrees on B.C. winters from 2026 on.
+    expect(bulletinToday(new Date('2026-07-15T06:59:00Z'))).toBe('2026-07-14');
+    expect(bulletinToday(new Date('2026-07-15T07:01:00Z'))).toBe('2026-07-15');
   });
 
   it('applies a second tighter cutoff for a postedWithin window', () => {

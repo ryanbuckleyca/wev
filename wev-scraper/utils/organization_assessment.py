@@ -46,8 +46,8 @@ from utils.organization_language import (
     classify_org_language,
 )
 from utils.sector_prompts import (
-    canonicalize_sector_id,
     get_formatted_sector_taxonomy,
+    sector_id_from_model_answer,
 )
 from utils.slug import generate_slug, nfkd_to_ascii
 from utils.sse_prompts import (
@@ -1706,8 +1706,10 @@ def _org_assessment_evidence_blob(result: AssessedOrgResult) -> str:
         result.get("sse_reasoning_en") or "",
         result.get("sse_reasoning_fr") or "",
         " ".join(str(x) for x in (result.get("flags") or [])),
-        " ".join(str(x) for x in (result.get("must_haves_met") or [])),
-        " ".join(str(x) for x in (result.get("nice_to_haves_met") or [])),
+        # A label that denies something ("Registered charity: not found") is
+        # not evidence for it.
+        " ".join(str(x) for x in (result.get("must_haves_met") or []) if not _says_not_met(str(x))),
+        " ".join(str(x) for x in (result.get("nice_to_haves_met") or []) if not _says_not_met(str(x))),
     ]
     blob = _HYPHEN_VARIANTS_RE.sub("-", " ".join(parts))
     return re.sub(r"\s+", " ", blob)
@@ -1889,7 +1891,10 @@ def _apply_community_arts_place_name_guard(
         "place_name_guard: community arts org — city/place in name is not "
         "municipal/government evidence; cleared false EXCLUDED subtype"
     )
-    must_haves = {str(m).strip().lower() for m in (result.get("must_haves_met") or [])}
+    must_haves = {
+        _allowed_criterion_key(str(m), _ORG_MUST_HAVES_FOR_YES)
+        for m in (result.get("must_haves_met") or [])
+    }
     new_rating = result.get("sse_rating") or "no"
     if new_rating == "no" and _ORG_MUST_HAVES_FOR_YES.issubset(must_haves):
         new_rating = "weak_yes"
@@ -2228,7 +2233,7 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
         description_fr=description_fr,
         mission_statement_en=mission_en,
         mission_statement_fr=mission_fr,
-        sector_id=canonicalize_sector_id(data.get("sector_id")),
+        sector_id=sector_id_from_model_answer(data.get("sector_id")),
         values_raw=None,
         values=[],
         values_source_url=None,
@@ -2236,6 +2241,8 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
         sse_confidence=_clamp_confidence(data.get("sse_confidence")),
         sse_reasoning_en=reasoning_en,
         sse_reasoning_fr=reasoning_fr,
+        # Unknown labels are dropped only after the guards below: a label like
+        # "Registered charity" is still evidence for them.
         must_haves_met=_strip_job_leaked_criterion_labels(
             _ensure_str_list(data.get("must_haves_met"))
         ),
@@ -2263,7 +2270,20 @@ def _parse_response(response_text: str, raw_name: str) -> AssessedOrgResult | No
     # Place-name remaps government→nonprofit (+ Yes floor) before the private-
     # company gate so arts-derived Yes still faces Inc./commercial demotion.
     gated = _apply_community_arts_place_name_guard(gated, raw_name)
-    return _apply_private_company_sse_guard(gated, raw_name)
+    gated = _apply_private_company_sse_guard(gated, raw_name)
+    if gated is None:
+        return None
+    must, must_doubted = _keep_allowed_criterion_labels(
+        gated.get("must_haves_met") or [], _ORG_MUST_HAVE_LABELS
+    )
+    nice, nice_doubted = _keep_allowed_criterion_labels(
+        gated.get("nice_to_haves_met") or [], _ORG_NICE_TO_HAVE_LABELS
+    )
+    flags = list(gated.get("flags") or [])
+    flags += list(dict.fromkeys(
+        f"{CRITERION_TO_CONFIRM_FLAG}{' '.join(label.split())}" for label in must_doubted + nice_doubted
+    ))
+    return {**gated, "must_haves_met": must, "nice_to_haves_met": nice, "flags": flags}
 
 
 def _append_language_provenance_flags(
@@ -2604,6 +2624,239 @@ def _strip_job_leaked_criterion_labels(labels: list[str]) -> list[str]:
         kept.append(label)
     return kept
 
+
+# The organization criteria the prompt allows (ORG_EVALUATION_CRITERIA in
+# utils/sse_prompts.py and _ORG_CRITERION_LABEL_RULES above), written the way
+# _criterion_label_key turns a label into a comparable form. The short names
+# used in _ORG_CRITERION_LABEL_RULES are listed too, since the model sees both.
+_ORG_MUST_HAVE_LABELS = _ORG_MUST_HAVES_FOR_YES
+_ORG_NICE_TO_HAVE_LABELS = frozenset(
+    {
+        "solidarity-driven culture",
+        "solidarity culture",
+        "participatory governance",
+        "explicit sse governance model",
+        "explicit sse governance model in public materials",
+        "sse governance model",
+        "investment in people",
+        "mission reinvestment",
+    }
+)
+
+
+def _criterion_label_key(label: str) -> str:
+    """A label in lower case, without a leading number or an explanation.
+
+    "4. Solidarity-driven culture - cooperation, mutual support" and
+    "Solidarity-driven culture (cooperation)" both become
+    "solidarity-driven culture".
+    """
+    key = label.strip().lower().replace("\u2019", "'").replace("organisation", "organization")
+    key = re.sub(r"^\d+\s*[.)]\s*", "", key)  # leading "4." or "4)"
+    # Cut an explanation after a colon, a long dash, " - " or "(". A plain
+    # hyphen without spaces stays, so "solidarity-driven" is kept whole.
+    key = re.split(r"\s*[:\u2013\u2014]\s*|\s+-\s+|\s*\(", key, maxsplit=1)[0]
+    return " ".join(key.split()).rstrip(" .;,")
+
+
+_NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]governmental)\b")
+# "no" before a Canadian charity number (9 digits then "RR" and 4 digits) is
+# "number": "Registered charity: no. 123456789 RR0001". Nothing else is
+# excused: a plain 9-digit business number isn't charity status, and "no 2023
+# report", "no 20000 members" or "no. 5" still deny. A doubtful label goes to
+# review rather than counting as met.
+_NEGATION = r"(?:no(?!\.?\s*#?\s*\d{9}\s*rr\s*\d{4}\b)|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
+_NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented|confirmed|verified)")
+# Any doubt in a label's explanation means the label isn't counted as met:
+# a kept denial can lift a rating. The exceptions are met wordings the prompt
+# itself uses: "not CSR/greenwashing", "not just marketing", "not private
+# shareholders", "not as an afterthought", "without shareholders",
+# "non-hierarchical". A contrast stops at "but", "and", "or", a comma or a
+# semicolon, so "not just marketing but no outcome evidence" is still doubt.
+_CONTRAST = re.compile(
+    r"(?:\bnot\s+(?:just|only|merely|simply|(?:as\s+)?an?\s+afterthought|as\s+afterthought|csr"
+    r"|greenwashing|marketing|(?:private\s+)?shareholders|investors?|investor-owned"
+    r"|(?:primarily\s+)?profit[- ](?:driven|motivated|maximi[sz]ing))\b"
+    r"|\bwithout\s+(?:private\s+)?(?:shareholders?|owners?|investors?)\b"
+    r"|\bnon[- ](?:hierarchical|distribution|distributing))"
+    r"(?:(?!\s(?:but|and|or|yet)\b)[^,;.])*"
+)
+_DOUBT = re.compile(
+    rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented|confirmed|verified)\b"
+    r"|\b(?:cannot|unable|nothing|absence|lack|insufficient|n/a|na)\b"
+)
+
+
+def _label_parts(label: str) -> tuple[str, str]:
+    """(criterion words, explanation) of a label, lower-cased."""
+    text = _NONPROFIT_WORDS.sub(" ", label.strip().lower().replace("\u2019", "'"))
+    text = re.sub(r"^\d+\s*[.)]\s*", "", text)
+    parts = re.split(r"\s*[:,\u2013\u2014]\s*|\s+-\s+|\s*\(", text, maxsplit=1)
+    return parts[0], parts[1] if len(parts) > 1 else ""
+
+
+def _explanation_doubts(label: str) -> bool:
+    """Whether a label's explanation has a doubt word outside the prompt's own contrasts."""
+    explanation = _CONTRAST.sub(" ", _label_parts(label)[1])
+    return bool(_DOUBT.search(explanation) or _UNSURE_WORDS.search(explanation))
+
+
+def _says_not_met(label: str) -> bool:
+    """Whether a label doubts or denies its criterion.
+
+    "Unclear purpose beyond profit", "Participatory governance: not evident" and
+    "…: unclear whether members vote" all do; "Impact described intentionally -
+    not CSR/greenwashing" doesn't. A met label whose explanation happens to use
+    such a word ("supports families of missing children") counts as doubting
+    too: it isn't counted, and goes to review (see CRITERION_TO_CONFIRM_FLAG)
+    so a person decides, because a kept denial could lift a rating.
+    """
+    criterion = _label_parts(label)[0]
+    return bool(_NOT_MET.search(criterion) or _UNSURE_WORDS.search(criterion)) or _explanation_doubts(label)
+
+
+def _allowed_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
+    """The allowed criterion a label names, or None.
+
+    An exact match wins. A shortened or lengthened wording also counts when one
+    contains the other ("Purpose beyond profit" names "clear purpose beyond
+    profit"), as long as the shorter one is more than a word or two.
+    """
+    # "No participatory governance found", "Unclear purpose beyond profit" or
+    # "Participatory governance: not evident" say the criterion is not met.
+    if _says_not_met(label):
+        return None
+    return _named_criterion_key(label, allowed)
+
+
+def _named_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
+    """The allowed criterion a label's words name, whatever its explanation says."""
+    key = _criterion_label_key(label)
+    if key in allowed:
+        return key
+    # The third must-have is long; a shortened form of it usually drops its start
+    # ("Social good" is short, so this comes before the length check).
+    if "social/community/environmental good" in key or "social good" in key:
+        key = "organization's work contributes to social/community/environmental good"
+        return key if key in allowed else None
+    if len(key) < 12:
+        return None
+    matches = [a for a in allowed if key in a or (len(a) >= 12 and a in key)]
+    # Several matches are short and long names of the same criterion
+    # ("sse governance model" inside "explicit sse governance model"): take the longest.
+    return max(matches, key=len) if matches else None
+
+
+# "Unclear", "unknown"… doubt a criterion; "no", "not", "lacks"… deny it.
+_UNSURE_WORDS = re.compile(
+    r"\b(?:unclear|unknown|unproven|unstated|undocumented|unconfirmed|unverified"
+    r"|uncertain|uncertaint(?:y|ies)|unsure|doubts?|doubtful|dubious|questionable|unverifiable"
+    r"|unsubstantiated|nobody)\b"
+    # "Cannot assess …", "Unable to find …": any verb after these is doubt.
+    r"|\b(?:cannot|can't|could\s+not|couldn't|unable\s+to|failed\s+to)\s+\w+\b"
+    r"|\b(?:insufficient|absence|n/a)\b"
+)
+
+
+def _only_doubted(label: str) -> bool:
+    """Whether a label doubts its criterion without denying it outright.
+
+    "Participatory governance: not evident" (doubt in the explanation) and
+    "Unclear purpose beyond profit" both do; "No participatory governance" denies it.
+    """
+    criterion, explanation = _label_parts(label)
+    if not (_NOT_MET.search(criterion) or _UNSURE_WORDS.search(criterion)):
+        return _explanation_doubts(label)
+    # "Unclear, no participatory governance" still denies it.
+    unsure_only = not _NOT_MET.search(_UNSURE_WORDS.sub(" ", criterion))
+    explanation = _CONTRAST.sub(" ", _UNSURE_WORDS.sub(" ", explanation))
+    return unsure_only and not _NOT_MET.search(explanation)
+
+
+# A label that names one of the criteria but doubts it
+# ("Social good: supports families of missing children", "Participatory
+# governance: not evident") isn't counted as met. It is recorded as
+# "criterion_to_confirm=<label>" in the flags, and scripts/criterion_label_review.py
+# lists those for a person to decide.
+CRITERION_TO_CONFIRM_FLAG = "criterion_to_confirm="
+
+
+def _doubted_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
+    """The allowed criterion a doubtful label names.
+
+    "Unconfirmed purpose beyond profit" names its criterion without the doubt word.
+    """
+    text = label.lower().replace("\u2019", "'")
+    return _named_criterion_key(re.sub(r"\s+", " ", _UNSURE_WORDS.sub(" ", text)).strip(), allowed)
+
+
+# How each criterion is written when a person confirms it (short forms map to
+# the full name).
+_CRITERION_NAMES = {
+    "clear purpose beyond profit": "Clear purpose beyond profit",
+    "impact described intentionally": "Impact described intentionally",
+    "organization's work contributes to social/community/environmental good":
+        "Organization's work contributes to social/community/environmental good",
+    "solidarity-driven culture": "Solidarity-driven culture",
+    "solidarity culture": "Solidarity-driven culture",
+    "participatory governance": "Participatory governance",
+    "explicit sse governance model": "Explicit SSE governance model in public materials",
+    "explicit sse governance model in public materials": "Explicit SSE governance model in public materials",
+    "sse governance model": "Explicit SSE governance model in public materials",
+    "investment in people": "Investment in people",
+    "mission reinvestment": "Mission reinvestment",
+}
+
+
+def confirmed_criterion(label: str) -> tuple[str, str] | None:
+    """("must_haves_met" or "nice_to_haves_met", the criterion's name) for a label
+    a person confirmed as met, e.g. ("must_haves_met", "Clear purpose beyond profit")."""
+    for field, allowed in (("must_haves_met", _ORG_MUST_HAVE_LABELS), ("nice_to_haves_met", _ORG_NICE_TO_HAVE_LABELS)):
+        key = _doubted_criterion_key(label, allowed)
+        if key:
+            return field, _CRITERION_NAMES.get(key, key[0].upper() + key[1:])
+    return None
+
+
+def lists_criterion(labels: list[str], name: str) -> bool:
+    """Whether a met-criteria list already names the same criterion as *name*."""
+    allowed = _ORG_MUST_HAVE_LABELS | _ORG_NICE_TO_HAVE_LABELS
+    target = _CRITERION_NAMES.get(_allowed_criterion_key(name, allowed) or "", name)
+    # An older doubtful entry ("Unverified participatory governance") doesn't count.
+    return any(
+        not _only_doubted(str(m))
+        and _CRITERION_NAMES.get(_allowed_criterion_key(str(m), allowed) or "", None) == target
+        for m in labels
+    )
+
+
+def has_all_must_haves(labels: list[str]) -> bool:
+    """Whether a must-haves list meets all three org must-haves."""
+    met = {_allowed_criterion_key(str(m), _ORG_MUST_HAVES_FOR_YES) for m in labels}
+    return _ORG_MUST_HAVES_FOR_YES.issubset(met)
+
+
+def _keep_allowed_criterion_labels(
+    labels: list[str], allowed: frozenset[str]
+) -> tuple[list[str], list[str]]:
+    """(kept, to confirm): labels that name an allowed criterion, ignoring case.
+
+    The model sometimes invents its own criteria; those are dropped so the
+    lists only ever hold the organization criteria the site uses. A label that
+    names a criterion but whose explanation doubts it goes to "to confirm"
+    instead of being dropped silently.
+    """
+    kept: list[str] = []
+    to_confirm: list[str] = []
+    for label in labels:
+        if _allowed_criterion_key(label, allowed):
+            kept.append(label)
+        elif _only_doubted(label) and _doubted_criterion_key(label, allowed):
+            logger.info("OrganizationAssessor: criterion label to confirm %r", label)
+            to_confirm.append(label)
+        else:
+            logger.warning("OrganizationAssessor: dropping unknown criterion label %r", label)
+    return kept, to_confirm
 
 
 class OrganizationAssessor(BaseGroundedClassifier):

@@ -1,28 +1,14 @@
 #!/usr/bin/env python3
-"""Process all unprocessed orgs and jobs in prod DB."""
+"""Process all unprocessed orgs and jobs in the database."""
 import argparse
 import os
 import sys
 import time
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRAPER_DIR = SCRIPT_DIR.parent if SCRIPT_DIR.name == "scripts" else SCRIPT_DIR
-REPO_ROOT = SCRAPER_DIR.parent
 sys.path.insert(0, str(SCRAPER_DIR))
-
-# ── Load dotenv files FIRST so they can't override mandatory prod settings ──
-for env_file in [REPO_ROOT / ".env", REPO_ROOT / ".env.production"]:
-    if env_file.exists():
-        load_dotenv(env_file, override=True)
-
-# ── Env setup: target PROD DB with confirmation bypass (set AFTER dotenv) ──
-os.environ["USE_PROD_DB"] = "1"
-os.environ["PROD_CONFIRMED"] = "1"
-os.environ["CONFIRM_PROD_RUN"] = "YES"
-os.environ["ENV_MODE"] = "prod"
 
 from settings import get_supabase_settings  # noqa: E402
 from utils.catch_up import (  # noqa: E402
@@ -337,7 +323,7 @@ def process_unprocessed_orgs(unprocessed):
 
 def _parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="Process unprocessed orgs and jobs in the prod DB.",
+        description="Process unprocessed orgs and jobs in the database.",
     )
     parser.add_argument(
         "--limit",
@@ -400,7 +386,7 @@ def main(argv=None):
     args = _parse_args(argv)
     if args.review_only:
         _log("=" * 70)
-        _log("MANUAL REVIEW ONLY (PROD)")
+        _log("MANUAL REVIEW ONLY")
         _log("=" * 70)
         _run_manual_review()
         return
@@ -408,7 +394,7 @@ def main(argv=None):
     limit = org_batch_limit() if args.limit is None else args.limit
 
     _log("=" * 70)
-    _log("PROCESSING UNPROCESSED ORGS + JOBS (PROD)")
+    _log("PROCESSING UNPROCESSED ORGS + JOBS")
     _log("=" * 70)
 
     _, unprocessed_jobs = fetch_unprocessed_jobs()

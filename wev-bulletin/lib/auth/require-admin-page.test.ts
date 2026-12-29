@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('./require-admin', () => ({
-  requireAdminSession: mockRequireAdminSession,
+  requireCatalogueEditor: mockRequireAdminSession,
 }));
 
 import { requireAdminPage } from './require-admin-page';

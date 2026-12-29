@@ -1030,7 +1030,9 @@ def test_find_unprocessed_jobs_respects_skills_raw_contract(monkeypatch):
             "scraped_at": "2026-01-04",
         },
     ]
-    with patch("utils.catch_up.fetch_all_rows", return_value=rows):
+    fake_fetch, db = _stub_job_tables(rows)
+    with patch("utils.catch_up.fetch_all_rows", side_effect=fake_fetch), \
+            patch("utils.catch_up.supabase", db):
         unprocessed = find_unprocessed_jobs()
 
     assert [j["id"] for j, _ in unprocessed] == ["c"]
@@ -1741,3 +1743,90 @@ def test_job_needs_skills_reads_label_and_quote_objects(monkeypatch):
     assert job_needs_skills({"skills_raw": blank, "skills": None, "description": "Full posting."}) is False
     real = [{"label": "grant writing", "quote": "grant writing", "verified": True}]
     assert job_needs_skills({"skills_raw": real, "skills": None, "is_sse": True, "description": "Full posting."}) is True
+
+
+def _job_rows_for_selection():
+    """One job per selection rule, plus jobs that need nothing."""
+    done = {"summary": "s", "is_sse": True, "language": "en", "organization_id": 1,
+            "description": "Full posting.", "skills_raw": [], "skills": None}
+    return [
+        {**done, "id": "complete"},
+        {**done, "id": "no-summary", "summary": None},
+        {**done, "id": "blank-summary", "summary": "   "},
+        {**done, "id": "no-sse", "is_sse": None},
+        {**done, "id": "no-language", "language": None},
+        {**done, "id": "odd-language", "language": "de"},
+        {**done, "id": "no-org", "organization_id": None},
+        {**done, "id": "never-extracted", "skills_raw": None},
+        {**done, "id": "never-extracted-no-text", "skills_raw": None, "description": "  "},
+        {**done, "id": "odd-skills-raw", "skills_raw": "CRM"},
+        {**done, "id": "awaiting-tag", "skills_raw": ["CRM"]},
+        {**done, "id": "non-sse-phrases", "is_sse": False, "skills_raw": ["CRM"]},
+        {**done, "id": "tagged-empty", "skills_raw": ["CRM"], "skills": []},
+        {**done, "id": "no-text-and-no-org", "description": None, "skills_raw": None,
+         "organization_id": None},
+        {**done, "id": "many", "summary": "", "is_sse": None, "language": "xx",
+         "organization_id": None, "skills_raw": None},
+    ]
+
+
+def _stub_job_tables(rows):
+    """fetch_all_rows and supabase stand-ins that only return the columns asked for."""
+
+    def project(row, columns):
+        names = [c.strip() for c in columns.split(",")]
+        return {k: v for k, v in row.items() if k in names}
+
+    def fake_fetch_all_rows(table, columns, **_kwargs):
+        assert table == "jobs"
+        return [project(r, columns) for r in rows]
+
+    class Query:
+        def __init__(self, columns):
+            self.columns, self.ids = columns, None
+
+        def in_(self, column, ids):
+            assert column == "id"
+            self.ids = list(ids)
+            return self
+
+        def __getattr__(self, _name):  # order(), range() …: no effect here
+            return lambda *a, **k: self
+
+        def execute(self):
+            return MagicMock(data=[project(r, self.columns) for r in rows
+                                   if self.ids is None or r["id"] in self.ids])
+
+    db = MagicMock()
+    db.table.return_value.select.side_effect = Query
+    return fake_fetch_all_rows, db
+
+
+def test_find_unprocessed_jobs_selection_rules(monkeypatch):
+    """Pins which jobs catch-up picks up, and why, so the query can change safely."""
+    from utils.catch_up import find_unprocessed_jobs
+
+    monkeypatch.setenv("SHOULD_TAG_SKILLS", "1")
+    rows = _job_rows_for_selection()
+    fake_fetch, db = _stub_job_tables(rows)
+    with patch("utils.catch_up.fetch_all_rows", side_effect=fake_fetch), \
+            patch("utils.catch_up.supabase", db):
+        unprocessed = find_unprocessed_jobs()
+
+    assert [(j["id"], needs) for j, needs in unprocessed] == [
+        ("no-summary", ["summary"]),
+        ("blank-summary", ["summary"]),
+        ("no-sse", ["sse"]),
+        ("no-language", ["language"]),
+        ("odd-language", ["language"]),
+        ("no-org", ["organization_id"]),
+        ("never-extracted", ["skills"]),
+        ("odd-skills-raw", ["skills"]),
+        ("awaiting-tag", ["skills"]),
+        ("no-text-and-no-org", ["organization_id"]),
+        ("many", ["summary", "sse", "language", "skills", "organization_id"]),
+    ]
+    # Each job comes back whole: the next steps read its posting text.
+    by_id = {r["id"]: r for r in rows}
+    for job, _needs in unprocessed:
+        assert job.get("description") == by_id[job["id"]]["description"]

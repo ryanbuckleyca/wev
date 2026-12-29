@@ -2,7 +2,8 @@
 
 import { revalidatePath, updateTag } from 'next/cache';
 import { supabaseServer } from '@/lib/supabase-server';
-import { requireAdminSession } from '@/lib/auth/require-admin';
+import { requireCatalogueEditor } from '@/lib/auth/require-admin';
+import { applyOpenJobsFilter } from '@/lib/bulletin/age-filter';
 import { bulletinAgeCutoffIso } from '@/lib/bulletin/constants';
 import { routing } from '@/i18n/routing';
 import { logger } from '@/lib/logger';
@@ -20,7 +21,7 @@ import { ORG_CACHE_TAG } from './constants';
 
 /** Columns needed to decide whether a save unparks the org. */
 const ORG_REVIEW_CONTEXT_COLUMNS =
-  'slug, is_sse, governance_subtype, assessment_skip_reason, sector_id, description, description_en, description_fr, language, values_list, name, website, municipality, province, location' as const;
+  'slug, is_sse, governance_subtype, assessment_skip_reason, sector_id, description, description_en, description_fr, mission_statement_en, mission_statement_fr, language, values_list, name, website, municipality, province, location' as const;
 
 function revalidateOrganizationRoutes(slug?: string, previousSlug?: string) {
   updateTag(ORG_CACHE_TAG);
@@ -36,11 +37,13 @@ function revalidateOrganizationRoutes(slug?: string, previousSlug?: string) {
 
 export async function getOrganizationActiveJobCount(orgId: number): Promise<number> {
   const minDate = bulletinAgeCutoffIso();
-  const { count, error } = await supabaseServer
-    .from('jobs')
-    .select('id', { count: 'exact', head: true })
-    .eq('organization_id', orgId)
-    .gte('date_posted', minDate);
+  const { count, error } = await applyOpenJobsFilter(
+    supabaseServer
+      .from('jobs')
+      .select('id', { count: 'exact', head: true })
+      .eq('organization_id', orgId)
+      .gte('date_posted', minDate),
+  );
 
   if (error) {
     logger.error({ err: error, orgId }, 'Failed to count active jobs for organization');
@@ -59,7 +62,7 @@ export type ActionResult = ActionSuccess | ActionError;
 export type DeleteResult = { ok: true } | ActionError;
 
 export async function createOrganization(data: OrgCreateInput): Promise<ActionResult> {
-  const authResult = await requireAdminSession();
+  const authResult = await requireCatalogueEditor();
   if (!authResult.ok) {
     return { ok: false, error: 'unauthorized' };
   }
@@ -101,7 +104,7 @@ export async function createOrganization(data: OrgCreateInput): Promise<ActionRe
 }
 
 export async function updateOrganization(id: number, data: OrgUpdateInput): Promise<ActionResult> {
-  const authResult = await requireAdminSession();
+  const authResult = await requireCatalogueEditor();
   if (!authResult.ok) {
     return { ok: false, error: 'unauthorized' };
   }
@@ -109,6 +112,7 @@ export async function updateOrganization(id: number, data: OrgUpdateInput): Prom
   const validationError = validateOrgInput(data, {
     requireName: data.name !== undefined,
     requireSlug: data.slug !== undefined,
+    isUpdate: true,
   });
   if (validationError) {
     return { ok: false, error: validationError.error, field: validationError.field };
@@ -127,6 +131,10 @@ export async function updateOrganization(id: number, data: OrgUpdateInput): Prom
   const updates: Record<string, unknown> = buildOrgUpdateFields(data, {
     previousIsSse: existingOrg.is_sse,
     previousGovernanceSubtype: existingOrg.governance_subtype,
+    previousDescriptionEn: existingOrg.description_en,
+    previousDescriptionFr: existingOrg.description_fr,
+    previousMissionEn: existingOrg.mission_statement_en,
+    previousMissionFr: existingOrg.mission_statement_fr,
   });
 
   // Decide before the empty-updates check: clearing the reason can be the only
@@ -208,7 +216,7 @@ export async function setOrganizationAssessmentReview(
   id: number,
   action: 'retry' | 'ignore',
 ): Promise<ActionResult> {
-  const authResult = await requireAdminSession();
+  const authResult = await requireCatalogueEditor();
   if (!authResult.ok) {
     return { ok: false, error: 'unauthorized' };
   }
@@ -245,7 +253,7 @@ export async function setOrganizationAssessmentReview(
 }
 
 export async function deleteOrganization(id: number): Promise<DeleteResult> {
-  const authResult = await requireAdminSession();
+  const authResult = await requireCatalogueEditor();
   if (!authResult.ok) {
     return { ok: false, error: 'unauthorized' };
   }

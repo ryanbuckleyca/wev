@@ -944,7 +944,7 @@ html.theme-switching *::after {
   line-height: 1.6;
   letter-spacing: 0.02em;
   color: var(--foreground);
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .design-weight-grid {

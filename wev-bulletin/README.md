@@ -34,7 +34,6 @@ Fill in your environment variables. The `wev-bulletin` project and its associate
 
 - **`SUPABASE_URL`**: Your local Supabase project URL (e.g., `http://127.0.0.1:54321`).
 - **`SUPABASE_SECRET_KEY`**: Your Supabase secret key (`sb_secret_…`) for your local instance. This can be found in your Supabase Studio or CLI output after `supabase start`. **Keep this secret.**
-- **`WEV_GITHUB_TOKEN`**: A GitHub personal access token with `actions:write` permission (as detailed in the "GitHub Token Setup" section below).
 
 **Note:** The `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PROJECT_REF` are now derived internally by scripts, so you only need to explicitly set `SUPABASE_URL` for local development.
 
@@ -52,10 +51,8 @@ This single command performs the following operations:
 1.  **`npm install`**: Installs all Node.js dependencies for the `wev-bulletin` project.
 2.  **`npm run install:scraper-deps`**: Installs all Python dependencies for the `wev-scraper` project.
 3.  **`npm run prep`**:
-    _ **`npx supabase start`**: Starts your local Supabase services (requires Docker Desktop).
-    _ **`yes | npx supabase db reset`**: Resets your local Supabase database, applies all migrations from scratch, and runs any SQL seed scripts (`supabase/seed.sql`). The `yes |` automatically confirms the reset prompt.
-    _ **`npm run db:seed-local`**: Seeds your local database with deterministic job postings and other data using programmatic seeding defined in `supabase/src/seeder.ts`.
-    _ **`npm run skills:index`**: Fetches ESCO skills, generates embeddings, and upserts them into your Supabase database.
+    - **`npm run migrate`**: Starts local Supabase (requires Docker Desktop) and applies new migrations. Existing data stays.
+    - **`npm run skills:index -- --upsert-db`**: Fetches ESCO skills and saves them to your local database.
 
 ### Running the Development Server
 
@@ -103,19 +100,9 @@ For **scraper scripts** that touch matching or bulk recompute, see **`wev-scrape
 
 ## Features
 
-- Display last scrape time from the `scrape_runs` table`
-- Trigger GitHub Actions workflows to re-scrape data
+- Display last scrape time from the `scrape_runs` table
 - Display job postings in a clean, readable format
-- Automatic data refresh after workflow completion
 - Loading states, error handling, and empty states
-
-## GitHub Token Setup
-
-To create a GitHub personal access token:
-
-1. Go to GitHub Settings → Developer settings → Personal access tokens → Tokens (classic)
-2. Generate a new token with the `repo` scope (or `actions:write` if using fine-grained tokens)
-3. Add the token to your `.env.local` file
 
 ## Deployment
 

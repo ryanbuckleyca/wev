@@ -1,6 +1,7 @@
 import { jobNeededLanguage } from '@/lib/bulletin/job-language';
 import type { JobPosting } from '@/lib/supabase';
 import { brandSourceOptions } from './source-brands';
+import { jobPlaces } from './job-places';
 import { normalizeLocation } from './search-utils';
 
 export type MunicipalitiesByProvince = Record<string, string[]>;
@@ -37,29 +38,31 @@ export function buildFilterOptions(jobs: JobPosting[]): BulletinFilterOptions {
     const needed = jobNeededLanguage(job);
     if (needed) languages.add(needed);
 
-    if (!job.province) return;
+    jobPlaces(job).forEach(({ municipality, province }) => {
+      if (!province) return;
 
-    const provLabel = job.province.trim();
-    const provKey = normalizeLocation(provLabel);
+      const provLabel = province.trim();
+      const provKey = normalizeLocation(provLabel);
 
-    const existingProv = provinces.get(provKey);
-    if (!existingProv || (isAscii(provLabel) && !isAscii(existingProv))) {
-      provinces.set(provKey, provLabel);
-    }
-
-    if (!municipalitiesByProvince[provKey]) {
-      municipalitiesByProvince[provKey] = new Map<string, string>();
-    }
-
-    if (job.municipality) {
-      const muniLabel = job.municipality.trim();
-      const muniKey = normalizeLocation(muniLabel);
-      const existingMuni = municipalitiesByProvince[provKey].get(muniKey);
-
-      if (!existingMuni || (isAscii(muniLabel) && !isAscii(existingMuni))) {
-        municipalitiesByProvince[provKey].set(muniKey, muniLabel);
+      const existingProv = provinces.get(provKey);
+      if (!existingProv || (isAscii(provLabel) && !isAscii(existingProv))) {
+        provinces.set(provKey, provLabel);
       }
-    }
+
+      if (!municipalitiesByProvince[provKey]) {
+        municipalitiesByProvince[provKey] = new Map<string, string>();
+      }
+
+      if (municipality) {
+        const muniLabel = municipality.trim();
+        const muniKey = normalizeLocation(muniLabel);
+        const existingMuni = municipalitiesByProvince[provKey].get(muniKey);
+
+        if (!existingMuni || (isAscii(muniLabel) && !isAscii(existingMuni))) {
+          municipalitiesByProvince[provKey].set(muniKey, muniLabel);
+        }
+      }
+    });
   });
 
   const sortedMunicipalitiesByProvince: MunicipalitiesByProvince = {};

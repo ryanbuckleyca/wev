@@ -53,86 +53,41 @@ def test_ensure_env_loaded_fills_package_keys_after_root(monkeypatch, tmp_path):
         "find_dotenv",
         lambda *args, **kwargs: str(root_env),
     )
-    monkeypatch.delenv("SCRAPER_ONLY", raising=False)
-    monkeypatch.delenv("ROOT_ONLY", raising=False)
-    monkeypatch.delenv("SHARED", raising=False)
+    # The real loader writes these keys into os.environ. patch.dict puts the
+    # environment back as it was afterwards, so they don't leak into other tests.
+    with patch.dict(os.environ):
+        for key in ("SCRAPER_ONLY", "ROOT_ONLY", "SHARED"):
+            os.environ.pop(key, None)
 
-    settings.ensure_env_loaded()
+        settings.ensure_env_loaded()
 
-    assert os.environ["ROOT_ONLY"] == "from-root"
-    assert os.environ["SCRAPER_ONLY"] == "from-scraper"
-    # First load wins for duplicates (established precedence).
-    assert os.environ["SHARED"] == "from-root"
-
-
-def test_get_supabase_settings_uses_prod_credentials_when_enabled():
-    with patch.dict(
-        os.environ,
-        {
-            "USE_PROD_DB": "1",
-            "SUPABASE_URL": "http://localhost:54321",
-            "SUPABASE_SECRET_KEY": "local-key",
-            "SUPABASE_PROD_URL": "https://prod.example.supabase.co",
-            "SUPABASE_PROD_SECRET_KEY": "prod-key",
-        },
-        clear=False,
-    ):
-        config = settings.get_supabase_settings()
-
-    assert config.url == "https://prod.example.supabase.co/"
-    assert config.secret_key == "prod-key"
+        assert os.environ["ROOT_ONLY"] == "from-root"
+        assert os.environ["SCRAPER_ONLY"] == "from-scraper"
+        # First load wins for duplicates (established precedence).
+        assert os.environ["SHARED"] == "from-root"
 
 
-def test_get_supabase_settings_falls_back_to_unprefixed_when_prod_vars_missing(monkeypatch):
-    """When USE_PROD_DB=1 and SUPABASE_PROD_* aren't set, fall back to
-    SUPABASE_URL / SUPABASE_SECRET_KEY. This supports the override-file
-    pattern where `.env.production` rewrites the unprefixed names in place."""
-    # Skip dotenv loading so the developer's actual .env doesn't leak in
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"USE_PROD_DB": "1", "SUPABASE_URL": "http://localhost:54321"},
+        {"USE_PROD_DB": "0", "SUPABASE_URL": f"https://{settings.PROD_PROJECT_REF}.supabase.co"},
+    ],
+)
+def test_production_is_refused(monkeypatch, env):
     monkeypatch.setattr(settings, "_ENV_LOADED", True)
-    monkeypatch.delenv("SUPABASE_PROD_URL", raising=False)
-    monkeypatch.delenv("SUPABASE_PROD_SECRET_KEY", raising=False)
-    with patch.dict(
-        os.environ,
-        {
-            "USE_PROD_DB": "1",
-            "SUPABASE_URL": "https://prod.example.supabase.co",
-            "SUPABASE_SECRET_KEY": "prod-key-from-override",
-        },
-        clear=False,
-    ):
-        config = settings.get_supabase_settings()
-
-    assert config.url == "https://prod.example.supabase.co/"
-    assert config.secret_key == "prod-key-from-override"
+    for key, value in {**env, "SUPABASE_SECRET_KEY": "k"}.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(ValueError, match="publish:prod"):
+        settings.get_supabase_settings()
 
 
-def test_load_db_credentials_only_swaps_db_keys_only(tmp_path, monkeypatch):
-    """`--publish` uses this to swap the DB target without touching LLM keys."""
-    prod_env = tmp_path / ".env.production"
-    prod_env.write_text(
-        "SUPABASE_URL=https://prod.example.supabase.co\n"
-        "SUPABASE_SECRET_KEY=prod-key\n"
-        "SUPABASE_PROJECT_REF=teuvfoftdjfsnkkbnzps\n"
-        "GROQ_API_KEY=should-not-be-applied\n"
-        "ENV_MODE=should-not-be-applied\n"
-    )
-    monkeypatch.setenv("SUPABASE_URL", "http://localhost:54321")
-    monkeypatch.setenv("SUPABASE_SECRET_KEY", "local-key")
-    monkeypatch.setenv("GROQ_API_KEY", "local-groq-key")
-    monkeypatch.setenv("ENV_MODE", "local")
-
-    applied = settings.load_db_credentials_only(prod_env)
-
-    assert set(applied) == {
-        "SUPABASE_URL",
-        "SUPABASE_SECRET_KEY",
-        "SUPABASE_PROJECT_REF",
-    }
-    assert os.environ["SUPABASE_URL"] == "https://prod.example.supabase.co"
-    assert os.environ["SUPABASE_SECRET_KEY"] == "prod-key"
-    assert os.environ["SUPABASE_PROJECT_REF"] == "teuvfoftdjfsnkkbnzps"
-    assert os.environ["GROQ_API_KEY"] == "local-groq-key"
-    assert os.environ["ENV_MODE"] == "local"
+def test_staging_is_allowed(monkeypatch):
+    monkeypatch.setattr(settings, "_ENV_LOADED", True)
+    monkeypatch.setenv("USE_PROD_DB", "0")
+    monkeypatch.setenv("SUPABASE_URL", "https://abc.supabase.co")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "k")
+    assert settings.get_supabase_settings().url == "https://abc.supabase.co/"
 
 
 def test_get_geocodio_api_key_reads_from_shared_settings():
@@ -168,6 +123,7 @@ def test_utils_db_import_does_not_create_supabase_client(monkeypatch):
 
     monkeypatch.setattr(supabase_lib, "create_client", fake_create_client)
     monkeypatch.setattr(settings, "_ENV_LOADED", False)
+    monkeypatch.setenv("USE_PROD_DB", "0")
     monkeypatch.setenv("SUPABASE_URL", "http://localhost:54321")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret-key")
 
@@ -178,3 +134,12 @@ def test_utils_db_import_does_not_create_supabase_client(monkeypatch):
     _ = db.supabase.table
 
     assert calls == [("http://localhost:54321/", "test-secret-key")]
+
+
+def test_production_is_refused_in_any_case(monkeypatch):
+    monkeypatch.setattr(settings, "_ENV_LOADED", True)
+    monkeypatch.setenv("USE_PROD_DB", "0")
+    monkeypatch.setenv("SUPABASE_URL", f"https://{settings.PROD_PROJECT_REF.upper()}.supabase.co")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "k")
+    with pytest.raises(ValueError, match="publish:prod"):
+        settings.get_supabase_settings()
