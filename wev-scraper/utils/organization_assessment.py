@@ -2647,11 +2647,16 @@ def _criterion_label_key(label: str) -> str:
 _NONPROFIT_WORDS = re.compile(r"\b(?:not[- ]for[- ]profit|non[- ]?profit|non[- ]governmental)\b")
 _NEGATION = r"(?:no|not|none|lacks?|lacking|without|absent|missing|unclear|unknown|unproven|\w+n['\u2019]t)"
 _NOT_MET = re.compile(rf"\b{_NEGATION}\b|\bnon-|\bun(?:clear|stated|known|proven|documented)")
-# An explanation that only denies the criterion: "not evident", "isn't found", "no".
+# An explanation that only denies the criterion: "not evident", "no evidence
+# found", "not explicitly stated", "insufficient evidence", "n/a".
+_EVIDENCE_WORDS = (
+    r"(?:evident|evidence|evidenced|found|met|clear|clearly|shown|present|demonstrated"
+    r"|stated|documented|mentioned|visible|applicable|described|confirmed|available"
+    r"|information|info|enough|sufficient|indicated|identified|apparent|known|data|sign|signs)"
+)
 _DENIAL = re.compile(
-    rf"^{_NEGATION}(?:\s+(?:been\s+|really\s+|clearly\s+)?"
-    r"(?:evident|evidenced|found|met|clear|shown|present|demonstrated|stated|documented"
-    r"|mentioned|visible|applicable|described|confirmed|available)\b.*)?\W*$"
+    rf"^(?:(?:{_NEGATION}|insufficient|limited)(?:\s+[\w'/-]+){{0,3}}?\s+{_EVIDENCE_WORDS}\b"
+    rf"|{_NEGATION}\W*$|unconfirmed\b|unverified\b|n/?a\b)"
 )
 
 
@@ -2665,7 +2670,7 @@ def _says_not_met(label: str) -> bool:
     """
     text = _NONPROFIT_WORDS.sub(" ", label.strip().lower().replace("\u2019", "'"))
     text = re.sub(r"^\d+\s*[.)]\s*", "", text)
-    parts = re.split(r"\s*[:\u2013\u2014]\s*|\s+-\s+|\s*\(", text, maxsplit=1)
+    parts = re.split(r"\s*[:,\u2013\u2014]\s*|\s+-\s+|\s*\(", text, maxsplit=1)
     if _NOT_MET.search(parts[0]):
         return True
     return len(parts) > 1 and bool(_DENIAL.match(parts[1].strip(" )")))

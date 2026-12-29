@@ -3232,6 +3232,15 @@ def test_a_shortened_third_must_have_still_counts():
         "Impact described intentionally: isn't evident",
         "Impact described intentionally: isn\u2019t evident",
         "Participatory governance doesn't apply",
+        "Impact described intentionally: no evidence",
+        "Participatory governance: no evidence found",
+        "Participatory governance - not explicitly stated",
+        "Participatory governance: not publicly documented",
+        "Participatory governance: not enough information",
+        "Investment in people: insufficient evidence",
+        "Investment in people: unconfirmed",
+        "Mission reinvestment: no",
+        "Clear purpose beyond profit, not evident",
     ],
 )
 def test_a_label_saying_a_criterion_is_not_met_is_dropped(label):
@@ -3251,6 +3260,8 @@ def test_a_nonprofit_mention_is_not_read_as_not_met():
     [
         "Impact described intentionally - not CSR/greenwashing or marketing slogans",
         "Mission reinvestment - surplus goes to people/community/mission, not private shareholders",
+        "Mission reinvestment, not private shareholders",
+        "Solidarity-driven culture - not as afterthought or greenwashing",
     ],
 )
 def test_a_met_criterion_whose_explanation_has_a_not_is_kept(label):

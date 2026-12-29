@@ -246,6 +246,8 @@ test("checkLinksInContent: reads links as written around inline code", () => {
     "[label]`sample`(./missing-not-a-link.md)",
     // Escaped backticks are plain text, so this link is real.
     "\\` [real](./missing-real.md) \\`",
+    // A "[" inside code doesn't swallow the real link after it.
+    "Use `[x` then [after](./missing-after.md).",
   ].join("\n");
 
   const results = checkLinksInContent(content, "/repo/docs/test.md", "/repo");
@@ -254,6 +256,7 @@ test("checkLinksInContent: reads links as written around inline code", () => {
     [
       [1, "./`file`.md"],
       [3, "./missing-real.md"],
+      [4, "./missing-after.md"],
     ],
   );
 });

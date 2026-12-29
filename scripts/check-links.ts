@@ -170,11 +170,11 @@ export function checkLinksInContent(
 
     while ((match = linkRegex.exec(lineText)) !== null) {
       if (inCode(match.index)) {
-        // Carry on after the code span, so a link inside it isn't matched piecemeal.
+        // Carry on after the code span: a real link may follow it on the same line.
         const span = codeRanges.find(
           ([start, end]) => match!.index >= start && match!.index < end,
         );
-        if (span) linkRegex.lastIndex = Math.max(linkRegex.lastIndex, span[1]);
+        if (span) linkRegex.lastIndex = span[1]; // look again from the end of the code
         continue;
       }
       const linkText = match[1];
