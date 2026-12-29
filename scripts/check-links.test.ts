@@ -256,6 +256,8 @@ test("checkLinksInContent: reads links as written around inline code", () => {
     "[first](./`first.md) [second](./missing-second.md) `",
     // A backtick in a link's title doesn't hide the next link either.
     '[one](https://example.com "`") [third](./missing-third.md) [two](https://example.com "`")',
+    // A "](" inside inline code isn't a link, so its backticks still count.
+    "Use `]( x` here; `a` [fourth](./missing-fourth.md) and `b`",
   ].join("\n");
 
   const results = checkLinksInContent(content, "/repo/docs/test.md", "/repo");
@@ -269,6 +271,7 @@ test("checkLinksInContent: reads links as written around inline code", () => {
       [7, "./`first.md"],
       [7, "./missing-second.md"],
       [8, "./missing-third.md"],
+      [9, "./missing-fourth.md"],
     ],
   );
 });

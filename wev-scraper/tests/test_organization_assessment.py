@@ -3451,6 +3451,9 @@ def test_a_business_number_alone_does_not_keep_an_inc_company_yes():
         ("Could not verify participatory governance", "to confirm"),
         ("Unverified mission reinvestment: not private shareholders", "to confirm"),
         ("No impact described intentionally", "dropped"),
+        ("Cannot assess participatory governance", "to confirm"),
+        ("Unable to find evidence of participatory governance", "to confirm"),
+        ("Can\u2019t verify impact described intentionally", "to confirm"),
     ],
 )
 def test_contrasts_need_whole_words_and_doubt_in_the_name_goes_to_review(label, expected):

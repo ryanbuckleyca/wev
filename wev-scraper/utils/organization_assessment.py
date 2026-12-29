@@ -2749,7 +2749,8 @@ def _named_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
 # "Unclear", "unknown"… doubt a criterion; "no", "not", "lacks"… deny it.
 _UNSURE_WORDS = re.compile(
     r"\b(?:unclear|unknown|unproven|unstated|undocumented|unconfirmed|unverified)\b"
-    r"|\b(?:cannot|can't|could\s+not|couldn't|unable\s+to)\s+(?:confirm|verify|determine|establish|tell)\b"
+    # "Cannot assess …", "Unable to find …": any verb after these is doubt.
+    r"|\b(?:cannot|can't|could\s+not|couldn't|unable\s+to)\s+\w+\b"
 )
 
 
@@ -2781,7 +2782,8 @@ def _doubted_criterion_key(label: str, allowed: frozenset[str]) -> str | None:
 
     "Unconfirmed purpose beyond profit" names its criterion without the doubt word.
     """
-    return _named_criterion_key(re.sub(r"\s+", " ", _UNSURE_WORDS.sub(" ", label.lower())).strip(), allowed)
+    text = label.lower().replace("\u2019", "'")
+    return _named_criterion_key(re.sub(r"\s+", " ", _UNSURE_WORDS.sub(" ", text)).strip(), allowed)
 
 
 # How each criterion is written when a person confirms it (short forms map to

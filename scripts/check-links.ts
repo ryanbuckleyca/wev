@@ -164,10 +164,11 @@ export function checkLinksInContent(
     // Backticks inside a link's target or title are part of the link, so blank
     // them out before looking for inline code.
     const codeRanges = inlineCodeRanges(
-      lineText.replace(
-        /\]\([^)\n]*\)/g,
-        (whole) => "](" + " ".repeat(whole.length - 3) + ")",
-      ),
+      // Only a "](" that follows link text: one inside inline code is left alone.
+      lineText.replace(/\[[^\]\n]*\]\([^)\n]*\)/g, (whole) => {
+        const open = whole.indexOf("](") + 2;
+        return whole.slice(0, open) + " ".repeat(whole.length - open - 1) + ")";
+      }),
     );
     const inCode = (index: number) =>
       codeRanges.some(([start, end]) => index >= start && index < end);
