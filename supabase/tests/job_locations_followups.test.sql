@@ -279,7 +279,7 @@ select dblink_send_query('pgtap330b', $q$
   select public.remove_job_copy('00000000-0000-0000-0000-00000000b397', '00000000-0000-0000-0000-00000000b398',
     'https://bm330.example/jobs/398', '2026-12-01')::text
 $q$);
-select ok(pg_temp.waits_on_lock('pgtap330b'), 'the removal waits for the bookmark being saved');
+select ok(pg_temp.waits_on_lock('pgtap330b'), 'the removal and the bookmark save really overlap');
 select dblink_exec('pgtap330a', 'commit');
 
 select is(
