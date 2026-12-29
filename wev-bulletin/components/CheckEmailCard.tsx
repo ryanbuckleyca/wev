@@ -9,7 +9,8 @@ import Button from '@/components/Button';
 import LinkButton from '@/components/LinkButton';
 import Message from '@/components/Message';
 
-const COOLDOWN_SECONDS = 30;
+/** Supabase refuses a second email to the same address within 60s (`smtp_max_frequency`). */
+const COOLDOWN_SECONDS = 60;
 
 interface CheckEmailCardProps {
   onPrimaryAction: () => Promise<boolean | void>;

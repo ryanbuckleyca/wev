@@ -107,6 +107,42 @@ export async function resetPasswordFromInboxAndExpectHome(
   });
 }
 
+/**
+ * Request a reset link, then a second one with "Send another link", and open the
+ * second. The auth server checks a CAPTCHA token on both requests.
+ */
+export async function requestAnotherResetLinkAndOpenIt(
+  authPage: AuthPage,
+  inbox: InboxRef,
+  locale: AppLocale = "en",
+): Promise<void> {
+  const page = authPage.page;
+  const newestLink = () =>
+    waitForInboxLink(
+      inbox.id,
+      "reset-password",
+      getEmailProvider() === "mailpit" ? 30_000 : 90_000,
+    );
+
+  await authPage.gotoForgotPassword(locale);
+  await authPage.requestPasswordReset(inbox.emailAddress);
+  const firstLink = await newestLink();
+
+  const sendAnother = page.getByRole("button", { name: /send another link/i });
+  await expect(sendAnother).toBeEnabled({ timeout: 70_000 });
+  await sendAnother.click();
+  await expect(
+    page.getByRole("button", { name: /try again in \d+s/i }),
+  ).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/couldn't send another link/i)).toBeHidden();
+
+  await expect.poll(newestLink, { timeout: 60_000 }).not.toBe(firstLink);
+  await page.goto(await newestLink());
+  await expect(
+    page.getByRole("button", { name: /update password/i }),
+  ).toBeVisible({ timeout: 10_000 });
+}
+
 export async function expectLoginFailsInFreshContext(
   browser: Browser,
   email: string,
