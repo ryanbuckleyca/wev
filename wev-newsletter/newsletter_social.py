@@ -418,10 +418,11 @@ def set_handles(cache: HandleCache, name: str, pairs: list[str]) -> None:
     # Set by hand: used for whoever has the name, even where the row was
     # searched for someone else. The row's other, searched, profiles stay tied
     # to the subject they were searched for.
-    checked = before.get("checked_for")
-    if checked:
-        hand = set(checked.get("set_by_hand", [])) | {p for p in PLATFORMS if p in fields}
-        fields["checked_for"] = {**checked, "set_by_hand": sorted(hand)}
+    # A row never searched gets only the list: with no "kind" it still counts
+    # as unchecked, and its first search keeps these as set by hand.
+    checked = before.get("checked_for") or {}
+    hand = set(checked.get("set_by_hand", [])) | {p for p in PLATFORMS if p in fields}
+    fields["checked_for"] = {**checked, "set_by_hand": sorted(hand)}
     cache.save(name, **fields)
     print(f"Saved {name}: { {p: v for p, v in fields.items() if p in PLATFORMS} }")
 

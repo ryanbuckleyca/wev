@@ -582,3 +582,18 @@ def test_setting_one_platform_keeps_the_others_tied_to_their_subject(monkeypatch
     assert row["facebook"] == "https://www.facebook.com/capcharity/"
     charity = Mention("CAP", "jobs", website="https://cap-charity.org")
     assert newsletter_social.resolve(charity, cache, NoOrgs(), refresh=False)["linkedin"].endswith("capcharity/")
+
+
+def test_a_profile_set_before_any_search_stays_set_by_hand(monkeypatch):
+    """--set on a new name, then the charity is searched: the band still gets the hand-set profile."""
+    monkeypatch.setattr(
+        newsletter_social, "find_profiles", lambda name, **kw: {p: None for p in newsletter_social.PLATFORMS}
+    )
+    cache = HandleCache(FakeClient())
+    newsletter_social.set_handles(cache, "CAP", ["instagram=@capcharity"])
+    charity = Mention("CAP", "jobs", website="https://cap-charity.org")
+    newsletter_social.resolve(charity, cache, NoOrgs(), refresh=False)
+    assert cache.get("CAP")["checked_for"]["set_by_hand"] == ["instagram"]
+    band = Mention("CAP", "art", website="https://capband.com")
+    row = newsletter_social.resolve(band, cache, NoOrgs(), refresh=False)
+    assert row["instagram"] == "https://www.instagram.com/capcharity/"

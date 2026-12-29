@@ -10,7 +10,8 @@
 --    "set_by_hand": ["instagram", ...]}   -- optional
 --
 -- Profiles set by hand (--set) are used for whoever has the name; the others
--- only for the subject searched for. Null for rows saved before this column.
+-- only for the subject searched for. Null for rows saved before this column;
+-- only set_by_hand for a row set by hand and not searched yet.
 
 alter table public.social_handles
   add column if not exists checked_for jsonb;
