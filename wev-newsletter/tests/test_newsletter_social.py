@@ -686,10 +686,15 @@ def test_a_swap_waits_for_another_run_holding_the_lock(tmp_path, monkeypatch):
 
 def test_another_searchs_profile_is_not_marked_set_by_hand():
     """A write lost to another search, not to a --set, is not a hand-set profile."""
-    cache = HandleCache(FakeClient([{"name_key": "cap", "name": "CAP", "instagram": None}]))
+    hand = "https://www.instagram.com/byhand/"
+    subject = {"kind": "organization", "organization_id": None, "website": None}
+    cache = HandleCache(FakeClient([{
+        "name_key": "cap", "name": "CAP", "instagram": hand,
+        "checked_for": {**subject, "set_by_hand": ["instagram"]},
+    }]))
     before = cache.get("CAP")
-    # Another search saves its own profile first.
-    cache.save("CAP", instagram="https://www.instagram.com/other/")
+    # Another refresh replaces the hand-set profile and, when it finishes, clears the mark.
+    cache.save("CAP", instagram="https://www.instagram.com/other/", checked_for=subject)
     _, kept = cache.save_search(
         "CAP", before, {"instagram": "https://www.instagram.com/mine/"}, searched_at="2026-12-29"
     )

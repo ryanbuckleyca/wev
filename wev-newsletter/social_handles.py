@@ -228,8 +228,10 @@ class HandleCache:
                 failed.append(platform)
         # A platform someone set by hand while the search ran is kept: one whose
         # write failed because of that change, or one the search left alone (it
-        # found nothing, or the same profile). A write that failed because
-        # another search got there first is not a hand-set profile.
+        # found nothing, or the same profile). A failed write counts only while
+        # the row still marks the platform set by hand: another search that got
+        # there first clears the mark when it finishes. (Two searches of one name
+        # overlapping so closely that the mark isn't cleared yet is a known limit.)
         current = self.get(name) or {}
         earlier = ((before or {}).get("checked_for") or {}).get("set_by_hand", [])
         for platform in (current.get("checked_for") or {}).get("set_by_hand", []):
