@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(7);
+select plan(8);
 
 select col_is_null('public', 'jobs', 'summary', 'jobs.summary may be NULL');
 select col_is_null('public', 'jobs', 'skills_raw', 'jobs.skills_raw may be NULL');
@@ -12,6 +12,8 @@ select col_is_null('public', 'jobs', 'skills', 'jobs.skills may be NULL (not tag
 select col_is_null('public', 'jobs', 'language_required', 'jobs.language_required may be NULL');
 select col_is_null('public', 'jobs', 'qualifications', 'jobs.qualifications may be NULL');
 select col_is_null('public', 'jobs', 'benefits', 'jobs.benefits may be NULL');
+-- Not read from the text: unused since a job's values are its employer's.
+select col_is_null('public', 'jobs', 'values', 'jobs.values may be NULL (unused)');
 
 insert into public.sources (id, name, url)
 values ('00000000-0000-0000-0000-00000000a101', 'pgTAP board', 'https://board.example');

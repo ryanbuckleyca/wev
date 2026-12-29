@@ -127,7 +127,10 @@ class Jobs(BaseModel):
         None,
         description='ESCO skill tags. NULL = not tagged yet: catch-up re-tags it when SHOULD_TAG_SKILLS is on (the tagger run on its own skips jobs that still have job_skills rows).',
     )
-    values: Optional[List[str]] = None
+    values: Optional[List[str]] = Field(
+        None,
+        description="Unused: a job's values are its employer's (organizations.values_list). NULL on jobs scraped since that change.",
+    )
     values_rated: Optional[Any] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
@@ -362,6 +365,16 @@ class SocialHandles(BaseModel):
     linkedin_tagged_at: Optional[str] = None
     facebook_tagged_at: Optional[str] = None
     created_at: str
+    checked_for: Optional[Any] = Field(
+        None,
+        description='The subject the profiles were searched for: kind, organization_id, website host.',
+    )
+
+
+class PublishBaseline(BaseModel):
+    table_name: str = Field(..., description='Note:\nThis is a Primary Key.<pk/>')
+    row_hashes: Any
+    published_at: str
 
 
 class UserRoles(BaseModel):
@@ -554,6 +567,7 @@ class Model(BaseModel):
     places: Optional[Places] = None
     job_skill_phrases: Optional[JobSkillPhrases] = None
     social_handles: Optional[SocialHandles] = None
+    publish_baseline: Optional[PublishBaseline] = None
     user_roles: Optional[UserRoles] = None
     job_matches: Optional[JobMatches] = None
     cities: Optional[Cities] = None
