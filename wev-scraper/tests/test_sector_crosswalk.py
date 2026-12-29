@@ -137,9 +137,41 @@ def test_cqcm_facet_cell_does_not_match_cmc_lookup():
     matches = resolve_crosswalk_matches(
         "CQCM Not a sector: role / function", source="cmc"
     )
-    assert not any(m.source == "cmc" for m in matches)
+    assert matches == []
     bare = resolve_crosswalk_matches("Not a sector: role / function")
     assert any(m.entry_id == "facet-role-function" for m in bare)
+
+
+def test_a_match_names_the_source_asked_for():
+    # "Arts, culture and media" is both a general alias and the EU gateway's own
+    # label for the same sector: asked for that source, the match names it.
+    matches = resolve_crosswalk_matches(
+        "Arts, culture and media", source="eu_social_economy_gateway"
+    )
+    assert [(m.entry_id, m.source) for m in matches] == [
+        ("arts-culture-media", "eu_social_economy_gateway")
+    ]
+    # Without a source, the general alias is reported.
+    assert [m.source for m in resolve_crosswalk_matches("Arts, culture and media")] == [None]
+
+
+def test_a_source_name_with_a_slash_is_recognized_in_full():
+    from utils.sector_crosswalk import _split_source_wrapper
+
+    assert _split_source_wrapper("UN ICNPO / ICNP-TSO: Health") == ("icnpo", "Health")
+    assert _split_source_wrapper("UN ICNPO: Health") == ("icnpo", "Health")
+
+
+def test_retired_split_sector_from_the_model_is_no_answer():
+    # community-civic-infrastructure was split between several new sectors;
+    # a model naming it has not made a real choice.
+    from utils.sector_prompts import sector_id_from_model_answer
+
+    assert sector_id_from_model_answer("community-civic-infrastructure") is None
+    assert sector_id_from_model_answer(" community-civic-infrastructure ") is None
+    assert sector_id_from_model_answer("arts-culture-information") == "arts-culture-media"
+    assert sector_id_from_model_answer("SSE_SEC_04") == "housing-collective-real-estate"
+    assert sector_id_from_model_answer(None) is None
 
 
 def test_build_source_categories_payload_partitions():

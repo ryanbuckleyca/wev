@@ -131,6 +131,23 @@ def canonicalize_sector_id(sector_id: str | None) -> str | None:
     return mapped if mapped in get_sector_ids_set() else None
 
 
+# Retired IDs that did not map one-to-one onto a single new sector. The legacy
+# map still points them somewhere for old data, but when the model answers with
+# one, it is not a real choice: treat it as no answer so the organization stays
+# in the queue of organizations with no sector.
+_RETIRED_IDS_NOT_AN_ANSWER = frozenset({"community-civic-infrastructure"})
+
+
+def sector_id_from_model_answer(sector_id: str | None) -> str | None:
+    """Like canonicalize_sector_id, for a sector the model gave as its answer.
+
+    A retired ID that was split between several new sectors counts as no answer.
+    """
+    if sector_id and str(sector_id).strip() in _RETIRED_IDS_NOT_AN_ANSWER:
+        return None
+    return canonicalize_sector_id(sector_id)
+
+
 @lru_cache(maxsize=1)
 def get_formatted_sector_taxonomy() -> str:
     """Format sectors + decision rules for LLM prompts."""
@@ -188,9 +205,10 @@ Use ONLY the slug IDs shown as ID `...` in the allowed list (e.g. "housing-colle
 Do NOT return MASTER codes like SSE_SEC_01, labels, or facet IDs as sector_id.
 Select the single best fit for each organization. If none fit well, return null.
 
-When a SOURCE CATEGORY / directory label is provided and it matches a listed
-Source alias for a sector, prefer that sector unless the org evidence clearly
-contradicts it.
+When an organization has a "Source category preference (verified)" line, prefer
+that sector unless the org evidence clearly contradicts it. Other source category
+lines (context, unresolved, not a sector) are background only: do not treat them
+as a sector choice, even when their wording looks like a listed Source alias.
 
 ALLOWED SECTORS:
 {taxonomy}
@@ -237,52 +255,71 @@ def _source_categories_candidates(org: dict) -> list[Any]:
     ]
 
 
+def _clean_list(values: Any) -> list[str]:
+    if not isinstance(values, list):
+        return []
+    return [str(v).strip() for v in values if str(v).strip()]
+
+
 def _source_category_prompt_lines(org: dict) -> list[str]:
-    """Preference hint from verified matches; unresolved raw labels as context only."""
+    """Prompt lines about the source's own category for this organization.
+
+    Only sectors the crosswalk matched for sure (resolved_sector_ids) go on the
+    "preference" line. Facet matches (role, population, employer type) are not
+    sectors, so they get their own background line, as do labels nothing matched.
+    A plain text label is kept as background and the later candidates are still
+    read, since a structured payload further down may hold a sure match.
+    """
+    plain_context: list[str] = []
     for candidate in _source_categories_candidates(org):
         if isinstance(candidate, dict):
-            verified: list[str] = []
-            for key in ("resolved_sector_ids", "facet_ids"):
-                values = candidate.get(key)
-                if isinstance(values, list):
-                    verified.extend(str(v).strip() for v in values if str(v).strip())
+            resolved = _clean_list(candidate.get("resolved_sector_ids"))
+            facets = _clean_list(candidate.get("facet_ids"))
             raw_values = candidate.get("raw")
             unresolved = candidate.get("unresolved_terms")
             context_parts: list[str] = []
             if isinstance(unresolved, list):
-                context_parts.extend(
-                    str(item).strip() for item in unresolved if str(item).strip()
-                )
-            elif isinstance(raw_values, list) and not verified:
-                # Unstructured raw list with no verified ids — context only.
-                context_parts.extend(
-                    str(item).strip() for item in raw_values if str(item).strip()
-                )
+                context_parts.extend(_clean_list(unresolved))
             elif isinstance(raw_values, list):
-                verified_set = {v.lower() for v in verified}
+                matched = {v.lower() for v in resolved + facets}
                 context_parts.extend(
-                    str(item).strip()
-                    for item in raw_values
-                    if str(item).strip() and str(item).strip().lower() not in verified_set
+                    item for item in _clean_list(raw_values) if item.lower() not in matched
                 )
 
             lines: list[str] = []
-            if verified:
+            if resolved:
                 lines.append(
-                    "Source category preference (verified): " + ", ".join(verified)
+                    "Source category preference (verified): " + ", ".join(resolved)
                 )
-            if context_parts:
+            if facets:
                 lines.append(
-                    "Source category context (unresolved): " + ", ".join(context_parts)
+                    "Source category context (not a sector): " + ", ".join(facets)
+                )
+            # Plain labels seen earlier join the background line, unless this
+            # payload already puts them in the prompt. A label the payload holds
+            # but doesn't show (an ambiguous one) stays as background.
+            ambiguous = {
+                str(a.get("term", "")).strip().lower()
+                for a in candidate.get("ambiguous_terms") or []
+                if isinstance(a, dict)
+            }
+            covered = {t.lower() for t in context_parts + _clean_list(raw_values)} - ambiguous
+            extra_context = [t for t in plain_context if t.lower() not in covered]
+            if context_parts or (lines and extra_context):
+                lines.append(
+                    "Source category context (unresolved): "
+                    + ", ".join(context_parts + extra_context)
                 )
             if lines:
                 return lines
             continue
 
         text = _nonblank_text(candidate)
-        if text:
-            # Plain string/list evidence — treat as context, not a verified preference.
-            return [f"Source category context: {text}"]
+        if text and text not in plain_context:
+            # Plain string/list evidence — background, not a verified preference.
+            plain_context.append(text)
+    if plain_context:
+        return ["Source category context: " + ", ".join(plain_context)]
     return []
 
 

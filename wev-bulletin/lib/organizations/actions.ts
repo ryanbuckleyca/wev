@@ -21,7 +21,7 @@ import { ORG_CACHE_TAG } from './constants';
 
 /** Columns needed to decide whether a save unparks the org. */
 const ORG_REVIEW_CONTEXT_COLUMNS =
-  'slug, is_sse, governance_subtype, assessment_skip_reason, sector_id, description, description_en, description_fr, language, values_list, name, website, municipality, province, location' as const;
+  'slug, is_sse, governance_subtype, assessment_skip_reason, sector_id, description, description_en, description_fr, mission_statement_en, mission_statement_fr, language, values_list, name, website, municipality, province, location' as const;
 
 function revalidateOrganizationRoutes(slug?: string, previousSlug?: string) {
   updateTag(ORG_CACHE_TAG);
@@ -112,6 +112,7 @@ export async function updateOrganization(id: number, data: OrgUpdateInput): Prom
   const validationError = validateOrgInput(data, {
     requireName: data.name !== undefined,
     requireSlug: data.slug !== undefined,
+    isUpdate: true,
   });
   if (validationError) {
     return { ok: false, error: validationError.error, field: validationError.field };
@@ -130,6 +131,10 @@ export async function updateOrganization(id: number, data: OrgUpdateInput): Prom
   const updates: Record<string, unknown> = buildOrgUpdateFields(data, {
     previousIsSse: existingOrg.is_sse,
     previousGovernanceSubtype: existingOrg.governance_subtype,
+    previousDescriptionEn: existingOrg.description_en,
+    previousDescriptionFr: existingOrg.description_fr,
+    previousMissionEn: existingOrg.mission_statement_en,
+    previousMissionFr: existingOrg.mission_statement_fr,
   });
 
   // Decide before the empty-updates check: clearing the reason can be the only

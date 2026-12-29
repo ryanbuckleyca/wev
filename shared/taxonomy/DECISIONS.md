@@ -116,7 +116,10 @@ non-renewable utilities", and no other sector fits: Production, Construction &
 Transportation also excludes non-democratic heavy industry. It is `other-nec`
 rather than no sector because an empty sector is picked up again by
 `scripts/backfill_org_sectors.py`, whose prompt could put it back in
-Environment; `other-nec` is a decided placement nothing re-sorts. The assessor
+Environment. `other-nec` only keeps the organization out of that backfill:
+`scripts/resort_org_sectors.py --all` can still propose moving it. To protect
+a placement a person made from re-sorts, list the organization in
+`shared/taxonomy/sector_keep.json`. The assessor
 had filed Canadian Natural, an oil sands producer, under Environment because of
 a carbon-capture job title, and Blue Chip MRC and Field Services (compliance
 work on oil and gas sites) because a priority rule sends environmental

@@ -110,6 +110,9 @@ def _source_wrapper_tokens() -> tuple[tuple[str, str], ...]:
             label = str(meta.get("label") or "")
         if not label:
             continue
+        # The full label first, then the part before "/" (e.g. "UN ICNPO /
+        # ICNP-TSO" also matches as just "UN ICNPO").
+        add(label, str(source_key))
         short = label.split("/")[0].strip()
         add(short, str(source_key))
         add(re.sub(r"\s+", "", short), str(source_key))
@@ -238,9 +241,17 @@ def resolve_crosswalk_matches(
     if not include_facets:
         aliases = [a for a in aliases if a.kind == "sector"]
 
+    # One match per sector or facet. When a source was asked for and the term
+    # matches both a general alias and that source's own label, report the
+    # source's own label, so the match says which source it came from.
     by_entry: dict[tuple[str, str], CrosswalkAlias] = {}
     for alias in aliases:
-        by_entry.setdefault((alias.kind, alias.entry_id), alias)
+        key = (alias.kind, alias.entry_id)
+        kept = by_entry.get(key)
+        if kept is None or (
+            source_key and kept.source != source_key and alias.source == source_key
+        ):
+            by_entry[key] = alias
 
     confidence: Confidence = "exact" if len(by_entry) == 1 else "ambiguous"
     return [

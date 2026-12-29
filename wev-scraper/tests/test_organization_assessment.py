@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import utils.organization_assessment as oa
 from utils.organization_assessment import (
     _attach_org_language,
     _build_assessment_prompt,
@@ -432,6 +433,41 @@ def test_org_parse_strips_job_leaked_must_haves():
     assert result is not None
     assert result["must_haves_met"] == ["Clear purpose beyond profit"]
     assert result["nice_to_haves_met"] == ["Participatory governance"]
+
+
+def test_org_parse_keeps_only_known_criterion_labels():
+    """Labels the model makes up are dropped; known ones are kept in any case."""
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Community Hub",
+            slug="community-hub",
+            governance_subtype_code="GOV_4_1_MEMBER_NPO", governance_category_id="GOV_4",
+            sse_rating="strong_yes",
+            must_haves_met=[
+                "CLEAR PURPOSE BEYOND PROFIT",
+                "2. Impact described intentionally - annual impact report",
+                "Organisation\u2019s work contributes to social/community/environmental good",
+                "Strong brand",
+                "Mission reinvestment",  # a nice-to-have, not a must-have
+            ],
+            nice_to_haves_met=[
+                "Solidarity-driven culture (cooperation, mutual support)",
+                "investment in people",
+                "Great office",
+            ],
+        ),
+        "Community Hub",
+    )
+    assert result is not None
+    assert result["must_haves_met"] == [
+        "CLEAR PURPOSE BEYOND PROFIT",
+        "2. Impact described intentionally - annual impact report",
+        "Organisation\u2019s work contributes to social/community/environmental good",
+    ]
+    assert result["nice_to_haves_met"] == [
+        "Solidarity-driven culture (cooperation, mutual support)",
+        "investment in people",
+    ]
 
 
 def test_governance_gate_forces_for_profit_weak_yes_to_no():
@@ -3130,3 +3166,309 @@ def test_prompt_keeps_fossil_fuel_employers_out_of_the_environment_sector():
     assert "Not fossil fuels: renewable natural gas, biogas and renewable hydrogen" in rules
     assert "orphan / abandoned well decommissioning" in rules
     assert "Cleanup after extraction stays environment-circular-economy" in rules
+
+
+def test_org_parse_treats_retired_split_sector_as_no_answer():
+    """community-civic-infrastructure was split up, so it is no answer, not a guess."""
+    result = _parse_response(
+        _assessment_json(sector_id="community-civic-infrastructure"),
+        "Nature Visuals",
+    )
+    assert result is not None
+    assert result["sector_id"] is None
+
+
+def test_org_parse_keeps_criterion_labels_written_a_little_differently():
+    """Punctuation, a colon or long dash, or a shortened wording still count."""
+    result = _parse_response(
+        _assessment_json(
+            must_haves_met=[
+                "Impact described intentionally.",
+                "Clear purpose beyond profit: mission first",
+                "Work contributes to social/community/environmental good",
+                "Strong brand",
+                "No clear purpose beyond profit",
+            ],
+            nice_to_haves_met=[
+                "Participatory governance.",
+                "Investment in people\u2014training budget",
+                "Explicit SSE governance model in public materials and bylaws",
+                "Great office",
+            ],
+        ),
+        "Nature Visuals",
+    )
+    assert result is not None
+    assert result["must_haves_met"] == [
+        "Impact described intentionally.",
+        "Clear purpose beyond profit: mission first",
+        "Work contributes to social/community/environmental good",
+    ]
+    assert result["nice_to_haves_met"] == [
+        "Participatory governance.",
+        "Investment in people\u2014training budget",
+        "Explicit SSE governance model in public materials and bylaws",
+    ]
+
+
+def test_a_shortened_third_must_have_still_counts():
+    result = _parse_response(
+        _assessment_json(must_haves_met=["Clear purpose beyond profit", "Contributes to social good"]),
+        "Nature Visuals",
+    )
+    assert result is not None
+    assert result["must_haves_met"] == ["Clear purpose beyond profit", "Contributes to social good"]
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Unclear purpose beyond profit",
+        "Non-participatory governance (top-down board)",
+        "Participatory governance - not evident",
+        "Participatory governance not found",
+        "Impact described intentionally: no",
+        "Social/community/environmental good - not evidenced",
+        "Impact described intentionally: isn't evident",
+        "Impact described intentionally: isn\u2019t evident",
+        "Participatory governance doesn't apply",
+        "Impact described intentionally: no evidence",
+        "Participatory governance: no evidence found",
+        "Participatory governance - not explicitly stated",
+        "Participatory governance: not publicly documented",
+        "Participatory governance: not enough information",
+        "Investment in people: insufficient evidence",
+        "Investment in people: unconfirmed",
+        "Mission reinvestment: no",
+        "Clear purpose beyond profit, not evident",
+        "Participatory governance: could not be verified",
+        "Participatory governance: cannot confirm",
+        "Participatory governance: there is no evidence",
+        "Participatory governance: no mention",
+        "Participatory governance: no indication",
+        "Participatory governance: nothing found",
+        "Participatory governance: doesn't appear",
+        "Participatory governance: absence of evidence",
+        "Participatory governance \u2014 evidence lacking",
+        "Participatory governance: no, not evident",
+        "Participatory governance: unclear whether members vote",
+        "Impact described intentionally: unclear whether impact is measured",
+        "Participatory governance: unknown how decisions are made",
+        "Participatory governance: lacks a board",
+        "Mission reinvestment: surplus goes to shareholders, not evidenced",
+        "Organization's work contributes to social/community/environmental good: not established",
+        "Participatory governance: not established by sources",
+        "Participatory governance: not supported by the evidence",
+        "Participatory governance: not established or evidenced",
+        "Participatory governance: information missing about board",
+        "Participatory governance: board exists but lacks member input",
+        "Impact described intentionally: not just marketing but no outcome evidence",
+    ],
+)
+def test_a_label_saying_a_criterion_is_not_met_is_dropped(label):
+    allowed = oa._ORG_MUST_HAVES_FOR_YES | oa._ORG_NICE_TO_HAVE_LABELS
+    assert oa._allowed_criterion_key(label, allowed) is None
+
+
+def test_a_nonprofit_mention_is_not_read_as_not_met():
+    key = oa._allowed_criterion_key(
+        "Clear purpose beyond profit (registered not-for-profit)", oa._ORG_MUST_HAVES_FOR_YES
+    )
+    assert key == "clear purpose beyond profit"
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Impact described intentionally - not CSR/greenwashing or marketing slogans",
+        "Mission reinvestment - surplus goes to people/community/mission, not private shareholders",
+        "Mission reinvestment, not private shareholders",
+        "Solidarity-driven culture - not as afterthought or greenwashing",
+        "Impact described intentionally - not just marketing but clearly described in mission",
+        "Mission reinvestment: surplus reinvested in programs, without shareholders",
+        "Participatory governance: flat, non-hierarchical structure",
+        "Impact described intentionally: not an afterthought",
+        "Clear purpose beyond profit: not profit-driven",
+        "Mission reinvestment: non-distribution of surplus",
+    ],
+)
+def test_a_met_criterion_whose_explanation_has_a_not_is_kept(label):
+    allowed = oa._ORG_MUST_HAVES_FOR_YES | oa._ORG_NICE_TO_HAVE_LABELS
+    assert oa._allowed_criterion_key(label, allowed) is not None
+
+
+def test_a_registration_label_still_counts_as_evidence_before_it_is_dropped():
+    """'Registered charity' isn't a criterion, but the private-company guard still sees it."""
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Example Inc.",
+            slug="example-inc",
+            nice_to_haves_met=["Registered charity", "Investment in people"],
+        ),
+        "Example Inc.",
+    )
+    assert result is not None
+    assert result["sse_rating"] != "no"
+    assert result["nice_to_haves_met"] == ["Investment in people"]
+
+
+def test_a_denied_registration_is_not_evidence():
+    """'Registered charity: not found' must not keep an Inc. company's Yes."""
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Example Inc.",
+            slug="example-inc",
+            nice_to_haves_met=["Registered charity: not found", "Investment in people"],
+        ),
+        "Example Inc.",
+    )
+    assert result is not None
+    assert result["sse_rating"] == "no"
+
+
+def test_without_shareholders_is_still_evidence_for_an_inc_company():
+    """A met 'without shareholders' label keeps feeding the private-company guard."""
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Example Inc.",
+            slug="example-inc",
+            nice_to_haves_met=["Mission reinvestment: surplus reinvested in programs, without shareholders"],
+        ),
+        "Example Inc.",
+    )
+    assert result is not None
+    assert result["sse_rating"] != "no"
+
+
+def test_a_doubted_criterion_label_goes_to_review_not_away():
+    """A label naming a criterion with a doubtful explanation is flagged to confirm."""
+    doubted = "Organization's work contributes to social/community/environmental good: supports families of missing children"
+    result = _parse_response(
+        _assessment_json(
+            nice_to_haves_met=["Participatory governance: not evident", "Made-up criterion: no"],
+            must_haves_met=["Clear purpose beyond profit", doubted],
+        ),
+        "Example Org",
+    )
+    assert result is not None
+    assert doubted not in result["must_haves_met"]
+    assert result["nice_to_haves_met"] == []
+    to_confirm = [f for f in result["flags"] if f.startswith("criterion_to_confirm=")]
+    assert to_confirm == [
+        f"criterion_to_confirm={doubted}",
+        "criterion_to_confirm=Participatory governance: not evident",
+    ]
+
+
+def test_an_unclear_criterion_goes_to_review_but_a_denied_one_is_dropped():
+    result = _parse_response(
+        _assessment_json(
+            must_haves_met=["Unclear purpose beyond profit", "No clear purpose beyond profit"],
+            nice_to_haves_met=["Made-up criterion: unclear", "No participatory governance"],
+        ),
+        "Example Org",
+    )
+    assert result is not None
+    assert result["must_haves_met"] == [] and result["nice_to_haves_met"] == []
+    assert [f for f in result["flags"] if f.startswith("criterion_to_confirm=")] == [
+        "criterion_to_confirm=Unclear purpose beyond profit",
+    ]
+
+
+@pytest.mark.parametrize(
+    "label, expected",
+    [
+        ("Unverified participatory governance", "to confirm"),
+        ("Unconfirmed purpose beyond profit", "to confirm"),
+        ("Social good: supports families of missing children", "to confirm"),
+        ("Social good: unclear", "to confirm"),
+        ("Social good", "kept"),
+        ("Unclear, no participatory governance", "dropped"),
+        ("Unknown, lacks participatory governance", "dropped"),
+    ],
+)
+def test_where_a_doubtful_label_goes(label, expected):
+    allowed = oa._ORG_MUST_HAVE_LABELS | oa._ORG_NICE_TO_HAVE_LABELS
+    kept, to_confirm = oa._keep_allowed_criterion_labels([label], allowed)
+    got = "kept" if kept else "to confirm" if to_confirm else "dropped"
+    assert got == expected
+
+
+@pytest.mark.parametrize(
+    "label, denies",
+    [
+        ("Registered charity: no. 123456789 RR0001", False),
+        ("Registered charity: No 123456789", True),
+        ("Registered charity: no 123456789 RR 0001", False),
+        ("Registered charity: no #123456789RR0001", False),
+        ("Registered charity: no", True),
+        ("Registered charity: no 12345", True),
+        ("Participatory governance: no members vote", True),
+        ("Impact described intentionally: no 2023 report found", True),
+        ("Impact described intentionally: no. 2023 report found", True),
+        ("Participatory governance: no 20000 members", True),
+        ("Participatory governance: no # of members given", True),
+        ("Investment in people: no 401k or benefits listed", True),
+        ("Participatory governance: no. of members unknown", True),
+    ],
+)
+def test_no_followed_by_a_number_is_not_a_denial(label, denies):
+    assert oa._says_not_met(label) is denies
+
+
+def test_a_charity_number_is_still_evidence_for_an_inc_company():
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Example Inc.",
+            slug="example-inc",
+            nice_to_haves_met=["Registered charity: no. 123456789 RR0001", "Investment in people"],
+        ),
+        "Example Inc.",
+    )
+    assert result is not None
+    assert result["sse_rating"] != "no"
+
+
+def test_a_business_number_alone_does_not_keep_an_inc_company_yes():
+    result = _parse_response(
+        _assessment_json(
+            canonical_name="Example Inc.",
+            slug="example-inc",
+            nice_to_haves_met=["Registered charity: no. 123456789", "Investment in people"],
+        ),
+        "Example Inc.",
+    )
+    assert result is not None
+    assert result["sse_rating"] == "no"
+
+
+@pytest.mark.parametrize(
+    "label, expected",
+    [
+        ("Impact described intentionally: not justified by the evidence", "to confirm"),
+        ("Impact described intentionally: not just marketing", "kept"),
+        ("Cannot confirm impact described intentionally", "to confirm"),
+        ("Could not verify participatory governance", "to confirm"),
+        ("Unverified mission reinvestment: not private shareholders", "to confirm"),
+        ("No impact described intentionally", "dropped"),
+        ("Cannot assess participatory governance", "to confirm"),
+        ("Unable to find evidence of participatory governance", "to confirm"),
+        ("Can\u2019t verify impact described intentionally", "to confirm"),
+        ("Insufficient evidence of participatory governance", "to confirm"),
+        ("Absence of participatory governance", "to confirm"),
+        ("Failed to verify participatory governance", "to confirm"),
+        ("Participatory governance n/a", "to confirm"),
+        ("Participatory governance: without ownership by workers", "to confirm"),
+        ("Mission reinvestment: without shareholders", "kept"),
+        ("Clear purpose beyond profit: uncertain", "to confirm"),
+        ("Clear purpose beyond profit: doubts remain", "to confirm"),
+        ("Participatory governance: unsubstantiated", "to confirm"),
+        ("Impact described intentionally: not just marketing. No impact evidence was found.", "to confirm"),
+        ("Impact described intentionally - not CSR/greenwashing", "kept"),
+        ("Participatory governance: members elect the board, not just the founders", "kept"),
+    ],
+)
+def test_contrasts_need_whole_words_and_doubt_in_the_name_goes_to_review(label, expected):
+    allowed = oa._ORG_MUST_HAVE_LABELS | oa._ORG_NICE_TO_HAVE_LABELS
+    kept, to_confirm = oa._keep_allowed_criterion_labels([label], allowed)
+    assert ("kept" if kept else "to confirm" if to_confirm else "dropped") == expected

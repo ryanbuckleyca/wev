@@ -158,6 +158,19 @@ def test_an_id_the_model_made_up_is_not_an_answer(tmp_path):
     assert {c["id"]: c["new"] for c in saved["changes"]} == {1: SOCIAL, 3: SOCIAL, 4: SOCIAL}
 
 
+def test_batches_with_only_made_up_ids_count_as_no_answer(tmp_path):
+    # Every batch names only ids it was not given: after three, the run stops
+    # instead of spending a call on every remaining batch.
+    orgs = [{"id": i, "name": f"Org {i}", "sector_id": HOUSING} for i in range(1, 6)]
+    assessor = MagicMock()
+    assessor.return_value.assess_batch.return_value = {999: SOCIAL}
+    with (patch.object(rs, "REVIEWS", tmp_path), patch.object(rs, "fetch_orgs", return_value=orgs),
+          patch.object(rs, "sse_posting_counts", return_value=rs.Counter()),
+          patch("utils.sector_assessor.SectorBatchAssessor", assessor)):
+        assert rs.main(["--sector", HOUSING, "--batch-size", "1"]) == 1
+    assert assessor.return_value.assess_batch.call_count == 3
+
+
 def test_a_failed_count_does_not_lose_the_plan(tmp_path):
     def table(_name):
         query = MagicMock()

@@ -7,9 +7,26 @@ reviews:
     - "!wev-data/checks/jobs/**"
     - "!wev-data/checks/orgs/**"
     - "!wev-data/checks/tools/skills/runs/**"
-  # Don't review PRs automatically; trigger manually with "@coderabbitai review".
+  # Don't review PRs automatically; trigger manually with "@coderabbitai full review".
   auto_review:
     enabled: false
+  # What's worth a comment here. Reviews are limited, and every comment on a
+  # fix starts another round, so only real problems are wanted.
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Only comment on correctness, data-integrity or security bugs in the
+        changed code, with a concrete input that triggers them. Don't comment on:
+        - races or concurrency in scripts a person runs by hand
+          (wev-scraper/scripts/**, scripts/**), unless they corrupt data in
+          normal use;
+        - wording, style, docs phrasing or "could be cleaner" suggestions;
+        - rare edge cases with no realistic input.
+        Criteria-label rules in wev-scraper/utils/organization_assessment.py
+        are designed to fail safe: a label that ends up in human review
+        (criterion_to_confirm) or dropped is acceptable. Only flag a wording
+        that would wrongly count a doubted or denied criterion as met, or
+        wrongly lift a rating.
   tools:
     eslint:
       # ESLint runs via Trunk (.trunk/trunk.yaml) using wev-bulletin/eslint.config.mjs.

@@ -1,6 +1,8 @@
 """The parked-organization review says what happened to each choice, right away."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 import utils.catch_up as cu
 from utils.catch_up import OrgPassResult
@@ -234,3 +236,46 @@ def test_retrying_by_itself_is_capped_at_one_batch(monkeypatch):
     assert assess.call_count == 1
     assert lines[0].startswith("Filled in Canadian Natural.")
     assert "Left Blue Chip MRC for the next scrape." in lines
+
+
+def test_service_failures_are_not_retried_when_told_to_leave_orgs_alone():
+    with (
+        patch.object(cu, "_load_parked_org_rows", return_value=[BUSY]),
+        patch.object(cu, "source_jobs_for_org", return_value=[]),
+        patch.object(cu, "process_unprocessed_organizations") as assess,
+    ):
+        lines = cu.review_parked_organizations(interactive=False, retry_failures=False)
+
+    assess.assert_not_called()
+    assert any("Canadian Natural" in line for line in lines)
+
+
+@pytest.mark.parametrize("skip_orgs, retried", [(True, False), (False, True)])
+def test_catch_up_with_skip_orgs_does_not_retry_parked_orgs(monkeypatch, skip_orgs, retried):
+    monkeypatch.delenv("SCRAPER_SHOULD_CATCH_UP", raising=False)
+    with (
+        patch.object(cu, "find_unprocessed_organizations", return_value=[]),
+        patch.object(cu, "maintain_organization_duplicates", return_value=[]),
+        patch.object(cu, "review_parked_organizations", return_value=[]) as review,
+        patch.object(cu, "find_unprocessed_jobs", return_value=[]),
+    ):
+        cu.catch_up_unprocessed(skip_orgs=skip_orgs)
+
+    assert review.call_args.kwargs["retry_failures"] is retried
+
+
+def test_parked_rows_include_the_assessment_details():
+    """sse_details says when an org was checked and publishes no description."""
+    db = MagicMock()
+    query = db.table.return_value.select.return_value
+    query.not_.is_.return_value.order.return_value.execute.return_value = MagicMock(data=[])
+    with patch.object(cu, "supabase", db):
+        cu._load_parked_org_rows()
+
+    assert "sse_details" in db.table.return_value.select.call_args.args[0]
+
+
+def test_org_checked_without_a_description_is_not_listed_as_missing_one():
+    checked = {**UNIFIRST, "description_en": None, "description_fr": None,
+               "sse_details": {"flags": ["description via=absent"]}}
+    assert "description_en" not in cu.find_missing_org_fields(checked)

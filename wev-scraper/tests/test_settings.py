@@ -53,16 +53,18 @@ def test_ensure_env_loaded_fills_package_keys_after_root(monkeypatch, tmp_path):
         "find_dotenv",
         lambda *args, **kwargs: str(root_env),
     )
-    monkeypatch.delenv("SCRAPER_ONLY", raising=False)
-    monkeypatch.delenv("ROOT_ONLY", raising=False)
-    monkeypatch.delenv("SHARED", raising=False)
+    # The real loader writes these keys into os.environ. patch.dict puts the
+    # environment back as it was afterwards, so they don't leak into other tests.
+    with patch.dict(os.environ):
+        for key in ("SCRAPER_ONLY", "ROOT_ONLY", "SHARED"):
+            os.environ.pop(key, None)
 
-    settings.ensure_env_loaded()
+        settings.ensure_env_loaded()
 
-    assert os.environ["ROOT_ONLY"] == "from-root"
-    assert os.environ["SCRAPER_ONLY"] == "from-scraper"
-    # First load wins for duplicates (established precedence).
-    assert os.environ["SHARED"] == "from-root"
+        assert os.environ["ROOT_ONLY"] == "from-root"
+        assert os.environ["SCRAPER_ONLY"] == "from-scraper"
+        # First load wins for duplicates (established precedence).
+        assert os.environ["SHARED"] == "from-root"
 
 
 @pytest.mark.parametrize(

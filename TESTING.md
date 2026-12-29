@@ -50,7 +50,7 @@ Run Vitest and Next.js tasks with the Node version pinned in the repo's `.nvmrc`
 | DB tests (pgTAP)                     | 100% of defined scenarios |
 | E2E critical flows                   | 100% of defined flows     |
 
-**CI gate:** 80% lines/branches repo-wide. Fail below it.
+**CI:** 80% lines/branches repo-wide is the target. CI runs `coverage:guidelines`, which reports misses without failing; `coverage:guidelines:strict` fails below the checker's floors (55% lines / 45% branches repo-wide, plus per-group floors), which are lower than these targets.
 
 ---
 
@@ -113,8 +113,12 @@ npm run test:watch --prefix wev-bulletin
 # With coverage report
 npm run test:coverage --prefix wev-bulletin
 
-# Check coverage against TESTING.md targets (JS + Python)
+# Check coverage (JS + Python). This one only reports; the :strict version
+# fails below the floors in scripts/check-testing-guidelines-coverage.cjs
+# (55% lines / 45% branches repo-wide, plus per-group floors). The 80%
+# targets above are goals, not what :strict enforces.
 npm run coverage:guidelines
+npm run coverage:guidelines:strict
 
 # Scraper
 cd wev-scraper && pytest

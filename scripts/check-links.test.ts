@@ -7,6 +7,7 @@ import {
   checkLinksInContent,
   checkLinksInFile,
   findMarkdownFiles,
+  inlineCodeRanges,
 } from "./check-links";
 
 test("checkLinksInContent: ignores links inside 3-backtick code fences", () => {
@@ -228,4 +229,62 @@ test("repository READMEs: ensures distributed README files are discoverable and 
       `Expected no broken links in ${path.relative(repoRoot, readme)}, but found: ${JSON.stringify(broken)}`,
     );
   }
+});
+
+test("inlineCodeRanges: finds single and double backtick spans", () => {
+  assert.deepEqual(inlineCodeRanges("a `[x](./y.md)` b"), [[2, 15]]);
+  assert.deepEqual(inlineCodeRanges("a ``code with ` inside`` b"), [[2, 24]]);
+  assert.deepEqual(inlineCodeRanges("no closing ` here"), []);
+  assert.deepEqual(inlineCodeRanges("\\` [x](./y.md) \\`"), []);
+});
+
+test("checkLinksInContent: reads links as written around inline code", () => {
+  const content = [
+    // Backticks inside a link's own target are part of the target.
+    "See [file](./`file`.md).",
+    // Not a link: inline code sits between the brackets and the target.
+    "[label]`sample`(./missing-not-a-link.md)",
+    // Escaped backticks are plain text, so this link is real.
+    "\\` [real](./missing-real.md) \\`",
+    // A "[" inside code doesn't swallow the real link after it.
+    "Use `[x` then [after](./missing-after.md).",
+    // Not a link: the code span opened in the text binds first.
+    "[a `b](./missing-inside-code.md)` d",
+    // Code that ends inside the link text is part of a real link.
+    "[`README`](./missing-readme.md)",
+    // A backtick in one target doesn't hide the next link.
+    "[first](./`first.md) [second](./missing-second.md) `",
+    // A backtick in a link's title doesn't hide the next link either.
+    '[one](https://example.com "`") [third](./missing-third.md) [two](https://example.com "`")',
+    // A "](" inside inline code isn't a link, so its backticks still count.
+    "Use `]( x` here; `a` [fourth](./missing-fourth.md) and `b`",
+  ].join("\n");
+
+  const results = checkLinksInContent(content, "/repo/docs/test.md", "/repo");
+  assert.deepEqual(
+    results.map((r) => [r.line, r.target]),
+    [
+      [1, "./`file`.md"],
+      [3, "./missing-real.md"],
+      [4, "./missing-after.md"],
+      [6, "./missing-readme.md"],
+      [7, "./`first.md"],
+      [7, "./missing-second.md"],
+      [8, "./missing-third.md"],
+      [9, "./missing-fourth.md"],
+    ],
+  );
+});
+
+test("checkLinksInContent: ignores links inside inline code spans", () => {
+  const content = [
+    "Write links like `[text](./nonexistent.md)` in docs.",
+    "Also ``[two](./nonexistent-two.md)`` is code.",
+    "But [this one](./nonexistent-real.md) is a real link.",
+  ].join("\n");
+
+  const results = checkLinksInContent(content, "/repo/docs/test.md", "/repo");
+  assert.equal(results.length, 1);
+  assert.equal(results[0].target, "./nonexistent-real.md");
+  assert.equal(results[0].line, 3);
 });
