@@ -469,16 +469,22 @@ def normalize_baseline_archive(data_dir: Path) -> Path | None:
                 if not is_full_headcount_record(stored):
                     incomplete.add(job_id)
                 sequence += 1
+    # Save the backfill's notes before the new file goes in place: if a save
+    # fails, the file stays missing and the next run rebuilds from scratch.
+    try:
+        # The full-record backfill reads this list to fetch the short copies again in full.
+        write_incomplete_job_ids(data_dir, incomplete)
+        # The rebuilt file holds the short copies again, so the backfill runs again.
+        state = load_state(data_dir)
+        backfill_keys = ("full_record_backfill_completed_at", "full_record_backfill_done")
+        if any(key in state for key in backfill_keys):
+            for key in backfill_keys:
+                state.pop(key, None)
+            save_state(data_dir, state)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     tmp_path.replace(out_path)
-    # The full-record backfill reads this list to fetch the short copies again in full.
-    write_incomplete_job_ids(data_dir, incomplete)
-    # The rebuilt file holds the short copies again, so the backfill runs again.
-    state = load_state(data_dir)
-    backfill_keys = ("full_record_backfill_completed_at", "full_record_backfill_done")
-    if any(key in state for key in backfill_keys):
-        for key in backfill_keys:
-            state.pop(key, None)
-        save_state(data_dir, state)
     known = set()
     if known_ids_path(data_dir).exists():
         known = {

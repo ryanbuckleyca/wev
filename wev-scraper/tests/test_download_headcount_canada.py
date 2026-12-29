@@ -877,3 +877,38 @@ def test_backfill_does_not_fetch_a_finished_province_again_after_a_later_failure
     backfill_full_records(data_dir=tmp_path, client=client, known=collect_known_job_ids(tmp_path))
 
     assert fetched == ["QC", "NT", "NT", "PE"]
+
+
+@pytest.mark.parametrize("failing", ["write_incomplete_job_ids", "save_state"])
+def test_interrupted_rebuild_is_finished_by_the_next_run(tmp_path: Path, monkeypatch, failing):
+    """If saving the backfill notes fails, the rebuilt file is not left in place, so a retry rebuilds."""
+    import scripts.download_headcount_canada as module
+
+    short_id = "33333333-3333-4333-8333-333333333333"
+    with zipfile.ZipFile(tmp_path / "headcount-labs-nov-30.zip", "w") as archive:
+        archive.writestr(
+            "November 30/qc-all-jobs.json",
+            json.dumps([{"job_id": short_id, "job_title": "Ingenieur", "description": "Role", "state": "QC"}]),
+        )
+    module.save_state(tmp_path, {"full_record_backfill_completed_at": "2026-12-25T08:00:00Z"})
+    real = getattr(module, failing)
+
+    def fail_once(*_args, **_kwargs):
+        monkeypatch.setattr(module, failing, real)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(module, failing, fail_once)
+
+    with pytest.raises(OSError, match="disk full"):
+        normalize_baseline_archive(tmp_path)
+    assert not baseline_jobs_path(tmp_path).exists()
+    assert not list(baseline_jobs_path(tmp_path).parent.glob("*.tmp"))
+
+    normalize_baseline_archive(tmp_path)
+    assert load_incomplete_job_ids(tmp_path) == {short_id}
+    assert "full_record_backfill_completed_at" not in load_state(tmp_path)
+
+    client = MagicMock()
+    client.count_jobs.return_value = (0, 100000)
+    backfill_full_records(data_dir=tmp_path, client=client, known=collect_known_job_ids(tmp_path))
+    assert [call.kwargs["state"] for call in client.count_jobs.call_args_list] == ["QC", "NT", "PE"]
