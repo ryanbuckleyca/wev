@@ -24,6 +24,7 @@ from typing import Any, Dict, List, NamedTuple, Tuple
 from utils.db import fetch_all_rows, supabase
 from utils.env import is_truthy_env
 from utils.governance_taxonomy import EXCLUDED_SUBTYPE, resolve_governance
+from utils.job_sse import restore_gated_jobs
 from utils.log import scraper_log as _log
 
 VALID_LANGUAGES = frozenset({"en", "fr", "bilingual"})
@@ -2073,6 +2074,15 @@ def catch_up_unprocessed(*, skip_orgs: bool = False, skip_jobs: bool = False) ->
         report["review_lines"] = review_lines
         for line in review_lines:
             _log(line)
+
+        # After every step that can make an employer SSE, and before the job pass
+        # so the restored jobs get their skills in this run.
+        try:
+            restored = restore_gated_jobs(supabase)
+            if restored:
+                _log(f"Restored {restored} job(s) whose employer is now SSE.")
+        except Exception as exc:
+            _log(f"Could not check for jobs whose employer is now SSE: {exc}")
 
         t0 = time.time()
         unprocessed_jobs = find_unprocessed_jobs()

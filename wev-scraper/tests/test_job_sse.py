@@ -1,10 +1,12 @@
 """Tests for job SSE eligibility gated on organization SSE."""
 
+import json
 from unittest.mock import MagicMock
 
 from utils.job_sse import (
     ORG_SSE_GATE_FLAG,
     ORG_SSE_GATE_REASON_PREFIX,
+    ORG_SSE_RESTORED_FLAG,
     annotate_sse_details_flags,
     apply_job_sse_org_gate,
     demote_org_job_sse,
@@ -13,6 +15,7 @@ from utils.job_sse import (
     job_sse_was_gated,
     org_is_sse_from_job_row,
     resolve_job_is_sse,
+    restore_gated_jobs,
 )
 
 
@@ -117,3 +120,85 @@ def test_demote_org_job_sse_changes_nothing_when_tags_cannot_be_cleared(capsys):
     assert demote_org_job_sse(supabase, 7) == 0
     update.assert_not_called()
     assert "non-SSE org 7" in capsys.readouterr().out
+
+
+def _gated_job(job_id, **details):
+    stored = {
+        "confidence": 0.9,
+        "reasoning": f"{ORG_SSE_GATE_REASON_PREFIX} Runs a food bank.",
+        "flags": [ORG_SSE_GATE_FLAG, "model:m"],
+        "reviewed": False,
+        **details,
+    }
+    return {"id": job_id, "sse_details": json.dumps(stored)}
+
+
+def _jobs_table(rows, *, fail_on=()):
+    """Supabase stand-in: serves *rows* and records updates by job id."""
+    updates = {}
+    reads = MagicMock()
+    for name in ("select", "eq", "order"):
+        getattr(reads, name).return_value = reads
+    reads.range.side_effect = lambda first, last: MagicMock(
+        execute=lambda: MagicMock(data=rows[first:last + 1])
+    )
+
+    def update(payload):
+        def by_id(_column, job_id):
+            def execute():
+                if job_id in fail_on:
+                    raise RuntimeError("db down")
+                updates[job_id] = payload
+                return MagicMock(data=[{"id": job_id}])
+
+            return MagicMock(eq=lambda *_: MagicMock(execute=execute))
+
+        return MagicMock(eq=by_id)
+
+    reads.update.side_effect = update
+    supabase = MagicMock()
+    supabase.table.return_value = reads
+    return supabase, reads, updates
+
+
+def test_restore_gated_jobs_undoes_the_employer_gate():
+    supabase, reads, updates = _jobs_table([_gated_job("a")])
+
+    assert restore_gated_jobs(supabase) == 1
+    # Only non-SSE jobs of employers that are SSE now are looked at.
+    reads.eq.assert_any_call("is_sse", False)
+    reads.eq.assert_any_call("organizations.is_sse", True)
+
+    assert updates["a"]["is_sse"] is True
+    assert updates["a"]["skills"] is None  # null sends it to the ESCO tagger
+    details = json.loads(updates["a"]["sse_details"])
+    assert details["reasoning"] == "Runs a food bank."
+    assert details["flags"] == ["model:m", ORG_SSE_RESTORED_FLAG]
+    assert details["confidence"] == 0.9
+
+
+def test_restore_gated_jobs_leaves_other_decisions_alone():
+    supabase, _, updates = _jobs_table([
+        _gated_job("model_said_no", flags=["model:m"]),
+        _gated_job("reviewed_by_a_person", reviewed=True),
+        {"id": "no_details", "sse_details": None},
+        {"id": "unreadable", "sse_details": "not json"},
+    ])
+
+    assert restore_gated_jobs(supabase) == 0
+    assert updates == {}
+
+
+def test_restore_gated_jobs_can_be_limited_to_some_jobs():
+    supabase, _, updates = _jobs_table([_gated_job("a"), _gated_job("b")])
+
+    assert restore_gated_jobs(supabase, ["b"]) == 1
+    assert list(updates) == ["b"]
+
+
+def test_restore_gated_jobs_reads_every_page_and_survives_a_failed_write():
+    rows = [_gated_job(i) for i in range(1002)]
+    supabase, _, updates = _jobs_table(rows, fail_on={0})
+
+    assert restore_gated_jobs(supabase) == 1001
+    assert 1001 in updates

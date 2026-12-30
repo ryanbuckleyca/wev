@@ -13,10 +13,12 @@ be true only when the linked organization's ``is_sse`` is true.
 
 from __future__ import annotations
 
-from typing import Any
+import json
+from typing import Any, Collection
 
 ORG_SSE_GATE_FLAG = "gated_by_org_is_sse"
 ORG_SSE_DEFER_FLAG = "deferred_org_sse_unassessed"
+ORG_SSE_RESTORED_FLAG = "restored_org_became_sse"
 ORG_SSE_GATE_REASON_PREFIX = "Gated: employer organization is not SSE."
 
 
@@ -162,6 +164,79 @@ def demote_org_job_sse(supabase: Any, organization_id: Any) -> int:
         return 0
     data = getattr(resp, "data", None) or []
     return len(data)
+
+
+def _ungated_sse_details(stored: Any) -> dict[str, Any] | None:
+    """*stored* as it reads once the employer no longer blocks the job.
+
+    None when the job was not held back by its employer, or a person reviewed it.
+    """
+    if isinstance(stored, str):
+        try:
+            stored = json.loads(stored)
+        except ValueError:
+            return None
+    if not isinstance(stored, dict) or stored.get("reviewed"):
+        return None
+    flags = stored.get("flags")
+    if not isinstance(flags, list) or ORG_SSE_GATE_FLAG not in flags:
+        return None
+    reasoning = str(stored.get("reasoning") or "").removeprefix(ORG_SSE_GATE_REASON_PREFIX)
+    return {
+        **stored,
+        "reasoning": reasoning.strip(),
+        "flags": [f for f in flags if f != ORG_SSE_GATE_FLAG] + [ORG_SSE_RESTORED_FLAG],
+    }
+
+
+def restore_gated_jobs(supabase: Any, job_ids: Collection[Any] | None = None) -> int:
+    """Mark jobs SSE that only their employer held back, once it is SSE.
+
+    An organization is stored as non-SSE until it is assessed, so a job judged
+    before its employer is gated and would otherwise stay hidden for good. The
+    model already said yes to these jobs, so they are not sent to it again.
+    ``skills`` goes back to null so the ESCO tagger picks them up.
+
+    *job_ids* limits the check to those jobs. Returns the number restored.
+    """
+    page_size = 1000
+    rows: list[dict[str, Any]] = []
+    while True:
+        page = (
+            supabase.table("jobs")
+            .select("id, sse_details, organizations!inner(is_sse)")
+            .eq("is_sse", False)
+            .eq("organizations.is_sse", True)
+            .order("id")
+            .range(len(rows), len(rows) + page_size - 1)
+            .execute()
+        ).data or []
+        rows.extend(page)
+        if len(page) < page_size:
+            break
+
+    restored = 0
+    for row in rows:
+        if job_ids is not None and row["id"] not in job_ids:
+            continue
+        details = _ungated_sse_details(row.get("sse_details"))
+        if details is None:
+            continue
+        try:
+            resp = (
+                supabase.table("jobs")
+                .update({"is_sse": True, "skills": None, "sse_details": json.dumps(details)})
+                .eq("id", row["id"])
+                .eq("is_sse", False)
+                .execute()
+            )
+        except Exception as e:
+            from utils.log import scraper_log
+
+            scraper_log(f"⚠️  Could not restore job {row['id']} as SSE: {e}")
+            continue
+        restored += len(resp.data or [])
+    return restored
 
 
 def apply_job_sse_org_gate(
