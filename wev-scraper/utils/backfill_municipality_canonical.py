@@ -18,11 +18,19 @@ Run from `wev-scraper` root (uses project venv):
 from __future__ import annotations
 
 import argparse
+import sys
 import unicodedata
 from collections import defaultdict
+from pathlib import Path
 
-from utils.db import PAGE_SIZE, supabase
-from utils.municipality_canonical import normalize_location, pick_preferred_municipality_label
+# Ensure wev-scraper root is on sys.path when run directly
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from utils.db import PAGE_SIZE, supabase  # noqa: E402
+from utils.municipality_canonical import (  # noqa: E402
+    normalize_location,
+    pick_preferred_municipality_label,
+)
 
 
 def _paginate_jobs(columns: str):

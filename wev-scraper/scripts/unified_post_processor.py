@@ -25,6 +25,9 @@ from typing import Any, Dict, List, Literal
 
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
+# Ensure wev-scraper root is on sys.path when run directly
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 # Load env before any DB import. We can't rely on dotenv-cli at the npm layer
 # because it is first-wins (won't override .env values from .env.staging).
 # Mirror scrape.py: always load .env; --staging loads .env.staging overrides.

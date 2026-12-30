@@ -28,8 +28,11 @@ from urllib.request import Request, urlopen
 
 from dotenv import find_dotenv, load_dotenv
 
-from settings import ensure_env_loaded
-from utils.prod_env import bootstrap_staging_from_argv
+# Ensure wev-scraper root is on sys.path when run directly
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from settings import ensure_env_loaded  # noqa: E402
+from utils.prod_env import bootstrap_staging_from_argv  # noqa: E402
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent
