@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass
-from typing import Callable, Iterable
+from typing import Callable
 from urllib.parse import unquote, urlsplit
 
 from utils.job_quality import is_cut_off, posting_text
@@ -80,6 +80,10 @@ def _posting_on_page(teaser: str, page_text: str) -> str | None:
     matched = [n for n, run in enumerate(runs) if run in at]
     if len(matched) < _MATCH_SHARE * len(runs):
         return None
+    # The page may show the same opening lines, then other jobs.
+    end = found[at[runs[matched[-1]]] + _MATCH_WORDS - 1].end()
+    if re.match(r"\W*(?:\w+\W*?)?(?:…|\.\.\.)", page_text[end:end + 60]):
+        return None
     begin = found[max(0, at[runs[matched[0]]] - matched[0])].start()
     return page_text[begin:begin + MAX_POSTING_CHARS].strip()
 
@@ -142,7 +146,7 @@ def find_original_posting(
     return None
 
 
-_US = r"(?:the\s+)?(?:United\s+States|USA|U\.\s?S\.(?:\s?A\.)?|US)(?!\w)"
+_US = r"(?:the\s+)?(?:United\s+States|USA|U\.\s?S\.(?:\s?A\.)?|US)(?!\w)(?!\s*(?:or|and|/|,)\s*Canada)"
 # Wording that limits a job to the United States. "US" alone counts only in
 # capitals ("join us"); the words around it may be in any case.
 _US_ONLY_RE = re.compile(
@@ -154,9 +158,9 @@ _US_ONLY_RE = re.compile(
 _CANADA_RE = re.compile(r"(?i)\bcanad(?:a|ian)s?\b")
 
 
-def open_to_canada(text: str, places: Iterable[str | None] = ()) -> bool:
-    """True when the posting is placed in Canada or says so, and has no wording
-    that ties the job to the United States."""
+def open_to_canada(text: str) -> bool:
+    """True when the posting names Canada and has no wording that ties the job
+    to the United States. The board's own location is not evidence."""
     if _US_ONLY_RE.search(text or ""):
         return False
-    return any(p and str(p).strip() for p in places) or bool(_CANADA_RE.search(text or ""))
+    return bool(_CANADA_RE.search(text or ""))

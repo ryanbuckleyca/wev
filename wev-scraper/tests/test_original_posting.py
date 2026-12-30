@@ -80,6 +80,7 @@ def test_follows_a_hiring_site_but_no_other_outside_link():
 @pytest.mark.parametrize("page", [
     "A different Communications Project Coordinator posting. " * 40,  # same title, other words
     f"{OPENING}…",  # just as cut off
+    f"{OPENING}…\nSimilar jobs\n" + "Another job. " * 60,
 ])
 def test_a_page_without_the_full_posting_is_not_used(page):
     found, _ = _find({HOME: ("Welcome", [JOB]), JOB: (page, [])})
@@ -126,24 +127,25 @@ def test_without_a_website_or_link_nothing_is_read():
     assert found is None and read == []
 
 
-@pytest.mark.parametrize("text, places, expected", [
-    ("Candidates currently authorized to work in the United States may apply.", [], False),
-    ("Our Canadian partners matter. Must be eligible to work in the U.S.", [], False),
-    ("Remote anywhere in Canada.", [], True),
-    ("Remote role.", ["Ottawa, ON"], True),
-    ("Remote role.", [None, " "], False),
-    ("You will have the right to work in the US office.", ["Toronto"], False),
+@pytest.mark.parametrize("text, expected", [
+    ("Candidates currently authorized to work in the United States may apply.", False),
+    ("Our Canadian partners matter. Must be eligible to work in the U.S.", False),
+    ("Remote anywhere in Canada.", True),
+    ("Remote role.", False),
+    ("Applicants must be authorized to work in the United States or Canada.", True),
+    ("Work anywhere in Canada or the US.", True),
+    ("You will have the right to work in the US office.", False),
     # Canada named only in passing.
-    ("Applicants must reside in the United States. Offices in Canada.", [], False),
-    ("Must live in the U.S. Our Canadian partners matter.", [], False),
-    ("Authorized to work within the United States. Canada", [], False),
-    ("U.S. work authorization required. Canada", [], False),
-    ("Remote anywhere in the US. Canada", [], False),
+    ("Applicants must reside in the United States. Offices in Canada.", False),
+    ("Must live in the U.S. Our Canadian partners matter.", False),
+    ("Authorized to work within the United States. Canada", False),
+    ("U.S. work authorization required. Canada", False),
+    ("Remote anywhere in the US. Canada", False),
     # "us" the word is not the country.
-    ("Come and work with us in Canada. People based in us-friendly towns.", [], True),
+    ("Come and work with us in Canada. People based in us-friendly towns.", True),
 ])
-def test_open_to_canada(text, places, expected):
-    assert open_to_canada(text, places) is expected
+def test_open_to_canada(text, expected):
+    assert open_to_canada(text) is expected
 
 
 @pytest.mark.parametrize("description, expected", [

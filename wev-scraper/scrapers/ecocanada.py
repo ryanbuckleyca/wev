@@ -169,7 +169,7 @@ class EcoCanadaScraper(BaseScraper):
         scraper_log(f"  Read the full posting at {original.url}")
         fields["description"] = original.text
         extra["original_link"] = original.url
-        extra["open_to_canada"] = open_to_canada(original.text, [fields.get("location")])
+        extra["open_to_canada"] = open_to_canada(original.text)
 
     def _peek_core_fields(self, job_page, listing_data=None):
         """Preflight reads title/description from window.job (no CSS SELECTORS)."""
