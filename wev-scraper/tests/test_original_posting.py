@@ -92,6 +92,28 @@ def test_a_page_listing_several_jobs_is_not_used():
     assert found is None
 
 
+def test_a_sister_job_is_not_used():
+    """Same employer and wording, another region."""
+    text = (
+        "Job Title: Regional Campaign Manager Reports to: Senior Manager, Campaigns "
+        "Start Date: ASAP Salary Range: $75,000-$100,000 Location: Remote in {} with "
+        "frequent travel required. Overview: Example is the leading"
+    )
+    sister = "https://example.org/careers/regional-campaign-manager-ne-mo"
+    found, _ = _find(
+        {HOME: ("Welcome", [sister]), sister: (text.format("Nebraska or Missouri") + " group. " * 90, [])},
+        title="Regional Campaign Manager, TX/OK",
+        teaser=text.format("Texas or Oklahoma") + "…",
+    )
+    assert found is None
+
+
+def test_stops_when_time_is_up(monkeypatch):
+    monkeypatch.setattr("utils.original_posting.MAX_SECONDS", 0)
+    found, read = _find({BOARD: (FULL, [])})
+    assert found is None and read == []
+
+
 def test_reads_a_limited_number_of_pages():
     links = [f"https://example.org/jobs/{i}" for i in range(50)]
     found, read = _find({HOME: ("Welcome", links)})
@@ -111,6 +133,14 @@ def test_without_a_website_or_link_nothing_is_read():
     ("Remote role.", ["Ottawa, ON"], True),
     ("Remote role.", [None, " "], False),
     ("You will have the right to work in the US office.", ["Toronto"], False),
+    # Canada named only in passing.
+    ("Applicants must reside in the United States. Offices in Canada.", [], False),
+    ("Must live in the U.S. Our Canadian partners matter.", [], False),
+    ("Authorized to work within the United States. Canada", [], False),
+    ("U.S. work authorization required. Canada", [], False),
+    ("Remote anywhere in the US. Canada", [], False),
+    # "us" the word is not the country.
+    ("Come and work with us in Canada. People based in us-friendly towns.", [], True),
 ])
 def test_open_to_canada(text, places, expected):
     assert open_to_canada(text, places) is expected

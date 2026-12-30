@@ -153,12 +153,16 @@ class EcoCanadaScraper(BaseScraper):
         """
         apply_url = job_data.get("apply_to") if job_data.get("apply_by") == "by_link" else None
         fields["extra"] = extra = {"original_link": apply_url}
-        original = find_original_posting(
-            title=fields.get("job_title") or "",
-            teaser=fields["description"],
-            apply_url=apply_url,
-            website=fields.get("website"),
-        )
+        try:
+            original = find_original_posting(
+                title=fields.get("job_title") or "",
+                teaser=fields["description"],
+                apply_url=apply_url,
+                website=fields.get("website"),
+            )
+        except Exception as e:  # e.g. a malformed link: hold the job, don't lose it
+            scraper_log(f"  Could not look for the original posting: {e}")
+            original = None
         if original is None:
             scraper_log(f"  Only the opening lines are shown, and the original was not found: {fields['listing_url']}")
             return

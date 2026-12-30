@@ -278,3 +278,16 @@ def test_complete_posting_is_not_looked_up(monkeypatch):
     job, calls = _extract(monkeypatch, None, description="<p>A complete summary.</p>")
     assert calls == []
     assert job["description"] == "<p>A complete summary.</p>"
+
+
+def test_a_failed_lookup_holds_the_job(monkeypatch):
+    import scrapers.ecocanada as module
+    from utils.job_quality import HOLD_CUT_OFF_POSTING, review_hold_reason
+
+    def fail(**_):
+        raise ValueError("Invalid IPv6 URL")
+
+    monkeypatch.setattr(module, "find_original_posting", fail)
+    fields = {"description": _TEASER, "website": "https://[bad", "listing_url": "u"}
+    EcoCanadaScraper(make_source())._use_original_posting(fields, {})
+    assert review_hold_reason(fields) == HOLD_CUT_OFF_POSTING

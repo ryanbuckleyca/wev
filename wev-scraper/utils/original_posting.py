@@ -9,6 +9,7 @@ a page only when it holds the very words the board shows.
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass
 from typing import Callable, Iterable
 from urllib.parse import unquote, urlsplit
@@ -18,11 +19,14 @@ from utils.org_values import ValuesPage, http_page_fetcher
 
 PageFetcher = Callable[[str], ValuesPage | None]
 
-# One job reads at most this many pages.
+# One job reads at most this many pages, and starts none after this many seconds.
 MAX_PAGES = 8
+MAX_SECONDS = 60
 MAX_POSTING_CHARS = 20_000
-# Consecutive words of the teaser a page must hold to be the same posting.
+# A page is the same posting when it holds nearly every run of this many words
+# of the teaser. Sister jobs share whole sentences and differ in a place name.
 _MATCH_WORDS = 10
+_MATCH_SHARE = 0.9
 
 _CAREERS_LINK_RE = re.compile(
     r"(?i)(?:^|[/._-])(?:careers?|jobs?|job-opportunit\w*|employment|join-us|join-our-team"
@@ -67,15 +71,17 @@ def _posting_on_page(teaser: str, page_text: str) -> str | None:
     wanted = wanted[:-1]
     if len(wanted) < _MATCH_WORDS:
         return None
+    runs = [tuple(wanted[i:i + _MATCH_WORDS]) for i in range(len(wanted) - _MATCH_WORDS + 1)]
     found = list(re.finditer(r"\w+", page_text))
     words = [m.group().lower() for m in found]
-    for start in range(len(wanted) - _MATCH_WORDS + 1):
-        run = wanted[start:start + _MATCH_WORDS]
-        for i in range(len(words) - _MATCH_WORDS + 1):
-            if words[i] == run[0] and words[i:i + _MATCH_WORDS] == run:
-                begin = found[max(0, i - start)].start()
-                return page_text[begin:begin + MAX_POSTING_CHARS].strip()
-    return None
+    at: dict[tuple[str, ...], int] = {}
+    for i in range(len(words) - _MATCH_WORDS + 1):
+        at.setdefault(tuple(words[i:i + _MATCH_WORDS]), i)
+    matched = [n for n, run in enumerate(runs) if run in at]
+    if len(matched) < _MATCH_SHARE * len(runs):
+        return None
+    begin = found[max(0, at[runs[matched[0]]] - matched[0])].start()
+    return page_text[begin:begin + MAX_POSTING_CHARS].strip()
 
 
 def _next_links(page: ValuesPage, title: str, employer_host: str) -> tuple[list[str], list[str]]:
@@ -114,7 +120,8 @@ def find_original_posting(
     queue = [u for u in (apply_url, website, home) if u]
     seen: set[str] = set()
     pages = 0
-    while queue and pages < MAX_PAGES:
+    deadline = time.monotonic() + MAX_SECONDS
+    while queue and pages < MAX_PAGES and time.monotonic() < deadline:
         url = queue.pop(0)
         key = url.split("#", 1)[0].rstrip("/")
         if key in seen:
@@ -135,16 +142,21 @@ def find_original_posting(
     return None
 
 
-_US_WORK_RE = re.compile(
-    r"(?i)(?:authori[sz]\w*|eligib\w*|right|permit\w*)\s+to\s+work\s+(?:lawfully\s+)?in\s+the\s+"
-    r"(?:United\s+States|U\.?\s?S\.?(?:A\.?)?(?!\w))"
+_US = r"(?:the\s+)?(?:United\s+States|USA|U\.\s?S\.(?:\s?A\.)?|US)(?!\w)"
+# Wording that limits a job to the United States. "US" alone counts only in
+# capitals ("join us"); the words around it may be in any case.
+_US_ONLY_RE = re.compile(
+    rf"(?i:\bwork\s+(?:\w+\s+)?(?:with)?in\s+){_US}"
+    rf"|(?i:\b(?:resid\w*|liv(?:e|ing)|based|located)\s+(?:\w+\s+)?(?:with)?in\s+){_US}"
+    rf"|{_US}(?i:[-\s]+(?:work\s+authori[sz]ation|citizen\w*|residents?\b|based\s+(?:candidates|applicants)))"
+    rf"|(?i:\banywhere\s+(?:with)?in\s+){_US}"
 )
 _CANADA_RE = re.compile(r"(?i)\bcanad(?:a|ian)s?\b")
 
 
 def open_to_canada(text: str, places: Iterable[str | None] = ()) -> bool:
-    """True when the posting is placed in Canada or says so, and does not ask
-    for the right to work in the United States."""
-    if _US_WORK_RE.search(text or ""):
+    """True when the posting is placed in Canada or says so, and has no wording
+    that ties the job to the United States."""
+    if _US_ONLY_RE.search(text or ""):
         return False
     return any(p and str(p).strip() for p in places) or bool(_CANADA_RE.search(text or ""))
