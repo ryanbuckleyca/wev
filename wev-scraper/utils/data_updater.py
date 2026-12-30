@@ -4,8 +4,14 @@ General data normalizer for existing database records.
 Can re-run normalization on existing jobs to update standardized fields.
 """
 
-from utils.db import PAGE_SIZE, supabase
-from utils.normalize import normalize_job_data
+import sys
+from pathlib import Path
+
+# Ensure wev-scraper root is on sys.path when run directly
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from utils.db import PAGE_SIZE, supabase  # noqa: E402
+from utils.normalize import normalize_job_data  # noqa: E402
 
 
 def _work_type_fields(stored: str | None, normalized: str) -> dict:
@@ -116,8 +122,6 @@ def update_jobs_data(job_ids=None, force_update=False):
 
 
 if __name__ == "__main__":
-    import sys
-    
     # Check for command line arguments
     force_update = "--force" in sys.argv or "-f" in sys.argv
     

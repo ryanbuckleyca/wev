@@ -10,7 +10,8 @@
  *   --overwrite-edits       replace edits made on the target since the last
  *                           publish (make the same edit locally first)
  */
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -31,6 +32,7 @@ import {
   type RowHashes,
   type TablePlan,
   untilAnswered,
+  withoutCascaded,
 } from "./src/publish-plan";
 import { isLocalDatabaseUrl, isTestDatabaseUrl } from "./src/test-database";
 
@@ -354,7 +356,7 @@ async function main(): Promise<void> {
 
   const plans: TablePlan[] = [];
   const expected: Record<string, string> = {};
-  const before: Record<string, Record<string, string | null>> = {};
+  const remoteRows: Record<string, RowHashes> = {};
   const targetRows: Record<string, number> = {};
   const edits: string[] = [];
   const baseline = await readBaseline(targetDb);
@@ -374,7 +376,7 @@ async function main(): Promise<void> {
     plans.push(plan);
     targetRows[table] = Object.keys(remote.rows).length;
     expected[table] = expectedDigest(local.rows, remote.rows, plan.extra);
-    before[table] = rowsBefore(plan, remote.rows);
+    remoteRows[table] = remote.rows;
     if (plan.extra.length === 0 && expected[table] !== local.digest) {
       throw new Error(`${table}: the expected digest does not match main's`);
     }
@@ -420,7 +422,14 @@ async function main(): Promise<void> {
   }
   if (removal) throw new Error(`${removal}\nNothing was changed.`);
 
-  const total = plans.reduce(
+  const changes = withoutCascaded(plans);
+  const before = Object.fromEntries(
+    changes.map((plan) => [
+      plan.table,
+      rowsBefore(plan, remoteRows[plan.table]),
+    ]),
+  );
+  const total = changes.reduce(
     (sum, plan) =>
       sum + plan.add.length + plan.change.length + plan.remove.length,
     0,
@@ -428,11 +437,14 @@ async function main(): Promise<void> {
   if (total > 0) {
     await confirm(target);
     if (target === "prod") {
-      const backup = spawnSync("npm", ["run", "backup:prod"], {
+      // Not spawnSync: that blocks this process, so it misses the databases
+      // closing idle connections and the first request after it fails.
+      const backup = spawn("npm", ["run", "backup:prod"], {
         cwd: ROOT,
         stdio: "inherit",
       });
-      if (backup.status !== 0)
+      const [status] = await once(backup, "close");
+      if (status !== 0)
         throw new Error("The prod backup failed; nothing was published");
     }
   }
@@ -442,7 +454,7 @@ async function main(): Promise<void> {
   try {
     if (total > 0) {
       console.log(`▶ Uploading ${total} changes...`);
-      await upload(mainDb, targetDb, batch, plans);
+      await upload(mainDb, targetDb, batch, changes);
     }
     console.log("▶ Applying them in one transaction...");
     await apply(targetDb, batch, expected, before);

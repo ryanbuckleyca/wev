@@ -89,6 +89,30 @@ export function expectedRows(
   return rows;
 }
 
+/** Tables whose keys start with the job's id, and whose rows go when it does. */
+const JOB_DETAIL_TABLES = ["job_skills", "job_skill_phrases", "job_locations"];
+
+/**
+ * The plans without the details of removed jobs: the database removes those
+ * with the job. Sending them too made a large publish several times bigger,
+ * and prod ran out of memory. apply_publish still checks the final result.
+ */
+export function withoutCascaded(plans: TablePlan[]): TablePlan[] {
+  const removedJobs = new Set(
+    plans.find(({ table }) => table === "jobs")?.remove,
+  );
+  return plans.map((plan) =>
+    JOB_DETAIL_TABLES.includes(plan.table)
+      ? {
+          ...plan,
+          remove: plan.remove.filter(
+            (key) => !removedJobs.has(key.split("|")[0]),
+          ),
+        }
+      : plan,
+  );
+}
+
 /**
  * The target's current hash of every row a publish replaces or removes (null
  * for a row it adds). apply_publish refuses if any row no longer matches.

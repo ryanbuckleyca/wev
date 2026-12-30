@@ -10,6 +10,7 @@ import {
   removalProblem,
   rowsBefore,
   untilAnswered,
+  withoutCascaded,
 } from "./publish-plan";
 
 test("plans additions, changes and removals", () => {
@@ -86,6 +87,29 @@ test("the baseline is what was published, and apply checks the rows it replaces"
     d: "kept",
   });
   assert.deepEqual(rowsBefore(plan, target), { a: null, b: "old", c: "3" });
+});
+
+test("does not send the details of removed jobs, which go with the job", () => {
+  const plans = [
+    planTable("jobs", { kept: "1" }, { kept: "1", gone: "1" }),
+    planTable("job_skills", {}, { "kept|a": "1", "gone|a": "1" }),
+    planTable("job_locations", { "kept|x": "1" }, { "gone|x": "1" }),
+    planTable("job_sightings", {}, { "https://gone.example": "1" }),
+  ];
+  assert.deepEqual(
+    withoutCascaded(plans).map(({ table, add, remove }) => ({
+      table,
+      add,
+      remove,
+    })),
+    [
+      { table: "jobs", add: [], remove: ["gone"] },
+      { table: "job_skills", add: [], remove: ["kept|a"] },
+      { table: "job_locations", add: ["kept|x"], remove: [] },
+      // Keyed by link, not job, so these are still sent.
+      { table: "job_sightings", add: [], remove: ["https://gone.example"] },
+    ],
+  );
 });
 
 test("large removals need the exact numbers confirmed", () => {
