@@ -221,3 +221,60 @@ def test_extract_employment_type():
     assert EcoCanadaScraper._extract_employment_type({
         "job_type": None
     }) is None
+
+
+_TEASER = "<p>" + "Our team seeks a coordinator to run projects across the organization and " * 3 + "…</p>"
+
+
+def _extract(monkeypatch, original, description=_TEASER, **job):
+    import scrapers.ecocanada as module
+
+    calls = []
+    monkeypatch.setattr(
+        module, "find_original_posting", lambda **kwargs: calls.append(kwargs) or original
+    )
+    scraper = EcoCanadaScraper(make_source())
+    monkeypatch.setattr(scraper, "create_job_dict", lambda **fields: fields)
+    page = MagicMock()
+    page.evaluate.return_value = {
+        "title": "Coordinator",
+        "description": description,
+        "employer": {"name": "Org", "website": "https://org.example"},
+        "apply_by": "by_link",
+        "apply_to": "https://board.example/jobs/coordinator/",
+        **job,
+    }
+    scraper.extract_job_fields(page, {"listing_url": "https://ecoworks.eco.ca/jobs/1-x"}, 0)
+    return scraper.jobs[0], calls
+
+
+def test_cut_off_posting_is_replaced_by_the_original(monkeypatch):
+    from utils.original_posting import OriginalPosting
+
+    original = OriginalPosting("https://org.example/careers/coordinator", "Full text. Remote in Canada.")
+    job, calls = _extract(monkeypatch, original)
+
+    assert calls[0]["apply_url"] == "https://board.example/jobs/coordinator/"
+    assert calls[0]["website"] == "https://org.example"
+    assert job["description"] == original.text
+    assert job["extra"] == {"original_link": original.url, "open_to_canada": True}
+
+
+def test_cut_off_posting_without_its_original_is_held(monkeypatch):
+    from utils.job_quality import HOLD_CUT_OFF_POSTING, review_hold_reason
+
+    job, _ = _extract(monkeypatch, None)
+
+    assert review_hold_reason(job) == HOLD_CUT_OFF_POSTING
+    assert job["extra"]["original_link"] == "https://board.example/jobs/coordinator/"
+
+
+def test_an_application_email_is_not_followed(monkeypatch):
+    _, calls = _extract(monkeypatch, None, apply_by="by_email", apply_to="jobs@org.example")
+    assert calls[0]["apply_url"] is None
+
+
+def test_complete_posting_is_not_looked_up(monkeypatch):
+    job, calls = _extract(monkeypatch, None, description="<p>A complete summary.</p>")
+    assert calls == []
+    assert job["description"] == "<p>A complete summary.</p>"

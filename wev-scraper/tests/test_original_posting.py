@@ -1,0 +1,143 @@
+"""Following a cut-off job-board posting to the full one."""
+
+import pytest
+
+from utils.job_quality import (
+    HOLD_CUT_OFF_POSTING,
+    HOLD_NOT_SHOWN_OPEN_TO_CANADA,
+    is_cut_off,
+    preserve_core_fields_on_empty_scrape,
+    review_hold_reason,
+)
+from utils.org_values import ValuesPage
+from utils.original_posting import MAX_PAGES, find_original_posting, open_to_canada
+
+OPENING = (
+    "Example Climate seeks an experienced and organized Communications Project Coordinator. "
+    "The person in this role will be an important member of the marketing and communications "
+    "team with responsibilities including managing"
+)
+TEASER = f"<p>{OPENING}…</p>"
+FULL = f"{OPENING} projects and budgets.\n" + "Duties and qualifications. " * 40
+TITLE = "Communications Project Coordinator"
+HOME = "https://example.org/"
+CAREERS = "https://example.org/careers"
+JOB = "https://example.org/careers/communications-project-coordinator"
+BOARD = "https://board.example.net/jobs/communications-project-coordinator/"
+
+
+def _site(pages):
+    """A fetcher over *pages* {url: (text, links)}; anything else is refused."""
+    read = []
+
+    def fetch(url):
+        read.append(url)
+        if url not in pages:
+            return None
+        text, links = pages[url]
+        return ValuesPage(url=url, text=text, links=tuple(links))
+
+    return fetch, read
+
+
+def _find(pages, **overrides):
+    fetch, read = _site(pages)
+    args = {"title": TITLE, "teaser": TEASER, "apply_url": BOARD, "website": HOME, **overrides}
+    return find_original_posting(**args, fetch=fetch), read
+
+
+def test_follows_the_employers_careers_page_when_the_board_refuses():
+    found, read = _find({
+        HOME: ("Welcome", ["https://example.org/about", CAREERS]),
+        CAREERS: ("Open roles", [JOB]),
+        JOB: (f"Main menu\n{FULL}", []),
+    })
+    assert found.url == JOB
+    # Starts at the posting, not at the site's menu.
+    assert found.text.startswith("Example Climate seeks")
+    assert read[0] == BOARD
+    assert "https://example.org/about" not in read
+
+
+def test_uses_the_apply_link_when_it_can_be_read():
+    found, read = _find({BOARD: (FULL, [])})
+    assert found.url == BOARD
+    assert read == [BOARD]
+
+
+def test_follows_a_hiring_site_but_no_other_outside_link():
+    hiring = "https://example.breezy.hr/p/abc123-communications-project-coordinator"
+    found, read = _find({
+        HOME: ("Welcome", [
+            "https://elsewhere.example.com/jobs/communications-project-coordinator", hiring,
+        ]),
+        hiring: (FULL, []),
+    })
+    assert found.url == hiring
+    assert not any("elsewhere" in url for url in read)
+
+
+@pytest.mark.parametrize("page", [
+    "A different Communications Project Coordinator posting. " * 40,  # same title, other words
+    f"{OPENING}…",  # just as cut off
+])
+def test_a_page_without_the_full_posting_is_not_used(page):
+    found, _ = _find({HOME: ("Welcome", [JOB]), JOB: (page, [])})
+    assert found is None
+
+
+def test_a_page_listing_several_jobs_is_not_used():
+    """Its text would mix in the other jobs' pay and places."""
+    found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: (FULL + "Another job. " * 40, [])})
+    assert found is None
+
+
+def test_reads_a_limited_number_of_pages():
+    links = [f"https://example.org/jobs/{i}" for i in range(50)]
+    found, read = _find({HOME: ("Welcome", links)})
+    assert found is None
+    assert len(read) == MAX_PAGES
+
+
+def test_without_a_website_or_link_nothing_is_read():
+    found, read = _find({}, apply_url=None, website=None)
+    assert found is None and read == []
+
+
+@pytest.mark.parametrize("text, places, expected", [
+    ("Candidates currently authorized to work in the United States may apply.", [], False),
+    ("Our Canadian partners matter. Must be eligible to work in the U.S.", [], False),
+    ("Remote anywhere in Canada.", [], True),
+    ("Remote role.", ["Ottawa, ON"], True),
+    ("Remote role.", [None, " "], False),
+    ("You will have the right to work in the US office.", ["Toronto"], False),
+])
+def test_open_to_canada(text, places, expected):
+    assert open_to_canada(text, places) is expected
+
+
+@pytest.mark.parametrize("description, expected", [
+    (TEASER, True),
+    (f"{OPENING}...", True),
+    (f"{OPENING} [...]", True),
+    (OPENING + ".", False),
+    ("Long and complete. " * 60 + "And more…", False),
+    ("", False),
+])
+def test_is_cut_off(description, expected):
+    assert is_cut_off(description) is expected
+
+
+def test_cut_off_and_us_only_postings_are_held():
+    assert review_hold_reason({"description": TEASER}) == HOLD_CUT_OFF_POSTING
+    held = {"description": FULL, "extra": {"open_to_canada": False}}
+    assert review_hold_reason(held) == HOLD_NOT_SHOWN_OPEN_TO_CANADA
+    assert review_hold_reason({"description": FULL, "extra": {"open_to_canada": True}}) is None
+    assert review_hold_reason({"description": FULL}) is None
+
+
+def test_a_cut_off_scrape_does_not_replace_the_full_text():
+    row = preserve_core_fields_on_empty_scrape({"description": TEASER}, {"description": FULL})
+    assert row["description"] == FULL
+    row = preserve_core_fields_on_empty_scrape({"description": FULL}, {"description": TEASER})
+    assert row["description"] == FULL
