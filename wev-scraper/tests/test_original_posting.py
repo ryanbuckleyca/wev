@@ -87,6 +87,21 @@ def test_a_page_without_the_full_posting_is_not_used(page):
     assert found is None
 
 
+def test_a_location_above_the_text_counts():
+    found, _ = _find({HOME: ("Welcome", [JOB]), JOB: (f"Location: Remote, United States\n{FULL}", [])})
+    assert "United States" in found.above and "United States" not in found.text
+    canadian = "Remote in Canada."
+    assert open_to_canada(canadian, found.above) is False
+    assert open_to_canada(canadian, "Location: United States or Canada") is True
+
+
+@pytest.mark.parametrize("cut, used", [("Alb", True), ("Alberta", True), ("Ontario", False)])
+def test_the_cut_off_last_word_has_to_fit(cut, used):
+    page = f"{OPENING} Alberta programs. " + "Duties. " * 90
+    found, _ = _find({HOME: ("Welcome", [JOB]), JOB: (page, [])}, teaser=f"{OPENING} {cut}…")
+    assert (found is not None) is used
+
+
 def test_a_page_listing_several_jobs_is_not_used():
     """Its text would mix in the other jobs' pay and places."""
     found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: (FULL + "Another job. " * 40, [])})
@@ -166,7 +181,16 @@ def test_without_a_website_or_link_nothing_is_read():
     ("U.S. work authorization required. Canada", False),
     ("Remote anywhere in the US. Canada", False),
     # "us" the word is not the country.
-    ("Come and work with us in Canada. People based in us-friendly towns.", True),
+    ("Remote in Canada. People based in us-friendly towns.", True),
+    ("Location: Canada", True),
+    ("Open to Canadian citizens and permanent residents.", True),
+    # Named only in passing, or excluded.
+    ("Must reside in the U.S or its territories. Remote in Canada.", False),
+    ("Location: Denver, CO. We protect rivers across the US and Canada.", False),
+    ("Location: Denver, CO. Our Canadian partners matter.", False),
+    ("Location: Denver, CO. We work with partners based in Canada.", False),
+    ("This position is not open to applicants in Canada.", False),
+    ("Applicants in Canada can't be considered.", False),
 ])
 def test_open_to_canada(text, expected):
     assert open_to_canada(text) is expected
