@@ -14,7 +14,13 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import unquote, urlsplit
 
-from utils.job_quality import is_cut_off, posting_text
+from utils.job_quality import CANADA_RE, is_cut_off, mentions_us_alone, posting_text
+from utils.linked_description import (
+    full_description_links,
+    names_job,
+    page_html,
+    read_description,
+)
 from utils.org_values import ValuesPage, http_page_fetcher
 
 PageFetcher = Callable[[str], ValuesPage | None]
@@ -23,6 +29,7 @@ PageFetcher = Callable[[str], ValuesPage | None]
 MAX_PAGES = 8
 MAX_SECONDS = 60
 MAX_POSTING_CHARS = 20_000
+MAX_DESCRIPTION_LINKS = 3
 # A page is the same posting when it holds nearly every run of this many words
 # of the teaser. Sister jobs share whole sentences and differ in a place name.
 _MATCH_WORDS = 10
@@ -107,6 +114,14 @@ def _next_links(page: ValuesPage, title: str, employer_host: str) -> tuple[list[
     return [link for _, link in sorted(jobs, key=lambda j: -j[0])], careers
 
 
+def _linked_from_careers_page(url: str, title: str) -> OriginalPosting | None:
+    for link in full_description_links(page_html(url), url)[:MAX_DESCRIPTION_LINKS]:
+        text = read_description(link)
+        if text and names_job(text, title):
+            return OriginalPosting(link, text[:MAX_POSTING_CHARS])
+    return None
+
+
 def find_original_posting(
     *,
     title: str,
@@ -142,18 +157,14 @@ def find_original_posting(
         if text and _title_match(title, page.url) >= 0.6 and not is_cut_off(text) \
                 and len(text) > 2 * len(teaser_text):
             return OriginalPosting(page.url, text)
+        if text:
+            # A page listing several jobs may link to this one's full description.
+            linked = _linked_from_careers_page(page.url, title)
+            if linked:
+                return linked
         jobs, careers = _next_links(page, title, employer_host)
         queue = [*jobs, *queue, *careers]
     return None
-
-
-# "US" alone counts only in capitals ("join us").
-_US = r"(?:(?i:United\s+States(?:\s+of\s+America)?|U\.\s?S\.(?:\s?A\.)?)|USA?)(?!\w)"
-_CANADA = r"(?i:Canada)\b"
-_AND_OR = r"\s*(?:,|/|&|(?i:and/or|and|or))\s*(?i:the\s+)?"
-_US_RE = re.compile(rf"(?<!\w){_US}")
-_US_AND_CANADA_RE = re.compile(rf"(?<!\w)(?:{_US}{_AND_OR}{_CANADA}|{_CANADA}{_AND_OR}{_US})")
-_CANADA_RE = re.compile(r"(?i)\bcanad(?:a|ian)s?\b")
 
 
 def open_to_canada(text: str) -> bool:
@@ -165,6 +176,4 @@ def open_to_canada(text: str) -> bool:
     evidence.
     """
     text = text or ""
-    if _US_RE.search(_US_AND_CANADA_RE.sub(" ", text)):
-        return False
-    return bool(_CANADA_RE.search(text))
+    return bool(CANADA_RE.search(text)) and not mentions_us_alone(text)

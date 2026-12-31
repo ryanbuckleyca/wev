@@ -197,3 +197,20 @@ def test_a_cut_off_scrape_does_not_replace_the_full_text():
     assert row["description"] == FULL
     row = preserve_core_fields_on_empty_scrape({"description": FULL}, {"description": TEASER})
     assert row["description"] == FULL
+
+
+def test_a_careers_page_leads_to_the_full_description(monkeypatch):
+    """Several jobs on one page, each linking to its own file."""
+    import utils.original_posting as module
+
+    files = {
+        "https://example.org/a.pdf": "Finance Manager. Must live in Ontario.",
+        "https://example.org/b.pdf": f"{TITLE}. Must live in New England. " + "Duties. " * 50,
+    }
+    monkeypatch.setattr(module, "page_html", lambda url: "".join(
+        f'<p><a href="{link}">Click here</a> for a detailed job description</p>' for link in files
+    ))
+    monkeypatch.setattr(module, "read_description", files.get)
+    found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: (FULL + "Another job. " * 40, [])})
+    assert found.url == "https://example.org/b.pdf"
+    assert "New England" in found.text

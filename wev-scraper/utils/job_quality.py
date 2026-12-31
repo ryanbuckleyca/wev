@@ -41,6 +41,20 @@ HOLD_CUT_OFF_POSTING = "posting_text_cut_off"
 # The full text was found there, and does not show the job is open to Canada.
 HOLD_NOT_SHOWN_OPEN_TO_CANADA = "not_shown_open_to_canada"
 
+# Canadians cannot be assumed to have the right to work in the US.
+HOLD_US_WORK_AUTHORIZATION = "needs_us_work_authorization"
+
+# "US" alone counts only in capitals ("join us").
+_US = r"(?:(?i:United\s+States(?:\s+of\s+America)?|U\.\s?S\.(?:\s?A\.)?)|USA?)(?!\w)"
+_CANADA = r"(?i:Canada)\b"
+_AND_OR = r"\s*(?:,|/|&|(?i:and/or|and|or))\s*(?i:the\s+)?"
+_US_RE = re.compile(rf"(?<!\w){_US}")
+_US_AND_CANADA_RE = re.compile(rf"(?<!\w)(?:{_US}{_AND_OR}{_CANADA}|{_CANADA}{_AND_OR}{_US})")
+_US_WORK_RE = re.compile(
+    rf"(?i:(?:authori[sz]\w*|eligib\w*|right|permit\w*)\s+to\s+work\s+(?:[\w-]+\s+){{0,5}}?(?:with)?in\s+(?:the\s+)?){_US}"
+)
+CANADA_RE = re.compile(r"(?i)\bcanad(?:a|ian)s?\b")
+
 # A complete posting can end in "…"; a board's cut-off opening is also short.
 _CUT_OFF_MAX_CHARS = 600
 _CUT_OFF_END_RE = re.compile(r"(?:…|\.\.\.)[\s\])\"']*$")
@@ -92,6 +106,16 @@ def is_cut_off(description) -> bool:
     return len(text) <= _CUT_OFF_MAX_CHARS and bool(_CUT_OFF_END_RE.search(text))
 
 
+def mentions_us_alone(text: str) -> bool:
+    """True when the United States is named other than as "the US or Canada"."""
+    return bool(_US_RE.search(_US_AND_CANADA_RE.sub(" ", text)))
+
+
+def needs_us_work_authorization(description) -> bool:
+    text = _US_AND_CANADA_RE.sub(" ", posting_text(description))
+    return bool(_US_WORK_RE.search(text))
+
+
 def review_hold_reason(job: dict) -> str | None:
     """Why a new posting must be checked by a person before it is saved, or
     None. An empty description is handled by ``insert_completeness_issues``."""
@@ -103,6 +127,8 @@ def review_hold_reason(job: dict) -> str | None:
         return HOLD_CUT_OFF_POSTING
     if (job.get("extra") or {}).get("open_to_canada") is False:
         return HOLD_NOT_SHOWN_OPEN_TO_CANADA
+    if needs_us_work_authorization(job.get("description")):
+        return HOLD_US_WORK_AUTHORIZATION
     return None
 
 

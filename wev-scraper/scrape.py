@@ -33,6 +33,7 @@ from utils.job_quality import (
     HOLD_CUT_OFF_POSTING,
     HOLD_NOT_SHOWN_OPEN_TO_CANADA,
     HOLD_THIN_POSTING,
+    HOLD_US_WORK_AUTHORIZATION,
     review_hold_reason,
 )
 from utils.log import scraper_log as _log
@@ -53,6 +54,7 @@ _HOLD_EXPLAINED = {
     HOLD_NOT_SHOWN_OPEN_TO_CANADA: (
         "The full posting does not show the job is open to people in Canada."
     ),
+    HOLD_US_WORK_AUTHORIZATION: "Applicants need the right to work in the United States.",
 }
 
 COMPARE_FIELDS = ["job_title", "organization", "location", "wage", "employment_type", "date_posted"]
