@@ -177,6 +177,21 @@ def test_section_headings_stay_with_the_job(monkeypatch):
     assert "Runs programs" in text and "$30" in text and "Speaks French" in text and "$25" not in text
 
 
+def test_the_boards_details_block_stays_last(monkeypatch):
+    _serve(monkeypatch, "Program Lead\nApplicants must be authorized to work in the US.")
+    job = _add(f"{FULL} Full job description: {URL} Domaine: Administration 35 heures / semaine")
+    assert job["description"].endswith("Domaine: Administration 35 heures / semaine")
+    assert review_hold_reason(job) == HOLD_US_WORK_AUTHORIZATION
+
+
+def test_a_us_requirement_late_in_a_long_text_is_kept():
+    from utils.linked_description import MAX_LINKED_CHARS, shortened
+
+    long = "Plans and reports. " * 1200
+    assert len(shortened(long)) == MAX_LINKED_CHARS
+    assert shortened(f"{long}Must be authorized to work in the US.").endswith("in the US.")
+
+
 def test_the_end_of_a_wrapped_sentence_is_kept(monkeypatch):
     _serve(monkeypatch, f"{FULL}\nOur team serves communities across\nCanada.\nBenefits: dental")
     assert "communities across Canada." in _add(f"{FULL} Work in Canada. Full job description: {URL}")["description"]
@@ -234,6 +249,8 @@ def test_a_cut_off_posting_or_no_job_is_left_alone(monkeypatch):
     ("Senior - Program Manager", "Program Manager", False),
     ("Senior Finance and Program Manager\nFinance Department", "Finance & Program Manager", False),
     ("Finance & Program Manager", "Finance and Program Manager", True),
+    ("Executive Director", "Director", False),
+    ("Executive Director", "Executive Director", True),
     ("Program Supervisor", "Program Supervisor", True),
     ("Program Supervisor: Youth", "Program Supervisor", True),
     ("Superviseur de programme", "Superviseur de programme", True),
@@ -289,6 +306,8 @@ def test_scraper_finds_links_its_text_has_lost():
     ("US work authorization is not required at the time of application but will be by the start date.", True),
     ("Must be authorized to work in both the US and Canada.", True),
     ("Applicants need work authorization in the United States.", True),
+    ("Applicants must be legally able to work in the US.", True),
+    ("Applicants must be legally able to work in the US or Canada.", False),
     ("Must be authorized to work in Canada as well as the US.", True),
 ])
 def test_us_work_authorization_is_held(text, expected):

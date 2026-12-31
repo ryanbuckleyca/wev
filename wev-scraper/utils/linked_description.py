@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from urllib.parse import urljoin
 
 from utils.attachments import MAX_ATTACHMENT_BYTES, is_pdf_response, pdf_text
-from utils.job_quality import is_cut_off, needs_us_work_authorization
+from utils.job_quality import is_cut_off, needs_us_work_authorization, without_details_block
 from utils.log import scraper_log
 from utils.org_values import fetch_public_file, html_to_page
 from utils.text_normalize import normalize_text
@@ -22,7 +22,7 @@ MAX_LINKED_CHARS = 20_000
 MAX_LINKS_TRIED = 3
 _PDF_HEADING_CHARS = 400
 _RANKS = (
-    r"(?:senior|sr|junior|jr|assistant|associate|deputy|lead|vice|chief|principal|acting|interim"
+    r"(?:executive|senior|sr|junior|jr|assistant|associate|deputy|lead|vice|chief|principal|acting|interim"
     r"|adjointe?|principale?|premi[èe]re?)"
 )
 
@@ -207,6 +207,13 @@ def names_job(linked: LinkedDescription, title: str | None) -> bool:
     return False
 
 
+def shortened(text: str) -> str:
+    """The first part of a long text; all of it when a US work requirement
+    comes later."""
+    start = text[:MAX_LINKED_CHARS]
+    return text if needs_us_work_authorization(text) and not needs_us_work_authorization(start) else start
+
+
 def _new_lines(description: str, linked: str) -> str:
     """The lines of *linked* that the posting does not already have."""
     def runs(words: list[str]) -> set[tuple[str, ...]]:
@@ -246,8 +253,9 @@ def add_full_description(job: dict | None, links: list[str] | None = None) -> di
         if linked is None or not names_job(linked, job.get("job_title")):
             scraper_log(f"\tFull job description not used (unreadable, or not about this job): {url}")
             continue
-        added = _new_lines(description, linked.text[:MAX_LINKED_CHARS])
-        if needs_us_work_authorization(linked.text) and not needs_us_work_authorization(f"{description}\n{added}"):
+        added = _new_lines(description, shortened(linked.text))
+        posting, details = without_details_block(description)
+        if needs_us_work_authorization(linked.text) and not needs_us_work_authorization(f"{posting}\n{added}"):
             # Comparing by line dropped part of a US requirement: keep every word.
             added = linked.text
         if not added:
@@ -255,7 +263,8 @@ def add_full_description(job: dict | None, links: list[str] | None = None) -> di
         scraper_log(f"\tRead the full job description at {url}")
         if re.search(r"<(?:p|div|li|br|ul|h\d)\b", description, re.I):
             added = "".join(f"<p>{html_lib.escape(line, quote=False)}</p>" for line in added.splitlines())
-        job["description"] = f"{description}\n\n{normalize_text(added)}"
+        # The board's details stay last: they are not read as posting text.
+        job["description"] = "\n\n".join(p for p in (posting.rstrip(), normalize_text(added), details) if p)
         job["extra"] = {**(job.get("extra") or {}), "full_description_link": url}
         return job
     return job

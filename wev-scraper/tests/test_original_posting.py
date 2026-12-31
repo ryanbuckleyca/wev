@@ -244,6 +244,20 @@ def test_a_careers_page_leads_to_the_full_description(monkeypatch, second, used)
     assert (found and found.text) == ("Must live in New England." if used else None)
 
 
+def test_an_unreadable_description_leaves_the_careers_page_unclear(monkeypatch):
+    import utils.original_posting as module
+    from utils.linked_description import LinkedDescription
+
+    monkeypatch.setattr(module, "page_html", lambda url: "".join(
+        f'<p><a href="/{n}.pdf">Full job description</a></p>' for n in "ab"
+    ))
+    monkeypatch.setattr(module, "read_description", lambda link, _title: (
+        LinkedDescription("Ontario job.", f"{TITLE}, Ontario") if link.endswith("/b.pdf") else None
+    ))
+    found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: (FULL + "Another job. " * 40, [])})
+    assert found is None
+
+
 def test_too_many_descriptions_to_read_are_not_guessed_from(monkeypatch):
     import utils.original_posting as module
     from utils.linked_description import LinkedDescription

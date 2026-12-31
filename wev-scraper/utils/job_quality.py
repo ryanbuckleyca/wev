@@ -51,7 +51,7 @@ _AND_OR = r"\s*\(?(?:,|/|&|(?i:and/or|and|or|as\s+well\s+as))\s*(?i:in\s+)?(?i:t
 US_RE = re.compile(rf"(?<!\w){_US}")
 US_AND_CANADA_RE = re.compile(rf"(?<!\w)(?:{_US}{_AND_OR}{_CANADA}|{_CANADA}{_AND_OR}{_US})")
 _US_WORK_RE = re.compile(
-    rf"(?i:(?:authori[sz]\w*|eligib\w*|right|permit\w*)\s+to\s+work\s+(?:[\w-]+\s+){{0,5}}?(?:with)?in\s+(?:both\s+)?(?:the\s+)?)"
+    rf"(?i:(?:authori[sz]\w*|eligib\w*|right|permit\w*|(?:legally|lawfully)\s+able)\s+to\s+work\s+(?:[\w-]+\s+){{0,5}}?(?:with)?in\s+(?:both\s+)?(?:the\s+)?)"
     rf"(?:{_CANADA}{_AND_OR})?{_US}"
     # "US work authorization is required"
     rf"|(?<!\w){_US}\s+(?i:(?:work|employment)\s+(?:authori[sz]ation|eligibility|permit|visa))"
@@ -98,14 +98,19 @@ def description_text(description) -> str:
     return "\n".join(line for line in lines if line)
 
 
+def without_details_block(text: str) -> tuple[str, str]:
+    """(the posting, the board's details block at its end or "")."""
+    starts = [m.start() for m in _DETAILS_BLOCK_RE.finditer(text)]
+    if starts and len(text) - starts[-1] <= _DETAILS_BLOCK_MAX_CHARS:
+        return text[: starts[-1]], text[starts[-1]:]
+    return text, ""
+
+
 def posting_text(description) -> str:
     """The posting's own words: tags, the board's details block and extra
     whitespace removed."""
     text = html.unescape(re.sub(r"<[^>]+>", " ", description or ""))
-    starts = [m.start() for m in _DETAILS_BLOCK_RE.finditer(text)]
-    if starts and len(text) - starts[-1] <= _DETAILS_BLOCK_MAX_CHARS:
-        text = text[: starts[-1]]
-    return " ".join(text.split())
+    return " ".join(without_details_block(text)[0].split())
 
 
 def is_cut_off(description) -> bool:

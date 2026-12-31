@@ -15,7 +15,13 @@ from typing import Callable
 from urllib.parse import unquote, urlsplit
 
 from utils.job_quality import US_AND_CANADA_RE, US_RE, is_cut_off, posting_text
-from utils.linked_description import full_description_links, names_job, page_html, read_description
+from utils.linked_description import (
+    full_description_links,
+    names_job,
+    page_html,
+    read_description,
+    shortened,
+)
 from utils.org_values import ValuesPage, http_page_fetcher
 
 PageFetcher = Callable[[str], ValuesPage | None]
@@ -116,16 +122,18 @@ def _next_links(page: ValuesPage, title: str, employer_host: str) -> tuple[list[
 
 def _linked_from_careers_page(page: ValuesPage, title: str) -> OriginalPosting | None:
     """The one full description linked there that names this job. Two that do
-    could be sister jobs, so neither is used; nor is any when there are too
-    many links to read them all."""
+    could be sister jobs, so neither is used; nor is any when one cannot be
+    read or there are too many to read them all."""
     links = full_description_links(page_html(page.url), page.url)
     if len(links) > MAX_DESCRIPTION_LINKS:
         return None
     found = []
     for link in links:
         linked = read_description(link, title)
-        if linked and names_job(linked, title):
-            found.append(OriginalPosting(link, linked.text[:MAX_POSTING_CHARS], above=page.text))
+        if linked is None:
+            return None
+        if names_job(linked, title):
+            found.append(OriginalPosting(link, shortened(linked.text), above=page.text))
     return found[0] if len(found) == 1 else None
 
 
