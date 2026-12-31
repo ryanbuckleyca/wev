@@ -21,7 +21,7 @@ from utils.linked_description import (
     page_html,
     read_description,
 )
-from utils.org_values import ValuesPage, http_page_fetcher
+from utils.org_values import ValuesPage, containers_innermost_first, http_page_fetcher
 
 PageFetcher = Callable[[str], ValuesPage | None]
 
@@ -112,10 +112,11 @@ def _without_surroundings(teaser: str, page: ValuesPage, text: str) -> str:
 
     A site's sidebar can name the United States on every page, which would say
     nothing about this job."""
-    for section in page.sections:
-        found = _posting_on_page(teaser, section)
-        if found and len(found[0]) > 2 * len(teaser):
-            return found[0]
+    beginning = "".join(_words(teaser)[:_MATCH_WORDS])
+    for own, with_rest in containers_innermost_first(page.html):
+        if len(own) > 2 * len(teaser) and beginning in "".join(_words(own)):
+            found = _posting_on_page(teaser, with_rest)
+            return found[0] if found else text
     return text
 
 

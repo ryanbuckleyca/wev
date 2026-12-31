@@ -25,6 +25,11 @@ def site():
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             state["hits"].append(self.path)
+            if self.path == "/redirect":
+                self.send_response(302)
+                self.send_header("Location", state["redirect"])
+                self.end_headers()
+                return
             html = POSTING if state["cleared"] else CHECK
             if self.path == "/clears-itself":
                 html = CHECK + f"<script>setTimeout(() => document.documentElement.innerHTML = `{POSTING}`, 300)</script>"
@@ -111,6 +116,17 @@ def test_opens_nothing_when_no_one_can_complete_it(site, human, monkeypatch, vpn
     monkeypatch.setattr("sys.stdin", MagicMock(isatty=lambda: tty))
     assert human.read(f"{site['url']}/job") is None
     assert site["hits"] == [] and human._thread is None
+
+
+@pytest.mark.parametrize("target", ["127.0.0.1", "localhost", "2130706433", "[::ffff:127.0.0.1]"])
+def test_a_site_cannot_send_the_window_to_this_computer(site, human, monkeypatch, target):
+    """The request itself is refused, not only its answer."""
+    port = site["url"].rsplit(":", 1)[1]
+    site["redirect"] = f"http://{target}:{port}/private"
+    monkeypatch.setattr(hc, "BLOCK_PRIVATE_HOSTS", hc.BLOCK_PRIVATE_HOSTS.replace("=", "=MAP board.test 127.0.0.1, ", 1))
+    human._launch_visible = lambda: human._playwright.chromium.launch(headless=True, args=[hc.BLOCK_PRIVATE_HOSTS])
+    assert human.read(f"http://board.test:{port}/redirect") is None
+    assert site["hits"] == ["/redirect"]
 
 
 # --- handing a check over from the plain page reader ---

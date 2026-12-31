@@ -683,11 +683,14 @@ def test_hidden_board_that_meets_a_check_is_read_again_in_a_visible_browser(_sup
 
         def __init__(self, _source):
             made.append(self)
+            self.jobs = []
             self.close_browser = MagicMock()
 
         def fetch_jobs(self):
             if self.force_headed_on_vpn:
-                return [{"job_title": "Read"}]
+                assert self.scraped_urls == {"https://example.org/a"}
+                return [*self.jobs, {"listing_url": "https://example.org/b"}]
+            self.jobs.append({"listing_url": "https://example.org/a"})
             self.needs_visible_browser = True
             raise Exception("Cloudflare challenge page detected")
 
@@ -697,4 +700,5 @@ def test_hidden_board_that_meets_a_check_is_read_again_in_a_visible_browser(_sup
         assert orchestrator._process_single_source({"id": "s1", "name": "Board"}) is False
     assert len(made) == 2
     made[0].close_browser.assert_called_once()
-    assert saved.call_args.args[0] == [{"job_title": "Read"}]
+    saved_urls = [job["listing_url"] for job in saved.call_args.args[0]]
+    assert saved_urls == ["https://example.org/a", "https://example.org/b"]

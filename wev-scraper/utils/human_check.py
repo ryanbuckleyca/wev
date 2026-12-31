@@ -19,6 +19,14 @@ from utils.log import scraper_log
 # Many checks clear by themselves in a normal browser within a few seconds.
 _CLEARS_ITSELF_SECONDS = 8
 _LOAD_TIMEOUT_MS = 60_000
+# A site must not be able to send this browser to the person's own computer or
+# network. Checked by the browser itself, so it covers redirects too.
+_PRIVATE_HOSTS = (
+    "localhost", "*.localhost", "127.*", "0.*", "10.*", "192.168.*", "169.254.*",
+    *(f"172.{n}.*" for n in range(16, 32)),
+    "[*",  # any IPv6 address written out
+)
+BLOCK_PRIVATE_HOSTS = "--host-resolver-rules=" + ", ".join(f"MAP {h} ~NOTFOUND" for h in _PRIVATE_HOSTS)
 
 
 def challenge_in(title: str, html: str, url: str) -> str | None:
@@ -120,14 +128,15 @@ class HumanCheckBrowser:
 
     def _launch_visible(self):
         chromium = self._playwright.chromium
+        args = [BLOCK_PRIVATE_HOSTS]
         own_browser = (os.environ.get("SCRAPER_BROWSER_PATH") or "").strip()
         if own_browser:
-            return chromium.launch(headless=False, executable_path=own_browser)
+            return chromium.launch(headless=False, executable_path=own_browser, args=args)
         try:
-            return chromium.launch(headless=False, channel="chrome")
+            return chromium.launch(headless=False, channel="chrome", args=args)
         except Exception as e:
             scraper_log(f"Chrome launch failed ({e}), falling back to Chromium")
-            return chromium.launch(headless=False)
+            return chromium.launch(headless=False, args=args)
 
     def _challenge_after_loading(self) -> str | None:
         """The check still showing after a few seconds, or None once the page is there."""

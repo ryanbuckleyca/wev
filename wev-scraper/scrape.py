@@ -401,9 +401,13 @@ class ScraperOrchestrator:
                         raise
                     _log(f"🧑 {source_name} shows a human check. Reading it again in a visible browser.")
                     self._cleanup_scraper(scraper)
+                    already_read = scraper.jobs
                     scraper = scraper_class(source)
                     scraper.existing_urls = self.existing_urls
                     scraper.force_headed_on_vpn = True
+                    # Kept even if the person skips the check, and not opened again.
+                    scraper.jobs = already_read
+                    scraper.scraped_urls = {job["listing_url"] for job in already_read}
                     jobs = scraper.fetch_jobs()
             _log(
                 f"Found {len(jobs)} jobs on "

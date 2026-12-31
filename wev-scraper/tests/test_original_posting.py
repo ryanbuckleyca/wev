@@ -320,6 +320,12 @@ def test_what_the_site_shows_after_the_posting_is_left_out(after):
     assert open_to_canada(found.text, found.above) is True
 
 
+@pytest.mark.parametrize("inside", ["<aside>Apply now</aside>", "<div><form>Apply</form></div>"])
+def test_a_form_or_sidebar_inside_the_posting_does_not_end_it(inside):
+    found = _find_on(f"<main><p>{FULL}</p>{inside}<p>Must live in the U.S.</p></main><footer>Site</footer>")
+    assert found.text.endswith("Must live in the U.S.")
+
+
 def test_a_page_wrapped_in_one_form_is_kept_whole():
     found = _find_on(f"<form><p>{FULL}</p><p>Must live in the U.S.</p></form>")
     assert found.text.endswith("Must live in the U.S.")
