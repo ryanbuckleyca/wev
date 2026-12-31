@@ -139,6 +139,8 @@ class BaseScraper:
         self.browser = None
         self.context = None
         self.page = None
+        # Visible browser only: the one tab every job is opened in (see _new_job_page).
+        self._job_tab = None
         self._headless = True
         # Set when the person skips a check: stop this source, keeping what it has.
         self._skip_human_checks = False
@@ -690,10 +692,7 @@ class BaseScraper:
                 scraper_log(f"Notice: Error processing job {i + 1}: {e}")
             finally:
                 if job_page:
-                    try:
-                        job_page.close()
-                    except Exception:
-                        pass
+                    self._close_page_safely(job_page)
         return newly_scraped, newly_skipped, already_seen_this_run
 
     def _listings_site_for_log(self) -> str:
@@ -1053,6 +1052,7 @@ class BaseScraper:
         # Always null the page references as they are tied to context/browser
         self.page = None
         self.listings_page = None
+        self._job_tab = None
 
         if errors:
             raise errors[0]
@@ -1102,7 +1102,28 @@ class BaseScraper:
                 raise e
             return False
 
+    def _new_job_page(self):
+        """Return the page to open a job in.
+
+        On macOS a visible browser takes the keyboard focus each time it opens a
+        tab, so there every job reuses one tab. Headless, each job gets its own.
+        """
+        assert self.context is not None
+        if self._headless:
+            return self.context.new_page()
+        if self._job_tab is None or self._job_tab.is_closed():
+            self._job_tab = self.context.new_page()
+        return self._job_tab
+
     def _close_page_safely(self, page):
+        """Close a job page, or blank it if it is the shared job tab."""
+        if page is not None and page is self._job_tab:
+            try:
+                # Blank it so nothing from this job is left when the next one loads.
+                page.goto("about:blank")
+                return
+            except Exception:
+                self._job_tab = None
         try:
             page.close()
         except Exception:
@@ -1110,15 +1131,14 @@ class BaseScraper:
 
     def safe_open_job_page(self, job_url, wait_selector=None, timeout=10000, max_retries=3):
         """Open a job page and wait for selector. Returns (page, success).
-        On success, caller is responsible for closing the page.
+        On success, caller is responsible for closing the page (_close_page_safely).
         On failure, the page is always closed before returning (None, False)."""
         full_url = job_url if job_url.startswith("http") else self.build_full_url(job_url)
 
         for attempt in range(1, max_retries + 1):
             job_page = None
             try:
-                assert self.context is not None
-                job_page = self.context.new_page()
+                job_page = self._new_job_page()
                 job_page.goto(full_url, wait_until="domcontentloaded")
 
                 if wait_selector and not self.safe_wait_for_selector(job_page, wait_selector, timeout):
