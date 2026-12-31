@@ -116,7 +116,9 @@ def _without_surroundings(teaser: str, page: ValuesPage, text: str) -> str:
     for own, with_rest in containers_innermost_first(page.html):
         if len(own) > 2 * len(teaser) and beginning in "".join(_words(own)):
             found = _posting_on_page(teaser, with_rest)
-            return found[0] if found else text
+            # Another job further down can have the same opening lines.
+            if found and text.startswith(found[0]):
+                return found[0]
     return text
 
 

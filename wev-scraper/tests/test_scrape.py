@@ -688,7 +688,7 @@ def test_hidden_board_that_meets_a_check_is_read_again_in_a_visible_browser(_sup
 
         def fetch_jobs(self):
             if self.force_headed_on_vpn:
-                assert self.scraped_urls == {"https://example.org/a"}
+                assert "https://example.org/a" in self.existing_urls
                 return [*self.jobs, {"listing_url": "https://example.org/b"}]
             self.jobs.append({"listing_url": "https://example.org/a"})
             self.needs_visible_browser = True

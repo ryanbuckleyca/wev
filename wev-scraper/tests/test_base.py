@@ -1051,3 +1051,27 @@ def test_shared_job_tab_is_replaced_once_closed(tab_scraper):
     second.close()
     scraper._close_page_safely(second)
     assert not scraper._new_job_page().is_closed()
+
+
+def test_jobs_read_before_a_check_do_not_look_like_the_same_page_again(monkeypatch):
+    """A job pinned on every page, and the rest read before the check: keep turning pages."""
+    monkeypatch.delenv("SHOULD_OVERRIDE_EXISTING", raising=False)
+    monkeypatch.delenv("COMPARE_ONLY", raising=False)
+    pages = [["a", "b"], ["a", "c"], ["a", "d"], ["a", "e"]]
+    scraper = StubScraper(make_source())
+    scraper.jobs = [{"listing_url": f"https://example.org/{j}"} for j in "abcd"]
+    scraper.existing_urls = {job["listing_url"] for job in scraper.jobs}
+    opened = []
+    at = iter(pages)
+    monkeypatch.setattr(scraper, "start_browser", lambda headless=True: MagicMock(url="https://example.org/jobs"))
+    monkeypatch.setattr(scraper, "open_listings_page", lambda page: None)
+    monkeypatch.setattr(scraper, "setup_pagination", lambda page: None)
+    monkeypatch.setattr(scraper, "_run_layout_preflight", lambda items: None)
+    monkeypatch.setattr(scraper, "get_listing_items", lambda page: next(at))
+    monkeypatch.setattr(scraper, "get_job_url", lambda item: f"https://example.org/{item}")
+    monkeypatch.setattr(scraper, "get_listing_data", lambda item: {})
+    monkeypatch.setattr(scraper, "has_next_page", lambda page: "https://example.org/e" not in opened)
+    monkeypatch.setattr(scraper, "go_next_page", lambda page: None)
+    monkeypatch.setattr(scraper, "safe_open_job_page", lambda url, **k: (opened.append(url), (None, False))[1])
+    scraper.fetch_jobs()
+    assert opened == ["https://example.org/e"]

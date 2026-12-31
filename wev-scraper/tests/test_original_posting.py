@@ -320,6 +320,13 @@ def test_what_the_site_shows_after_the_posting_is_left_out(after):
     assert open_to_canada(found.text, found.above) is True
 
 
+def test_another_job_below_with_the_same_opening_is_not_used():
+    found = _find_on(
+        f"<div><p>{FULL}</p><p>Vancouver</p></div><div><p>{FULL}</p><p>Seattle</p></div><footer>Site</footer>"
+    )
+    assert found.text.split("Seattle")[0].rstrip().find("Vancouver") > 0
+
+
 @pytest.mark.parametrize("inside", ["<aside>Apply now</aside>", "<div><form>Apply</form></div>"])
 def test_a_form_or_sidebar_inside_the_posting_does_not_end_it(inside):
     found = _find_on(f"<main><p>{FULL}</p>{inside}<p>Must live in the U.S.</p></main><footer>Site</footer>")
