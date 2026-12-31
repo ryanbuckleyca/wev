@@ -626,7 +626,8 @@ def test_main_names_both_failures_when_archive_and_scrape_fail(mock_orch_class, 
 
 
 def test_ctrl_c_ends_a_scrape_that_is_using_the_browser(tmp_path):
-    """The browser library swallows KeyboardInterrupt; the scrape used to run on forever."""
+    """Closing the browser after KeyboardInterrupt never returns: the scrape spun on
+    at full CPU after its terminal had moved on."""
     import signal
     import subprocess
     import sys
@@ -635,14 +636,23 @@ def test_ctrl_c_ends_a_scrape_that_is_using_the_browser(tmp_path):
     root = Path(__file__).resolve().parents[1]
     script = tmp_path / "wait_in_browser.py"
     script.write_text(
-        "import signal, sys\n"
-        f"sys.path.insert(0, {str(root)!r})\n"
-        "import scrape\n"
-        "from playwright.sync_api import sync_playwright\n"
-        "signal.signal(signal.SIGINT, scrape._stop_now)\n"
-        "page = sync_playwright().start().chromium.launch().new_page()\n"
-        "print('ready', flush=True)\n"
-        "page.wait_for_timeout(60_000)\n",
+        f"""
+import signal, sys
+sys.path.insert(0, {str(root)!r})
+import scrape
+from scrapers.base import BaseScraper
+
+class Waiting(BaseScraper):
+    def open_listings_page(self, page):
+        print("ready", flush=True)
+        page.wait_for_timeout(60_000)
+
+    def upload_error_screenshot_from_page(self, *args, **kwargs):
+        pass
+
+signal.signal(signal.SIGINT, scrape._stop_now)
+Waiting({{"name": "Test", "url": "https://example.org"}}).fetch_jobs()
+""",
         encoding="utf-8",
     )
     process = subprocess.Popen(

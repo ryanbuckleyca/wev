@@ -384,9 +384,43 @@ def test_job_page_showing_a_check_waits_too(page, monkeypatch):
         return ""
 
     with patch("builtins.input", side_effect=complete) as asked:
-        opened, ok = scraper.safe_open_job_page("https://example.org/job", "article")
+        opened, ok = scraper.safe_open_job_page("https://example.org/job", "article", timeout=300)
     assert ok and opened is page
     asked.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<title>Job</title><article>Apply <label>Verify you are human</label></article>",
+        "<title>Cloudflare specialist</title><article>Job</article>",
+        "<title>Just a moment...</title><script>setTimeout(() => {"
+        "document.title = 'Job'; document.body.innerHTML = '<article>Job</article>'}, 300)</script>",
+    ],
+    ids=["mentions a check", "title names cloudflare", "clears by itself"],
+)
+def test_job_page_that_opens_is_never_treated_as_a_check(page, monkeypatch, html):
+    scraper = _human_check_scraper(monkeypatch)
+    scraper.context = MagicMock(new_page=lambda: page)
+    monkeypatch.setattr(page, "goto", lambda *a, **k: page.set_content(html))
+    with patch("builtins.input") as asked:
+        _, ok = scraper.safe_open_job_page("https://example.org/job", "article", timeout=3000)
+    assert ok
+    asked.assert_not_called()
+
+
+def test_skipping_on_a_job_page_stops_the_source_without_retrying(monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    blocked = MagicMock(url="https://example.org/job")
+    blocked.title.return_value = "Just a moment..."
+    blocked.content.return_value = CHALLENGE
+    scraper.context = MagicMock()
+    scraper.context.new_page.return_value = blocked
+    monkeypatch.setattr(scraper, "safe_wait_for_selector", lambda *a, **k: False)
+    with patch("builtins.input", return_value="s"):
+        assert scraper.safe_open_job_page("https://example.org/job", "article") == (None, False)
+    assert scraper.context.new_page.call_count == 1
+    assert scraper.should_quit_list is True
 
 
 def test_browser_for_a_human_check_sends_its_own_identity(monkeypatch):

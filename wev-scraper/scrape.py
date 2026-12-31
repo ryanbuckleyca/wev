@@ -767,10 +767,13 @@ def run_headcount_canada_download() -> int:
 
 
 def _stop_now(_signum, _frame):
-    """Ctrl-C: exit at once. The browser library swallows KeyboardInterrupt, which
-    left the scrape running with no terminal after its parent had stopped."""
-    print("\nStopped. Jobs already saved are kept.", flush=True)
-    os._exit(130)
+    """Ctrl-C: exit at once. Closing the browser after a KeyboardInterrupt never
+    returns, which left a stopped scrape running in the background at full CPU."""
+    try:
+        # Not print(): it fails if Ctrl-C lands in the middle of another print.
+        os.write(1, b"\nStopped. Jobs already saved are kept.\n")
+    finally:
+        os._exit(130)
 
 
 def main():

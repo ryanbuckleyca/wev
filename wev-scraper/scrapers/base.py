@@ -135,7 +135,7 @@ class BaseScraper:
         self.page = None
         self._headless = True
         self._using_real_chrome = False
-        # Set when the person skips a check: stop asking for this source.
+        # Set when the person skips a check: stop this source, keeping what it has.
         self._skip_human_checks = False
         # Optional pagination variables (not all sites need these)
         self.listings_page = None
@@ -199,6 +199,8 @@ class BaseScraper:
 
                 if is_403:
                     scraper_log("❌ 403 — skipping retries")
+                    raise
+                if self._skip_human_checks:
                     raise
 
                 if attempt < max_retries:
@@ -313,6 +315,7 @@ class BaseScraper:
             return False
         if answer.strip().lower() == "s":
             self._skip_human_checks = True
+            self.should_quit_list = True
             return False
 
         for state, timeout in (("domcontentloaded", 15_000), ("networkidle", 5_000)):
@@ -948,7 +951,8 @@ class BaseScraper:
             extra_http_headers=base_headers,
             **optional_kwargs,
         )
-        if use_stealth:
+        # Not in a window where a person completes a check: it reports another platform.
+        if use_stealth and not (self._opens_for_human_check() and not headless):
             _get_stealth().apply_stealth_sync(self.context)
         assert self.context is not None
         self.page = self.context.new_page()
@@ -1098,10 +1102,13 @@ class BaseScraper:
                 assert self.context is not None
                 job_page = self.context.new_page()
                 job_page.goto(full_url, wait_until="domcontentloaded")
-                self._check_for_challenge(job_page)
 
                 if wait_selector and not self.safe_wait_for_selector(job_page, wait_selector, timeout):
-                    raise Exception(f"Selector '{wait_selector}' not found")
+                    # Only now: some checks clear by themselves, and a real posting
+                    # can mention one (an application form's captcha label).
+                    self._check_for_challenge(job_page)
+                    if not self.safe_wait_for_selector(job_page, wait_selector, timeout):
+                        raise Exception(f"Selector '{wait_selector}' not found")
 
                 self.wait_for_job_page_ready(job_page, timeout)
 
@@ -1121,6 +1128,8 @@ class BaseScraper:
                     except Exception:
                         pass
                 self._close_page_safely(job_page)
+                if self._skip_human_checks:
+                    return (None, False)
                 if attempt < max_retries:
                     time.sleep(attempt)
                 else:
