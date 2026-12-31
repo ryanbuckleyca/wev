@@ -42,6 +42,15 @@ _TITLE_STOP_WORDS = frozenset({"and", "or", "the", "of", "for", "a", "an", "to",
                                "et", "ou", "de", "du", "des", "la", "le", "les"})
 
 
+_LEVEL_RE = re.compile(r"\b(?:\d{1,2}|i{1,3}|iv|v)\b")
+_H1_RE = re.compile(r"(?is)<h1\b[^>]*>(.*?)</h1>")
+# A line that goes on: the next starts in lower case, or this one ends mid-phrase.
+_WRAP_RE = re.compile(
+    r"(?<![.!?:;\n])[ \t]*\n[ \t]*(?=[a-zà-ÿ])"
+    r"|(?:(?<=\s(?:in|of|to|at))|(?<=\sthe))[ \t]*\n[ \t]*(?=\w)"
+)
+
+
 @dataclass(frozen=True)
 class LinkedDescription:
     text: str
@@ -93,16 +102,32 @@ def page_html(url: str) -> str:
     return file.text if file else ""
 
 
-def _main_text(url: str, html: str) -> str:
-    """The page's text without its menus and footer."""
+def _job_section(html: str, title: str | None) -> tuple[str, str]:
+    """(the part of the page about the job *title*, its heading). A page can
+    give each job its own <h1>; the other jobs' duties and pay are left out."""
     main = re.search(r"(?is)<main\b.*?</main>", html)
     body = main.group() if main else html
+    heads = list(_H1_RE.finditer(body))
+    ours = [names_job(LinkedDescription("", _plain(h[1])), title) for h in heads]
+    if True in ours:
+        first = ours.index(True)
+        # The same heading can come twice (one for phones).
+        end = next((h.start() for h, mine in zip(heads[first:], ours[first:], strict=True) if not mine), None)
+        return body[heads[first].start():end], _plain(heads[first][1])
+    headings = _H1_RE.findall(html) or re.findall(r"(?is)<title\b[^>]*>(.*?)</title>", html)[:1]
+    # Several headings that each name something else are not this job together.
+    return body, _plain(headings[0]) if headings else ""
+
+
+def _main_text(url: str, body: str) -> str:
+    """The text of a page, or part of one, without its menus and footer."""
     body = re.sub(r"(?is)<(nav|footer|form|aside)\b.*?</\1>", " ", body)
     return html_to_page(url, body).text.replace("**", "")
 
 
-def read_description(url: str) -> LinkedDescription | None:
-    """A linked page or PDF, or None when it cannot be read."""
+def read_description(url: str, title: str | None) -> LinkedDescription | None:
+    """A linked page's part about the job *title*, or a PDF; None when it
+    cannot be read. Check it with ``names_job`` before using it."""
     file = fetch_public_file(
         url, types=("html", "pdf", "octet-stream"), max_bytes=MAX_ATTACHMENT_BYTES
     )
@@ -113,9 +138,8 @@ def read_description(url: str) -> LinkedDescription | None:
         return LinkedDescription(text, text[:_PDF_HEADING_CHARS]) if text else None
     if "html" not in file.content_type:
         return None
-    html = file.text
-    headings = re.findall(r"(?is)<h1\b[^>]*>(.*?)</h1>", html) or re.findall(r"(?is)<title\b[^>]*>(.*?)</title>", html)[:1]
-    return LinkedDescription(_main_text(file.url, html), _plain(" ".join(headings)))
+    section, heading = _job_section(file.text, title)
+    return LinkedDescription(_main_text(file.url, section), heading)
 
 
 def names_job(linked: LinkedDescription, title: str | None) -> bool:
@@ -126,13 +150,22 @@ def names_job(linked: LinkedDescription, title: str | None) -> bool:
 
     # "(MAT leave)", "(6 positions)" are the board's own notes.
     title = re.sub(r"\([^)]*\)?", " ", title or "").strip().lower()
-    wanted = words(title)
-    if not wanted or not wanted <= words(linked.heading):
+    heading = linked.heading.lower()
+    # "Planner 1" is not "Planner 2"; a heading may leave the level out.
+    level, heading_levels = set(_LEVEL_RE.findall(title)), set(_LEVEL_RE.findall(heading))
+    if level and heading_levels and not level <= heading_levels:
         return False
-    # "Senior Program Manager" is not "Program Manager".
-    first = re.escape(re.findall(r"\w+", title)[0])
-    named = re.findall(rf"(\b{_RANKS}\W{{1,3}})?\b{first}\b", linked.heading.lower())
-    return not all(named)
+    wanted = words(title) - level
+    if not wanted or not wanted <= words(heading):
+        return False
+    # "Senior Program Manager" is not "Program Manager". The heading can word the
+    # title differently ("&", "and"); then its first word is looked at.
+    title_words = [re.escape(w) for w in re.findall(r"\w+", title)]
+    for phrase in (r"\W+".join(title_words), title_words[0]):
+        named = re.findall(rf"(\b{_RANKS}\W{{1,3}})?\b{phrase}\b", heading)
+        if named:
+            return not all(named)
+    return False
 
 
 def _new_lines(description: str, linked: str) -> str:
@@ -144,7 +177,8 @@ def _new_lines(description: str, linked: str) -> str:
     have = re.findall(r"\w+", _plain(description).lower())
     have_runs = {size: {tuple(have[i:i + size]) for i in range(len(have) - size + 1)} for size in range(1, 6)}
     kept = []
-    for line in linked.splitlines():
+    # A PDF breaks a sentence over several lines; compare and add it whole.
+    for line in _WRAP_RE.sub(" ", linked).splitlines():
         words = re.findall(r"\w+", line.lower())
         # One changed word can matter ("work in Canada" / "work in the US").
         if any(run not in have_runs[len(run)] for run in runs(words)):
@@ -165,7 +199,7 @@ def add_full_description(job: dict | None, links: list[str] | None = None) -> di
         return job
     links = full_description_links(description, job.get("listing_url") or "") or links or []
     for url in links[:MAX_LINKS_TRIED]:
-        linked = read_description(url)
+        linked = read_description(url, job.get("job_title"))
         if linked is None or not names_job(linked, job.get("job_title")):
             scraper_log(f"\tFull job description not used (unreadable, or not about this job): {url}")
             continue

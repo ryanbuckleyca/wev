@@ -123,6 +123,29 @@ def test_a_changed_or_short_requirement_is_added(monkeypatch):
     assert review_hold_reason(job) == HOLD_US_WORK_AUTHORIZATION
 
 
+def test_a_requirement_wrapped_over_two_lines_is_added(monkeypatch):
+    whole = (f"{FULL} Our partners work in the US. Applicants must be legally authorized to work in Canada. "
+             f"Full job description: {URL}")
+    for wrapped in ("work in\nthe US.", "work in the\nUS."):
+        _serve(monkeypatch, f"{FULL}\nApplicants must be legally authorized to {wrapped}\nBenefits: dental")
+        job = _add(whole)
+        assert "authorized to work in the US. Benefits: dental" in job["description"]
+        assert review_hold_reason(job) == HOLD_US_WORK_AUTHORIZATION
+
+
+@pytest.mark.parametrize("before", ["", "<h1>Our Charity</h1>", "<h1>Program Lead</h1>"])
+def test_only_this_jobs_part_of_a_page_is_added(monkeypatch, before):
+    _serve(monkeypatch, f"<main>{before}<h1>Program Lead</h1><p>{FULL}</p>"
+                        "<h1>Driver</h1><p>Drives buses for $25/hour.</p></main>", "text/html")
+    text = _add()["description"]
+    assert "Duties include" in text and "$25" not in text
+
+
+def test_two_headings_do_not_add_up_to_this_job(monkeypatch):
+    _serve(monkeypatch, f"<h1>Program Officer</h1><h1>Team Lead</h1>{FULL}", "text/html")
+    assert _add()["description"] == SUMMARY
+
+
 def test_a_cut_off_posting_or_no_job_is_left_alone(monkeypatch):
     asked = _serve(monkeypatch, FULL)
     assert _add(f"{SUMMARY} …")["description"] == f"{SUMMARY} …"
@@ -138,6 +161,12 @@ def test_a_cut_off_posting_or_no_job_is_left_alone(monkeypatch):
     ("Senior Program Manager", "Program Manager", False),
     ("Senior Program Manager", "Senior Program Manager", True),
     ("Program Manager. Reports to: Senior Program Manager", "Program Manager", True),
+    ("Senior Program Manager Reports to: Program Director", "Program Manager", False),
+    ("Finance and Program Manager", "Finance & Program Manager", True),
+    ("Planner 2", "Planner 1", False),
+    ("Technician II", "Technician I", False),
+    ("Technician II", "Technician II", True),
+    ("Planner", "Planner 1", True),
 ])
 def test_names_job(heading, title, expected):
     assert names_job(LinkedDescription("text", heading), title) is expected
@@ -177,6 +206,13 @@ def test_scraper_finds_links_its_text_has_lost():
     ("You have the right to work with us in Canada.", False),
     ("Applicants must be authorized to work in the United States and Canada.", True),
     ("Applicants must be authorized to work in the United States and/or Canada.", False),
+    ("Applicants must be eligible to work in the United States or in Canada.", False),
+    ("Applicants must be authorized to work in the U.S. (or Canada).", False),
+    ("Applicants must be authorized to work in Canada and the United States.", True),
+    ("Applicants must be authorized to work in Canada or the United States.", False),
+    ("U.S. work authorization is required.", True),
+    ("Applicants must have US work authorization.", True),
+    ("Tell us about your work authorization.", False),
 ])
 def test_us_work_authorization_is_held(text, expected):
     posting = text + " Duties of the role include planning and reporting." * 5

@@ -123,7 +123,7 @@ def _linked_from_careers_page(page: ValuesPage, title: str) -> OriginalPosting |
         return None
     found = []
     for link in links:
-        linked = read_description(link)
+        linked = read_description(link, title)
         if linked and names_job(linked, title):
             found.append(OriginalPosting(link, linked.text[:MAX_POSTING_CHARS], above=page.text))
     return found[0] if len(found) == 1 else None
