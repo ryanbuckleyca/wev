@@ -656,7 +656,13 @@ Waiting({{"name": "Test", "url": "https://example.org"}}).fetch_jobs()
         encoding="utf-8",
     )
     process = subprocess.Popen(
-        [sys.executable, str(script)], cwd=root, stdout=subprocess.PIPE, text=True, start_new_session=True
+        [sys.executable, str(script)],
+        cwd=root,
+        # Hidden, whatever other tests set: CI has no screen.
+        env={k: v for k, v in os.environ.items() if k not in ("SCRAPER_HEADED", "SCRAPER_VPN_MODE")},
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
     )
     try:
         assert any(line.strip() == "ready" for line in process.stdout)
