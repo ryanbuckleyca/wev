@@ -28,6 +28,8 @@ PageFetcher = Callable[[str], ValuesPage | None]
 # One job reads at most this many pages, and starts none after this many seconds.
 MAX_PAGES = 8
 MAX_SECONDS = 60
+# The most one page counts for: longer means a person was completing its check.
+MAX_SECONDS_A_PAGE = 30
 MAX_DESCRIPTION_LINKS = 5
 # A page is the same posting when it holds nearly every run of this many words
 # of the teaser. Sister jobs share whole sentences and differ in a place name.
@@ -79,25 +81,42 @@ def _posting_on_page(teaser: str, page_text: str) -> tuple[str, str] | None:
     wanted, cut_word = wanted[:-1], wanted[-1] if wanted else ""
     if len(wanted) < _MATCH_WORDS:
         return None
-    runs = [tuple(wanted[i:i + _MATCH_WORDS]) for i in range(len(wanted) - _MATCH_WORDS + 1)]
-    found = list(re.finditer(r"\w+", page_text))
-    words = [m.group().lower() for m in found]
-    at: dict[tuple[str, ...], int] = {}
-    for i in range(len(words) - _MATCH_WORDS + 1):
-        at.setdefault(tuple(words[i:i + _MATCH_WORDS]), i)
-    matched = [n for n, run in enumerate(runs) if run in at]
+    runs = ["".join(wanted[i:i + _MATCH_WORDS]) for i in range(len(wanted) - _MATCH_WORDS + 1)]
+    # Compare letters and digits only: a page can lose the space between two
+    # words ("RegionalCampaign").
+    letters: list[str] = []
+    positions: list[int] = []  # where each letter is in page_text
+    for word in re.finditer(r"\w+", page_text):
+        for offset, char in enumerate(word.group()):
+            for lowered in char.lower():
+                letters.append(lowered)
+                positions.append(word.start() + offset)
+    page_letters = "".join(letters)
+    at = [page_letters.find(run) for run in runs]
     # A place named near either end breaks only a run or two, so both ends count.
-    if len(matched) < _MATCH_SHARE * len(runs) or runs[0] not in at or runs[-1] not in at:
+    if sum(i >= 0 for i in at) < _MATCH_SHARE * len(runs) or at[0] < 0 or at[-1] < 0:
         return None
     # The page may show the same opening lines, then other jobs.
-    after = at[runs[-1]] + _MATCH_WORDS
-    if after < len(words) and not words[after].startswith(cut_word):
+    after = at[-1] + len(runs[-1])
+    if after < len(page_letters) and not page_letters.startswith(cut_word, after):
         return None
-    end = found[after - 1].end()
+    end = positions[after - 1] + 1
     if re.match(r"\W*(?:\w+\W*?)?(?:…|\.\.\.)", page_text[end:end + 60]):
         return None
-    begin = found[max(0, at[runs[matched[0]]] - matched[0])].start()
+    begin = positions[at[0]]
     return page_text[begin:].strip(), page_text[:begin]
+
+
+def _without_surroundings(teaser: str, page: ValuesPage, text: str) -> str:
+    """*text* up to the form, menu, sidebar or footer that follows the posting.
+
+    A site's sidebar can name the United States on every page, which would say
+    nothing about this job."""
+    for section in page.sections:
+        found = _posting_on_page(teaser, section)
+        if found and len(found[0]) > 2 * len(teaser):
+            return found[0]
+    return text
 
 
 def _next_links(page: ValuesPage, title: str, employer_host: str) -> tuple[list[str], list[str]]:
@@ -145,7 +164,8 @@ def find_original_posting(
 ) -> OriginalPosting | None:
     """The full posting *teaser* was cut from, or None when it cannot be found.
 
-    A site that refuses automated visitors is left alone; the next place is tried.
+    A site that refuses automated visitors is left alone unless a person can
+    complete its check (see ``utils.human_check``); then the next place is tried.
     """
     teaser_text = posting_text(teaser)
     employer_host = _host(website or "")
@@ -153,15 +173,17 @@ def find_original_posting(
     queue = [u for u in (apply_url, website, home) if u]
     seen: set[str] = set()
     pages = 0
-    deadline = time.monotonic() + MAX_SECONDS
-    while queue and pages < MAX_PAGES and time.monotonic() < deadline:
+    spent = 0.0
+    while queue and pages < MAX_PAGES and spent < MAX_SECONDS:
         url = queue.pop(0)
         key = url.split("#", 1)[0].rstrip("/")
         if key in seen:
             continue
         seen.add(key)
         pages += 1
+        started = time.monotonic()
         page = fetch(url)
+        spent += min(time.monotonic() - started, MAX_SECONDS_A_PAGE)
         if page is None:
             continue
         text, above = _posting_on_page(teaser_text, page.text) or (None, "")
@@ -169,7 +191,7 @@ def find_original_posting(
         # link itself must be this job's.
         if text and _title_match(title, page.url) >= 0.6 and not is_cut_off(text) \
                 and len(text) > 2 * len(teaser_text):
-            return OriginalPosting(page.url, text, above)
+            return OriginalPosting(page.url, _without_surroundings(teaser_text, page, text), above)
         if text:
             # A page listing several jobs may link to this one's full description.
             linked = _linked_from_careers_page(page, title)

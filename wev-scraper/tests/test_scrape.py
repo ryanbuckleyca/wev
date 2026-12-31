@@ -671,3 +671,30 @@ Waiting({{"name": "Test", "url": "https://example.org"}}).fetch_jobs()
     finally:
         if process.poll() is None:
             process.kill()
+
+
+@patch("scrape.supabase")
+def test_hidden_board_that_meets_a_check_is_read_again_in_a_visible_browser(_supabase):
+    made = []
+
+    class Board:
+        force_headed_on_vpn = False
+        needs_visible_browser = False
+
+        def __init__(self, _source):
+            made.append(self)
+            self.close_browser = MagicMock()
+
+        def fetch_jobs(self):
+            if self.force_headed_on_vpn:
+                return [{"job_title": "Read"}]
+            self.needs_visible_browser = True
+            raise Exception("Cloudflare challenge page detected")
+
+    orchestrator = ScraperOrchestrator(dry_run=True)
+    with patch("scrape.get_scraper_class", return_value=Board), \
+            patch.object(orchestrator, "_save_or_compare_jobs", return_value={}) as saved:
+        assert orchestrator._process_single_source({"id": "s1", "name": "Board"}) is False
+    assert len(made) == 2
+    made[0].close_browser.assert_called_once()
+    assert saved.call_args.args[0] == [{"job_title": "Read"}]

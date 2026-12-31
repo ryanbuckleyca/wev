@@ -394,7 +394,17 @@ class ScraperOrchestrator:
             scraper.existing_urls = self.existing_urls
 
             with person_reads_checks(self.human_check.read):
-                jobs = scraper.fetch_jobs()
+                try:
+                    jobs = scraper.fetch_jobs()
+                except Exception:
+                    if not getattr(scraper, "needs_visible_browser", False):
+                        raise
+                    _log(f"🧑 {source_name} shows a human check. Reading it again in a visible browser.")
+                    self._cleanup_scraper(scraper)
+                    scraper = scraper_class(source)
+                    scraper.existing_urls = self.existing_urls
+                    scraper.force_headed_on_vpn = True
+                    jobs = scraper.fetch_jobs()
             _log(
                 f"Found {len(jobs)} jobs on "
                 f"{listings_base_for_log(source.get('url'))}"
@@ -716,7 +726,7 @@ def parse_args():
     parser.add_argument("--provider", help="Force specific LLM provider")
     parser.add_argument("--max-jobs", type=int, help="Limit jobs per source")
     parser.add_argument("--headed", action="store_true", help="Show browser window (for debugging)")
-    parser.add_argument("--vpn", action="store_true", help="Open boards that often show a bot check, and original postings behind one, in a visible browser, and wait while you complete it")
+    parser.add_argument("--vpn", action="store_true", help="Show every bot check in a visible browser, and wait while you complete it")
     parser.add_argument(
         "--slug",
         "--source",

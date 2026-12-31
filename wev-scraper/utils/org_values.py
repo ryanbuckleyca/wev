@@ -124,6 +124,8 @@ class ValuesPage:
     links: tuple[str, ...] = ()  # absolute hrefs; only set by the direct fetcher
     lang: str | None = None  # <html lang>, two letters; direct fetcher only
     alternates: tuple[tuple[str, str], ...] = ()  # (lang, url) other-language versions
+    # The text split where a form, menu, sidebar or footer begins or ends; direct fetcher only.
+    sections: tuple[str, ...] = ()
 
 
 @dataclass
@@ -1025,6 +1027,8 @@ _BLOCK_TAGS = {
 
 
 _BOLD_TAGS = {"strong", "b"}
+# What sites put around a page's own text.
+_SURROUNDING_TAGS = {"form", "nav", "aside", "footer"}
 _LANG_SWITCH_TEXT = {
     "en": {"en", "eng", "english", "anglais"},
     "fr": {"fr", "fra", "français", "francais", "french"},
@@ -1035,6 +1039,7 @@ class _TextAndLinks(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
+        self.section_starts: list[int] = [0]  # indexes into parts
         self.links: list[str] = []
         self.lang: str | None = None
         self.alternates: list[tuple[str, str]] = []  # (lang, href)
@@ -1048,6 +1053,8 @@ class _TextAndLinks(HTMLParser):
             self.lang = a["lang"][:2].lower()
         if tag == "link" and (a.get("rel") or "").lower() == "alternate" and a.get("hreflang") and a.get("href"):
             self.alternates.append((a["hreflang"][:2].lower(), a["href"]))
+        if tag in _SURROUNDING_TAGS:
+            self.section_starts.append(len(self.parts))
         if tag in _SKIP_TAGS:
             self._skip += 1
         elif tag in _BLOCK_TAGS:
@@ -1062,6 +1069,8 @@ class _TextAndLinks(HTMLParser):
                 self._anchor_text = []
 
     def handle_endtag(self, tag):
+        if tag in _SURROUNDING_TAGS:
+            self.section_starts.append(len(self.parts))
         if tag in _SKIP_TAGS:
             self._skip = max(0, self._skip - 1)
         elif tag in _BLOCK_TAGS:
@@ -1083,6 +1092,12 @@ class _TextAndLinks(HTMLParser):
             self.parts.append(data)
 
 
+def _tidy_text(parts: list[str]) -> str:
+    text = re.sub(r"[ \t\r\f\v\u00a0]+", " ", "".join(parts))
+    text = re.sub(r"\*\*[ \t]*\*\*", "", text)  # empty or adjacent bold runs on one line
+    return re.sub(r"\s*\n\s*", "\n", text).strip()
+
+
 def html_to_page(url: str, html: str) -> ValuesPage:
     """Visible text (one block per line, bold as **…**), links, language and
     other-language versions of an HTML page."""
@@ -1092,9 +1107,9 @@ def html_to_page(url: str, html: str) -> ValuesPage:
         parser.close()
     except Exception:  # pragma: no cover - HTMLParser is lenient
         pass
-    text = re.sub(r"[ \t\r\f\v\u00a0]+", " ", "".join(parser.parts))
-    text = re.sub(r"\*\*[ \t]*\*\*", "", text)  # empty or adjacent bold runs on one line
-    text = re.sub(r"\s*\n\s*", "\n", text).strip()
+    text = _tidy_text(parser.parts)
+    starts = parser.section_starts
+    sections = [_tidy_text(parser.parts[a:b]) for a, b in zip(starts, [*starts[1:], None])]
     links: list[str] = []
     seen_links: set[str] = set()
     for href in parser.links:
@@ -1111,7 +1126,14 @@ def html_to_page(url: str, html: str) -> ValuesPage:
         if absolute.startswith("http") and lang != parser.lang and (lang, absolute) not in seen_alternates:
             seen_alternates.add((lang, absolute))
             alternates.append((lang, absolute))
-    return ValuesPage(url=url, text=text, links=tuple(links), lang=parser.lang, alternates=tuple(alternates))
+    return ValuesPage(
+        url=url,
+        text=text,
+        links=tuple(links),
+        lang=parser.lang,
+        alternates=tuple(alternates),
+        sections=tuple(s for s in sections if s),
+    )
 
 
 _DIRECT_HEADERS = {

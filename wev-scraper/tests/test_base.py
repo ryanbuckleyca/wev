@@ -482,6 +482,39 @@ def test_skipping_during_preflight_opens_no_more_samples(monkeypatch):
     opened.assert_called_once()
 
 
+@pytest.mark.parametrize("pages", [[CHALLENGE], [LISTINGS, CHALLENGE]], ids=["first page", "later page"])
+def test_hidden_board_stops_at_a_check_to_be_read_in_a_visible_browser(monkeypatch, pages):
+    scraper = _source_with_pages(monkeypatch, pages)
+    scraper.force_headed_on_vpn = False
+    scraper._headless = True
+    with patch("builtins.input") as asked, pytest.raises(Exception, match="Cloudflare"):
+        scraper.fetch_jobs()
+    asked.assert_not_called()
+    assert scraper.needs_visible_browser is True
+
+
+def test_hidden_board_stops_when_a_job_page_shows_a_check(monkeypatch):
+    """The page before it was read, but the board isn't reported as finished."""
+    scraper = _source_with_pages(monkeypatch, [LISTINGS])
+    scraper.force_headed_on_vpn = False
+    scraper._headless = True
+    blocked = MagicMock(url="https://example.org/job")
+    blocked.title.return_value = "Just a moment..."
+    blocked.content.return_value = CHALLENGE
+    scraper.context = MagicMock()
+    scraper.context.new_page.return_value = blocked
+    monkeypatch.setattr(scraper, "safe_wait_for_selector", lambda *a, **k: False)
+
+    def open_job(_items):
+        assert scraper.safe_open_job_page("https://example.org/job", "article") == (None, False)
+        return 1, 0, 0
+
+    monkeypatch.setattr(scraper, "_process_listing_items", open_job)
+    with pytest.raises(Exception, match="human check"):
+        scraper.fetch_jobs()
+    assert scraper.context.new_page.call_count == 1
+
+
 def test_window_for_a_human_check_changes_nothing_about_the_browser(monkeypatch):
     scraper = _human_check_scraper(monkeypatch)
     browser = MagicMock()

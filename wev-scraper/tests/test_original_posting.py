@@ -9,7 +9,7 @@ from utils.job_quality import (
     preserve_core_fields_on_empty_scrape,
     review_hold_reason,
 )
-from utils.org_values import ValuesPage
+from utils.org_values import ValuesPage, html_to_page
 from utils.original_posting import MAX_PAGES, find_original_posting, open_to_canada
 
 OPENING = (
@@ -298,3 +298,46 @@ def test_us_wording_on_the_careers_page_still_counts(monkeypatch):
     found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: ("US residents only.\n" + FULL + "Another job. " * 40, [])})
     assert open_to_canada(found.text) is True
     assert open_to_canada(found.text, found.above) is False
+
+
+def _find_on(html, **overrides):
+    page = html_to_page(BOARD, html)
+    args = {"title": TITLE, "teaser": TEASER, "apply_url": BOARD, "website": None, **overrides}
+    return find_original_posting(**args, fetch=lambda _url: page)
+
+
+@pytest.mark.parametrize("after", [
+    "<form><label>Name</label></form><div>Tags: U.S. jobs</div>",
+    "<aside>Tags: U.S. jobs</aside>",
+    "<footer>Jobs across the U.S.</footer>",
+])
+def test_what_the_site_shows_after_the_posting_is_left_out(after):
+    """A sidebar naming the US on every page would hold every job from that site."""
+    found = _find_on(
+        f"<nav>Home</nav><h1>{TITLE}</h1><div><p>{FULL}</p><p>Remote in Canada.</p></div>{after}"
+    )
+    assert found.text.endswith("Remote in Canada.")
+    assert open_to_canada(found.text, found.above) is True
+
+
+def test_a_page_wrapped_in_one_form_is_kept_whole():
+    found = _find_on(f"<form><p>{FULL}</p><p>Must live in the U.S.</p></form>")
+    assert found.text.endswith("Must live in the U.S.")
+
+
+def test_a_place_above_a_menu_still_counts():
+    found = _find_on(f"<p>Location: United States</p><nav>Share</nav><p>{FULL}</p>")
+    assert "United States" in found.above
+
+
+def test_words_the_page_runs_together_still_match():
+    found, _ = _find({BOARD: (FULL.replace("experienced and", "experiencedand"), [])})
+    assert found is not None and found.text.startswith("Example Climate seeks")
+
+
+def test_time_spent_on_a_human_check_does_not_end_the_search(monkeypatch):
+    clock = iter([0, 600, 600, 601])  # ten minutes at the check, then a normal page
+    monkeypatch.setattr("utils.original_posting.time.monotonic", lambda: next(clock))
+    found, read = _find({HOME: (FULL, []), JOB: (FULL, [])}, website=JOB)
+    assert found.url == JOB
+    assert read == [BOARD, JOB]
