@@ -1830,3 +1830,27 @@ def test_find_unprocessed_jobs_selection_rules(monkeypatch):
     by_id = {r["id"]: r for r in rows}
     for job, _needs in unprocessed:
         assert job.get("description") == by_id[job["id"]]["description"]
+
+
+@pytest.mark.parametrize("failure", [None, RuntimeError("db down")])
+def test_jobs_of_newly_sse_employers_are_restored_before_the_job_pass(monkeypatch, failure):
+    """Restored jobs need their skills matched, so they must be in this job pass."""
+    import utils.catch_up as cu
+
+    order = []
+
+    def restore(_supabase):
+        order.append("restore")
+        if failure:
+            raise failure
+        return 1
+
+    monkeypatch.setattr(cu, "find_unprocessed_organizations", lambda: order.append("orgs") or [])
+    monkeypatch.setattr(cu, "maintain_organization_duplicates", lambda **_: order.append("merge") or [])
+    monkeypatch.setattr(cu, "review_parked_organizations", lambda **_: order.append("review") or [])
+    monkeypatch.setattr(cu, "restore_gated_jobs", restore)
+    monkeypatch.setattr(cu, "find_unprocessed_jobs", lambda: order.append("jobs") or [])
+
+    cu.catch_up_unprocessed()
+
+    assert order == ["orgs", "merge", "review", "restore", "jobs"]
