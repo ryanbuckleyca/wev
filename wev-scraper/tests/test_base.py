@@ -295,6 +295,216 @@ def test_resolve_headless_env_other_value_does_not_force(monkeypatch):
     assert scraper._resolve_headless(True) is True
 
 
+# --- human check (--vpn) ---
+
+CHALLENGE = "<html><head><title>Just a moment...</title></head><body></body></html>"
+LISTINGS = "<html><head><title>Jobs</title></head><body>Listings</body></html>"
+
+
+class HumanCheckScraper(BaseScraper):
+    force_headed_on_vpn = True
+
+
+def _human_check_scraper(monkeypatch, *, vpn=True, headless=False, tty=True):
+    monkeypatch.delenv("SCRAPER_HEADED", raising=False)
+    if vpn:
+        monkeypatch.setenv("SCRAPER_VPN_MODE", "1")
+    else:
+        monkeypatch.delenv("SCRAPER_VPN_MODE", raising=False)
+    monkeypatch.setattr("sys.stdin", MagicMock(isatty=lambda: tty))
+    scraper = HumanCheckScraper(make_source(name="Ma Communauté"))
+    scraper._headless = headless
+    return scraper
+
+
+@pytest.mark.parametrize("slug", ["mac", "macb", "csi", "coco"])
+def test_vpn_opens_boards_with_a_bot_check_in_a_visible_browser(slug, monkeypatch):
+    from scrapers.registry import SCRAPER_MAP
+
+    monkeypatch.delenv("SCRAPER_HEADED", raising=False)
+    monkeypatch.delenv("SCRAPER_VPN_MODE", raising=False)
+    scraper = SCRAPER_MAP[slug](make_source())
+    assert scraper._resolve_headless(True) is True
+    monkeypatch.setenv("SCRAPER_VPN_MODE", "1")
+    assert scraper._resolve_headless(True) is False
+
+
+def test_vpn_leaves_other_boards_hidden(monkeypatch):
+    monkeypatch.delenv("SCRAPER_HEADED", raising=False)
+    monkeypatch.setenv("SCRAPER_VPN_MODE", "1")
+    assert StubScraper(make_source())._resolve_headless(True) is True
+
+
+def test_waits_for_the_person_then_continues(page, monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    page.set_content(CHALLENGE)
+
+    def complete(_prompt):
+        page.set_content(LISTINGS)
+        return ""
+
+    with patch("builtins.input", side_effect=complete) as asked:
+        scraper._is_error_page(page)
+    asked.assert_called_once()
+
+
+def test_fails_when_the_check_is_still_showing_after_enter(page, monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    page.set_content(CHALLENGE)
+    with patch("builtins.input", return_value=""), pytest.raises(Exception, match="Cloudflare"):
+        scraper._is_error_page(page)
+
+
+def test_skipping_stops_asking_for_that_source(page, monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    page.set_content(CHALLENGE)
+    with patch("builtins.input", return_value="s") as asked:
+        for _ in range(3):
+            with pytest.raises(Exception, match="Cloudflare"):
+                scraper._is_error_page(page)
+    asked.assert_called_once()
+
+
+@pytest.mark.parametrize("setup", [{"vpn": False}, {"headless": True}, {"tty": False}])
+def test_never_waits_when_no_one_can_complete_the_check(page, monkeypatch, setup):
+    scraper = _human_check_scraper(monkeypatch, **setup)
+    page.set_content(CHALLENGE)
+    with patch("builtins.input") as asked, pytest.raises(Exception, match="Cloudflare"):
+        scraper._is_error_page(page)
+    asked.assert_not_called()
+
+
+def test_job_page_showing_a_check_waits_too(page, monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    scraper.context = MagicMock(new_page=lambda: page)
+    monkeypatch.setattr(page, "goto", lambda *a, **k: page.set_content(CHALLENGE))
+
+    def complete(_prompt):
+        page.set_content("<article>Job</article>")
+        return ""
+
+    with patch("builtins.input", side_effect=complete) as asked:
+        opened, ok = scraper.safe_open_job_page("https://example.org/job", "article", timeout=300)
+    assert ok and opened is page
+    asked.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<title>Job</title><article>Apply <label>Verify you are human</label></article>",
+        "<title>Cloudflare specialist</title><article>Job</article>",
+        "<title>Just a moment...</title><script>setTimeout(() => {"
+        "document.title = 'Job'; document.body.innerHTML = '<article>Job</article>'}, 300)</script>",
+    ],
+    ids=["mentions a check", "title names cloudflare", "clears by itself"],
+)
+def test_job_page_that_opens_is_never_treated_as_a_check(page, monkeypatch, html):
+    scraper = _human_check_scraper(monkeypatch)
+    scraper.context = MagicMock(new_page=lambda: page)
+    monkeypatch.setattr(page, "goto", lambda *a, **k: page.set_content(html))
+    with patch("builtins.input") as asked:
+        _, ok = scraper.safe_open_job_page("https://example.org/job", "article", timeout=3000)
+    assert ok
+    asked.assert_not_called()
+
+
+def test_skipping_on_a_job_page_stops_the_source_without_retrying(monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    blocked = MagicMock(url="https://example.org/job")
+    blocked.title.return_value = "Just a moment..."
+    blocked.content.return_value = CHALLENGE
+    scraper.context = MagicMock()
+    scraper.context.new_page.return_value = blocked
+    monkeypatch.setattr(scraper, "safe_wait_for_selector", lambda *a, **k: False)
+    with patch("builtins.input", return_value="s"):
+        assert scraper.safe_open_job_page("https://example.org/job", "article") == (None, False)
+    assert scraper.context.new_page.call_count == 1
+    assert scraper.should_quit_list is True
+
+
+def _source_with_pages(monkeypatch, pages):
+    """A --vpn board whose listing pages show *pages*, one after the other."""
+    scraper = _human_check_scraper(monkeypatch)
+    scraper.listing_selector = ".item"
+    page = MagicMock(url="https://example.org/jobs")
+    shown = iter(pages)
+    monkeypatch.setattr(scraper, "start_browser", lambda headless=True: page)
+    monkeypatch.setattr(scraper, "close_browser", MagicMock())
+    monkeypatch.setattr(scraper, "upload_error_screenshot_from_page", MagicMock())
+    monkeypatch.setattr(scraper, "_run_layout_preflight", lambda items: None)
+    monkeypatch.setattr(scraper, "setup_pagination", lambda page: None)
+    monkeypatch.setattr(scraper, "has_next_page", lambda page: True)
+
+    def go(*_args, **_kwargs):
+        html = next(shown)
+        page.content.return_value = html
+        page.title.return_value = "Just a moment..." if html == CHALLENGE else "Jobs"
+
+    def read(items):
+        scraper.jobs.append({"job_title": "Read"})
+        return 1, 0, 0
+
+    monkeypatch.setattr(scraper, "_goto_with_networkidle", go)
+    monkeypatch.setattr(scraper, "go_next_page", go)
+    monkeypatch.setattr(scraper, "_process_listing_items", read)
+    return scraper
+
+
+def test_skipping_on_a_later_page_keeps_the_jobs_already_read(monkeypatch):
+    scraper = _source_with_pages(monkeypatch, [LISTINGS, CHALLENGE])
+    with patch("builtins.input", return_value="s") as asked:
+        assert scraper.fetch_jobs() == [{"job_title": "Read"}]
+    asked.assert_called_once()
+    scraper.close_browser.assert_called_once()
+
+
+def test_skipping_before_any_job_is_read_is_reported_as_a_failure(monkeypatch):
+    scraper = _source_with_pages(monkeypatch, [CHALLENGE])
+    with patch("builtins.input", return_value="s"), pytest.raises(Exception, match="Cloudflare"):
+        scraper.fetch_jobs()
+
+
+def test_skipping_during_preflight_opens_no_more_samples(monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    monkeypatch.delenv("SKIP_SCRAPER_PREFLIGHT", raising=False)
+    monkeypatch.setattr(scraper, "get_job_url", lambda item: f"https://example.org/{item}")
+    monkeypatch.setattr(scraper, "get_listing_data", lambda item: {})
+
+    def skip(*_args, **_kwargs):
+        scraper._skip_human_checks = True
+        return None, False
+
+    opened = MagicMock(side_effect=skip)
+    monkeypatch.setattr(scraper, "safe_open_job_page", opened)
+    with pytest.raises(RuntimeError, match="Human check skipped"):
+        scraper._run_layout_preflight(["a", "b", "c"])
+    opened.assert_called_once()
+
+
+def test_window_for_a_human_check_changes_nothing_about_the_browser(monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    browser = MagicMock()
+    monkeypatch.setattr(scraper, "_launch_browser", lambda *a: browser)
+    with patch("playwright.sync_api.sync_playwright"), patch("scrapers.base._get_stealth") as stealth:
+        scraper.start_browser()
+    assert set(browser.new_context.call_args.kwargs) == {"viewport"}
+    stealth.assert_not_called()
+
+
+def test_human_check_can_use_the_persons_own_browser(monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    monkeypatch.setenv("SCRAPER_BROWSER_PATH", "/Applications/Brave")
+    scraper.playwright = MagicMock()
+    size = {"width": 1, "height": 1}
+    launch = scraper.playwright.chromium.launch
+
+    scraper._launch_browser(False, size, True)
+    assert launch.call_args.kwargs["executable_path"] == "/Applications/Brave"
+    scraper._launch_browser(True, size, True)
+    assert "executable_path" not in launch.call_args.kwargs
+
+
 # --- get_job_url board-URL guard ---
 
 

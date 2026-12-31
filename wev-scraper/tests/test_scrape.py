@@ -623,3 +623,51 @@ def test_main_names_both_failures_when_archive_and_scrape_fail(mock_orch_class, 
     assert exc.value.code == PARTIAL_FAILURE_EXIT
     messages = " ".join(str(call.args[0]) for call in log.call_args_list)
     assert "the database scrape also had failures" in messages
+
+
+def test_ctrl_c_ends_a_scrape_that_is_using_the_browser(tmp_path):
+    """Closing the browser after KeyboardInterrupt never returns: the scrape spun on
+    at full CPU after its terminal had moved on."""
+    import signal
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    script = tmp_path / "wait_in_browser.py"
+    script.write_text(
+        f"""
+import signal, sys
+sys.path.insert(0, {str(root)!r})
+import scrape
+from scrapers.base import BaseScraper
+
+class Waiting(BaseScraper):
+    def open_listings_page(self, page):
+        print("ready", flush=True)
+        page.wait_for_timeout(60_000)
+
+    def upload_error_screenshot_from_page(self, *args, **kwargs):
+        pass
+
+signal.signal(signal.SIGINT, scrape._stop_now)
+Waiting({{"name": "Test", "url": "https://example.org"}}).fetch_jobs()
+""",
+        encoding="utf-8",
+    )
+    process = subprocess.Popen(
+        [sys.executable, str(script)],
+        cwd=root,
+        # Hidden, whatever other tests set: CI has no screen.
+        env={k: v for k, v in os.environ.items() if k not in ("SCRAPER_HEADED", "SCRAPER_VPN_MODE")},
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        assert any(line.strip() == "ready" for line in process.stdout)
+        os.killpg(process.pid, signal.SIGINT)
+        assert process.wait(timeout=10) == 130
+    finally:
+        if process.poll() is None:
+            process.kill()
