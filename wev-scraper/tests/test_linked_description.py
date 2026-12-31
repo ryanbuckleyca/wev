@@ -172,9 +172,9 @@ def test_only_this_jobs_part_of_a_page_is_added(monkeypatch, before):
 
 def test_section_headings_stay_with_the_job(monkeypatch):
     _serve(monkeypatch, "<h1>Program Lead</h1>Intro<h1>Key Responsibilities</h1>Runs programs<h1>Salary</h1>$30"
-                        "<h1>Role: Benefits Manager</h1>Other pay is $25", "text/html")
+                        "<h1>Skills and Experience:</h1>Speaks French<h1>Compensation Analyst</h1>Other pay is $25", "text/html")
     text = _add()["description"]
-    assert "Runs programs" in text and "$30" in text and "$25" not in text
+    assert "Runs programs" in text and "$30" in text and "Speaks French" in text and "$25" not in text
 
 
 def test_two_headings_do_not_add_up_to_this_job(monkeypatch):
@@ -211,6 +211,11 @@ def test_a_cut_off_posting_or_no_job_is_left_alone(monkeypatch):
     ("Program Lead\nReports to: Director", "Program Lead", True),
     ("Executive Assistant / Office Manager", "Office Manager", True),
     ("Sr. Program Manager", "Program Manager", False),
+    ("Senior - Program Manager", "Program Manager", False),
+    ("Program Supervisor", "Program Supervisor", True),
+    ("Program Supervisor: Youth", "Program Supervisor", True),
+    ("Superviseur de programme", "Superviseur de programme", True),
+    ("Program Officer\nSupervisor: Program Lead", "Program Lead", False),
 ])
 def test_names_job(heading, title, expected):
     assert names_job(LinkedDescription("text", heading), title) is expected
@@ -258,7 +263,8 @@ def test_scraper_finds_links_its_text_has_lost():
     ("Applicants must have US work authorization.", True),
     ("Tell us about your work authorization.", False),
     ("U.S. work authorization is not required for this role.", False),
-    ("Authorization to work in the US is not required.", False),
+    ("Authorization to work in the US is not required for this Canada-based role.", False),
+    ("US work authorization is not required at the time of application but will be by the start date.", True),
     ("Must be authorized to work in both the US and Canada.", True),
     ("Applicants need work authorization in the United States.", True),
     ("Must be authorized to work in Canada as well as the US.", True),

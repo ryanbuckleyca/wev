@@ -57,7 +57,11 @@ _US_WORK_RE = re.compile(
     rf"|(?<!\w){_US}\s+(?i:(?:work|employment)\s+(?:authori[sz]ation|eligibility|permit|visa))"
     rf"|(?i:\b(?:work|employment)\s+authori[sz]ation\s+(?:in|for)\s+(?:both\s+)?(?:the\s+)?)(?:{_CANADA}{_AND_OR})?{_US}"
 )
-_NOT_NEEDED_RE = re.compile(r"(?i)\s+(?:is|are)\s+not\s+(?:required|needed|necessary)\b")
+# The whole sentence: "not required to apply, but …" can still need it later.
+_NOT_NEEDED_RE = re.compile(
+    r"(?i)\s+(?:is|are)\s+not\s+(?:required|needed|necessary)"
+    r"(?:\s+for\s+this\s+(?:[\w-]+\s+)?(?:role|position|job))?\s*(?:[.;!]|$)"
+)
 
 # A complete posting can end in "…"; a board's cut-off opening is also short.
 _CUT_OFF_MAX_CHARS = 600
