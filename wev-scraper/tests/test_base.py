@@ -953,3 +953,68 @@ def test_close_browser_failure_handling():
     assert scraper.browser is not None
     # Attribute for successful close should be None
     assert scraper.playwright is None
+
+
+# --- one shared job tab in a visible browser ---
+
+@pytest.fixture
+def tab_scraper(browser):
+    """A scraper with its own browser context, told whether the window is visible."""
+    context = browser.new_context()
+
+    def make(*, headless):
+        scraper = BaseScraper(make_source())
+        scraper._headless = headless
+        scraper.context = context
+        return scraper
+
+    yield make
+    context.close()
+
+
+JOB_URLS = [f"data:text/html,<article>Job {n}</article>" for n in (1, 2, 3)]
+
+
+def _open_all(scraper, monkeypatch):
+    """Open each job in turn as the scraper does; return (texts, tabs opened)."""
+    opened = []
+    real_new_page = scraper.context.new_page
+    monkeypatch.setattr(scraper.context, "new_page", lambda: opened.append(1) or real_new_page())
+    monkeypatch.setattr(scraper, "build_full_url", lambda url: url)
+    texts = []
+    for url in JOB_URLS:
+        job_page, ok = scraper.safe_open_job_page(url, "article", timeout=2000)
+        assert ok
+        texts.append(job_page.inner_text("article"))
+        scraper._close_page_safely(job_page)
+    return texts, len(opened)
+
+
+@pytest.mark.parametrize("headless, tabs", [(False, 1), (True, 3)])
+def test_visible_browser_opens_one_tab_for_all_jobs(tab_scraper, monkeypatch, headless, tabs):
+    """Each new tab takes the focus on macOS, so a visible browser reuses one."""
+    scraper = tab_scraper(headless=headless)
+    assert _open_all(scraper, monkeypatch) == (["Job 1", "Job 2", "Job 3"], tabs)
+
+
+def test_shared_job_tab_is_blank_between_jobs(tab_scraper):
+    """A job that fails to load can't be read as the one before it."""
+    scraper = tab_scraper(headless=False)
+    tab = scraper._new_job_page()
+    tab.set_content("<article>Job 1</article>")
+    scraper._close_page_safely(tab)
+    assert tab.url == "about:blank"
+    assert tab.locator("article").count() == 0
+
+
+def test_shared_job_tab_is_replaced_once_closed(tab_scraper):
+    """If the person closes the job tab, the next job gets a new one."""
+    scraper = tab_scraper(headless=False)
+    first = scraper._new_job_page()
+    first.close()
+    second = scraper._new_job_page()
+    assert second is not first and not second.is_closed()
+    # Blanking a closed tab must not raise either.
+    second.close()
+    scraper._close_page_safely(second)
+    assert not scraper._new_job_page().is_closed()
