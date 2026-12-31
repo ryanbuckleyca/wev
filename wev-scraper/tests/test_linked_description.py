@@ -177,6 +177,26 @@ def test_section_headings_stay_with_the_job(monkeypatch):
     assert "Runs programs" in text and "$30" in text and "Speaks French" in text and "$25" not in text
 
 
+def test_the_end_of_a_wrapped_sentence_is_kept(monkeypatch):
+    _serve(monkeypatch, f"{FULL}\nOur team serves communities across\nCanada.\nBenefits: dental")
+    assert "communities across Canada." in _add(f"{FULL} Work in Canada. Full job description: {URL}")["description"]
+
+
+@pytest.mark.parametrize("section", [
+    "Salary range", "Responsibilities include", "What you’ll do", "What we offer", "About us", "Compensation & Benefits",
+    "Application deadline", "Échelle salariale", "Profil recherché",
+])
+def test_common_section_headings_do_not_end_the_job(monkeypatch, section):
+    _serve(monkeypatch, f"<h1>Program Lead</h1>Intro<h1>{section}</h1>Kept to the end", "text/html")
+    assert "Kept to the end" in _add()["description"]
+
+
+@pytest.mark.parametrize("other", ["Benefits Manager", "Compensation Analyst", "Team Lead", "Education Coordinator"])
+def test_another_jobs_heading_ends_the_job(monkeypatch, other):
+    _serve(monkeypatch, f"<h1>Program Lead</h1>{FULL}<h1>{other}</h1>Not this job", "text/html")
+    assert "Not this job" not in _add()["description"]
+
+
 def test_two_headings_do_not_add_up_to_this_job(monkeypatch):
     _serve(monkeypatch, f"<h1>Program Officer</h1><h1>Team Lead</h1>{FULL}", "text/html")
     assert _add()["description"] == SUMMARY
@@ -212,6 +232,8 @@ def test_a_cut_off_posting_or_no_job_is_left_alone(monkeypatch):
     ("Executive Assistant / Office Manager", "Office Manager", True),
     ("Sr. Program Manager", "Program Manager", False),
     ("Senior - Program Manager", "Program Manager", False),
+    ("Senior Finance and Program Manager\nFinance Department", "Finance & Program Manager", False),
+    ("Finance & Program Manager", "Finance and Program Manager", True),
     ("Program Supervisor", "Program Supervisor", True),
     ("Program Supervisor: Youth", "Program Supervisor", True),
     ("Superviseur de programme", "Superviseur de programme", True),

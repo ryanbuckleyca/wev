@@ -50,10 +50,15 @@ _SUPERVISOR_RE = re.compile(
 )
 # A heading that is only the name of a part of a posting, not another job.
 _SECTION_WORDS = (
-    r"(?:(?:key|main|job|position|required|minimum|your|the|our|about)\s+)*"
-    r"(?:requirements?|qualifications?|responsibilit(?:y|ies)|dut(?:y|ies)|skills?|experience|compensation|salary"
-    r"|benefits?|details|summary|description|overview|role|location|how\s+to\s+apply|who\s+you\s+are"
-    r"|exigences?|responsabilit[ée]s?|t[âa]ches|profil|conditions|avantages|comment\s+postuler)"
+    r"(?:(?:(?:key|main|job|position|required|preferred|minimum|your|the|our|about|application)\s+)*"
+    r"(?:requirements?|qualifications?|responsibilit(?:y|ies)|dut(?:y|ies)|skills?|experience|education|compensation"
+    r"|salary|pay|wages?|hours|benefits?|perks|details|summary|description|overview|role|position|job|location"
+    r"|deadline|process|us|team|organi[sz]ation)"
+    r"(?:\s+(?:range|package|details|include|required))?"
+    r"|(?:how\s+)?to\s+apply|(?:who|what)\s+(?:you|we)(?:\s+|['’])(?:are|do|offer|bring|need|have|ll\s+(?:do|bring|need))"
+    r"|why\s+(?:join|work\s+with)\s+us"
+    r"|exigences?|responsabilit[ée]s?|t[âa]ches|profil(?:\s+recherch[ée])?|conditions(?:\s+de\s+travail)?|avantages"
+    r"|salaire|[ée]chelle\s+salariale|(?:comment\s+)?postuler)"
 )
 _SECTION_RE = re.compile(rf"(?i)\s*{_SECTION_WORDS}(?:\s*(?:,|&|and|et)\s*{_SECTION_WORDS})*\s*[:.]?\s*")
 _H1_RE = re.compile(r"(?is)<h1\b[^>]*>(.*?)</h1>")
@@ -178,9 +183,9 @@ def names_job(linked: LinkedDescription, title: str | None) -> bool:
         return {w for w in re.findall(r"\w+", value.lower()) if len(w) > 1} - _TITLE_STOP_WORDS
 
     # "(MAT leave)", "(6 positions)" are the board's own notes.
-    title = re.sub(r"\([^)]*\)?", " ", title or "").strip().lower()
+    title = re.sub(r"\([^)]*\)?", " ", title or "").strip().lower().replace("&", " and ")
     # "Reports to: Program Lead" names the supervisor, not the job.
-    heading = _SUPERVISOR_RE.sub(" ", linked.heading.lower())
+    heading = _SUPERVISOR_RE.sub(" ", linked.heading.lower()).replace("&", " and ")
     wanted = words(title)
     # "Planner 1" is not "Planner 2"; a heading may leave the level out.
     leveled = re.search(rf"^(.*?\w)\W+({_LEVEL})\b", title)
@@ -193,7 +198,7 @@ def names_job(linked: LinkedDescription, title: str | None) -> bool:
     if not wanted or not wanted <= words(heading):
         return False
     # "Senior Program Manager" is not "Program Manager". The heading can word the
-    # title differently ("&", "and"); then its first word is looked at.
+    # title differently ("Manager, Programs"); then its first word is looked at.
     title_words = [re.escape(w) for w in re.findall(r"\w+", title)]
     for phrase in (r"\W+".join(title_words), title_words[0]):
         named = re.findall(rf"(\b{_RANKS}[.\s–—-]{{1,3}})?\b{phrase}\b", heading)
@@ -211,12 +216,16 @@ def _new_lines(description: str, linked: str) -> str:
     have = re.findall(r"\w+", _plain(description).lower())
     have_runs = {size: {tuple(have[i:i + size]) for i in range(len(have) - size + 1)} for size in range(1, 6)}
     kept = []
+    unfinished = False  # the line above was kept and stops mid-sentence
     # A PDF breaks a sentence over several lines; compare and add it whole.
     for line in _WRAP_RE.sub(" ", linked).splitlines():
         words = re.findall(r"\w+", line.lower())
         # One changed word can matter ("work in Canada" / "work in the US").
-        if any(run not in have_runs[len(run)] for run in runs(words)):
+        new = any(run not in have_runs[len(run)] for run in runs(words))
+        # "… communities across" / "Canada.": keep the end of the sentence too.
+        if new or (unfinished and 0 < len(words) < 5 and line.rstrip().endswith((".", "!", "?"))):
             kept.append(line.strip())
+        unfinished = new and not line.rstrip().endswith((".", "!", "?", ":", ";"))
     return "\n".join(kept)
 
 
