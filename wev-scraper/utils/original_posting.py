@@ -114,14 +114,18 @@ def _next_links(page: ValuesPage, title: str, employer_host: str) -> tuple[list[
     return [link for _, link in sorted(jobs, key=lambda j: -j[0])], careers
 
 
-def _linked_from_careers_page(url: str, title: str) -> OriginalPosting | None:
+def _linked_from_careers_page(page: ValuesPage, title: str) -> OriginalPosting | None:
     """The one full description linked there that names this job. Two that do
-    could be sister jobs, so neither is used."""
+    could be sister jobs, so neither is used; nor is any when there are too
+    many links to read them all."""
+    links = full_description_links(page_html(page.url), page.url)
+    if len(links) > MAX_DESCRIPTION_LINKS:
+        return None
     found = []
-    for link in full_description_links(page_html(url), url)[:MAX_DESCRIPTION_LINKS]:
+    for link in links:
         linked = read_description(link)
         if linked and names_job(linked, title):
-            found.append(OriginalPosting(link, linked.text[:MAX_POSTING_CHARS]))
+            found.append(OriginalPosting(link, linked.text[:MAX_POSTING_CHARS], above=page.text))
     return found[0] if len(found) == 1 else None
 
 
@@ -162,7 +166,7 @@ def find_original_posting(
             return OriginalPosting(page.url, text, above)
         if text:
             # A page listing several jobs may link to this one's full description.
-            linked = _linked_from_careers_page(page.url, title)
+            linked = _linked_from_careers_page(page, title)
             if linked:
                 return linked
         jobs, careers = _next_links(page, title, employer_host)

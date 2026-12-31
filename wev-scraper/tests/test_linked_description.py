@@ -114,6 +114,15 @@ def test_only_new_lines_are_added(monkeypatch):
     assert _add(whole)["description"] == whole
 
 
+def test_a_changed_or_short_requirement_is_added(monkeypatch):
+    whole = f"{FULL} Applicants must be legally authorized to work in Canada. Full job description: {URL}"
+    changed = "Applicants must be legally authorized to work in the US."
+    _serve(monkeypatch, f"{FULL}\n{changed}")
+    job = _add(whole)
+    assert job["description"].endswith(changed)
+    assert review_hold_reason(job) == HOLD_US_WORK_AUTHORIZATION
+
+
 def test_a_cut_off_posting_or_no_job_is_left_alone(monkeypatch):
     asked = _serve(monkeypatch, FULL)
     assert _add(f"{SUMMARY} …")["description"] == f"{SUMMARY} …"
@@ -126,6 +135,9 @@ def test_a_cut_off_posting_or_no_job_is_left_alone(monkeypatch):
     ("Job Description Position Title: Youth and Family Therapist", "Youth and Family Therapist (MAT Leave)", True),
     ("Program Manager, Energy", "Program Manager, Water", False),
     ("Anything", None, False),
+    ("Senior Program Manager", "Program Manager", False),
+    ("Senior Program Manager", "Senior Program Manager", True),
+    ("Program Manager. Reports to: Senior Program Manager", "Program Manager", True),
 ])
 def test_names_job(heading, title, expected):
     assert names_job(LinkedDescription("text", heading), title) is expected
@@ -163,6 +175,8 @@ def test_scraper_finds_links_its_text_has_lost():
     ("Applicants must be authorized to work in the United States or Canada.", False),
     ("Legally eligible to work in Canada. Our partners work in the US.", False),
     ("You have the right to work with us in Canada.", False),
+    ("Applicants must be authorized to work in the United States and Canada.", True),
+    ("Applicants must be authorized to work in the United States and/or Canada.", False),
 ])
 def test_us_work_authorization_is_held(text, expected):
     posting = text + " Duties of the role include planning and reporting." * 5

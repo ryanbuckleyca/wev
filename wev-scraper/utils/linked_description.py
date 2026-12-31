@@ -21,6 +21,10 @@ from utils.text_normalize import normalize_text
 MAX_LINKED_CHARS = 20_000
 MAX_LINKS_TRIED = 3
 _PDF_HEADING_CHARS = 400
+_RANKS = (
+    r"(?:senior|sr|junior|jr|assistant|associate|deputy|lead|vice|chief|principal|acting|interim"
+    r"|adjointe?|principale?|premi[èe]re?)"
+)
 
 _FULL_DESCRIPTION_RE = re.compile(
     r"(?i)\b(?:full|complete|detailed)\s+(?:(?:job|position|role)\s+)?(?:description|posting)s?\b"
@@ -121,8 +125,14 @@ def names_job(linked: LinkedDescription, title: str | None) -> bool:
         return {w for w in re.findall(r"\w+", value.lower()) if len(w) > 1} - _TITLE_STOP_WORDS
 
     # "(MAT leave)", "(6 positions)" are the board's own notes.
-    wanted = words(re.sub(r"\([^)]*\)?", " ", title or ""))
-    return bool(wanted) and wanted <= words(linked.heading)
+    title = re.sub(r"\([^)]*\)?", " ", title or "").strip().lower()
+    wanted = words(title)
+    if not wanted or not wanted <= words(linked.heading):
+        return False
+    # "Senior Program Manager" is not "Program Manager".
+    first = re.escape(re.findall(r"\w+", title)[0])
+    named = re.findall(rf"(\b{_RANKS}\W{{1,3}})?\b{first}\b", linked.heading.lower())
+    return not all(named)
 
 
 def _new_lines(description: str, linked: str) -> str:
@@ -136,8 +146,8 @@ def _new_lines(description: str, linked: str) -> str:
     kept = []
     for line in linked.splitlines():
         words = re.findall(r"\w+", line.lower())
-        new = [run for run in runs(words) if run not in have_runs[len(run)]]
-        if len(new) > 0.3 * len(runs(words)):
+        # One changed word can matter ("work in Canada" / "work in the US").
+        if any(run not in have_runs[len(run)] for run in runs(words)):
             kept.append(line.strip())
     return "\n".join(kept)
 
@@ -160,7 +170,7 @@ def add_full_description(job: dict | None, links: list[str] | None = None) -> di
             scraper_log(f"\tFull job description not used (unreadable, or not about this job): {url}")
             continue
         added = _new_lines(description, linked.text[:MAX_LINKED_CHARS])
-        if len(added) < 100:
+        if not added:
             return job
         scraper_log(f"\tRead the full job description at {url}")
         if re.search(r"<(?:p|div|li|br|ul|h\d)\b", description, re.I):

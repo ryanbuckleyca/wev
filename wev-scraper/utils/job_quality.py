@@ -106,7 +106,12 @@ def is_cut_off(description) -> bool:
 
 
 def needs_us_work_authorization(description) -> bool:
-    text = US_AND_CANADA_RE.sub(" ", posting_text(description))
+    """True when applicants need the right to work in the US. "The US or Canada"
+    leaves a choice; "the US and Canada" may need both."""
+    text = US_AND_CANADA_RE.sub(
+        lambda m: m.group() if re.search(r"(?i)\band\b(?!/or)|&", m.group()) else " ",
+        posting_text(description),
+    )
     return bool(_US_WORK_RE.search(text))
 
 
