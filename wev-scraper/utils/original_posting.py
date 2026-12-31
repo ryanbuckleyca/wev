@@ -74,8 +74,8 @@ def _title_match(title: str, url: str) -> float:
 
 
 def _posting_on_page(teaser: str, page_text: str) -> tuple[str, str] | None:
-    """(the page's text from where the teaser begins, the text above it), or None
-    if the teaser is not there."""
+    """(the page's text from where the teaser begins to where it begins again, if
+    it does, the text above it), or None if the teaser is not there."""
     wanted = _words(teaser)
     # The last word may be cut in half ("Ont…").
     wanted, cut_word = wanted[:-1], wanted[-1] if wanted else ""
@@ -104,21 +104,25 @@ def _posting_on_page(teaser: str, page_text: str) -> tuple[str, str] | None:
     if re.match(r"\W*(?:\w+\W*?)?(?:…|\.\.\.)", page_text[end:end + 60]):
         return None
     begin = positions[at[0]]
-    return page_text[begin:].strip(), page_text[:begin]
+    # Another job further down can have the same opening lines.
+    again = page_letters.find(runs[0], after)
+    stop = positions[again] if again >= 0 else None
+    return page_text[begin:stop].strip(), page_text[:begin]
 
 
 def _without_surroundings(teaser: str, page: ValuesPage, text: str) -> str:
     """*text* up to the form, menu, sidebar or footer that follows the posting.
 
     A site's sidebar can name the United States on every page, which would say
-    nothing about this job."""
+    nothing about this job. Its tags and menus are links, though: when the rest
+    of the page names the US in a sentence, that may be this posting going on
+    after a form, so nothing is cut."""
     beginning = "".join(_words(teaser)[:_MATCH_WORDS])
-    for own, with_rest in containers_innermost_first(page.html):
+    for own, with_rest, prose_after in containers_innermost_first(page.html):
         if len(own) > 2 * len(teaser) and beginning in "".join(_words(own)):
             found = _posting_on_page(teaser, with_rest)
-            # Another job further down can have the same opening lines.
             if found and text.startswith(found[0]):
-                return found[0]
+                return text if US_RE.search(prose_after()) else found[0]
     return text
 
 

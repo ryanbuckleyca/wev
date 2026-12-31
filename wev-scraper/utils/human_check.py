@@ -22,7 +22,7 @@ _LOAD_TIMEOUT_MS = 60_000
 # A site must not be able to send this browser to the person's own computer or
 # network. Checked by the browser itself, so it covers redirects too.
 _PRIVATE_HOSTS = (
-    "localhost", "*.localhost", "127.*", "0.*", "10.*", "192.168.*", "169.254.*",
+    "localhost", "*.localhost", "localhost.", "*.localhost.", "127.*", "0.*", "10.*", "192.168.*", "169.254.*",
     *(f"172.{n}.*" for n in range(16, 32)),
     "[*",  # any IPv6 address written out
 )

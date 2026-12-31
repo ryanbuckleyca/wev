@@ -307,7 +307,7 @@ def _find_on(html, **overrides):
 
 
 @pytest.mark.parametrize("after", [
-    "<form><label>Name</label></form><div>Tags: U.S. jobs</div>",
+    "<form><label>Name</label></form><div>Tags: <a href='/us'>U.S. jobs</a></div>",
     "<aside>Tags: U.S. jobs</aside>",
     "<footer>Jobs across the U.S.</footer>",
 ])
@@ -324,13 +324,21 @@ def test_another_job_below_with_the_same_opening_is_not_used():
     found = _find_on(
         f"<div><p>{FULL}</p><p>Vancouver</p></div><div><p>{FULL}</p><p>Seattle</p></div><footer>Site</footer>"
     )
-    assert found.text.split("Seattle")[0].rstrip().find("Vancouver") > 0
+    assert found.text.endswith("Vancouver")
 
 
 @pytest.mark.parametrize("inside", ["<aside>Apply now</aside>", "<div><form>Apply</form></div>"])
 def test_a_form_or_sidebar_inside_the_posting_does_not_end_it(inside):
     found = _find_on(f"<main><p>{FULL}</p>{inside}<p>Must live in the U.S.</p></main><footer>Site</footer>")
     assert found.text.endswith("Must live in the U.S.")
+
+
+def test_a_us_requirement_after_a_form_is_not_lost():
+    found = _find_on(
+        f"<main><div>{FULL} Remote in Canada.</div><form>Apply</form>"
+        "<p>Must be authorized to work in the United States.</p></main>"
+    )
+    assert open_to_canada(found.text, found.above) is False
 
 
 def test_a_page_wrapped_in_one_form_is_kept_whole():

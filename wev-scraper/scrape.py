@@ -407,7 +407,16 @@ class ScraperOrchestrator:
                     # Kept even if the person skips the check, and not opened again.
                     scraper.jobs = already_read
                     scraper.existing_urls = self.existing_urls | {job["listing_url"] for job in already_read}
-                    jobs = scraper.fetch_jobs()
+                    try:
+                        jobs = scraper.fetch_jobs()
+                    except Exception as e:
+                        if not scraper.jobs:
+                            raise
+                        # E.g. Enter pressed while the check was still showing.
+                        jobs = scraper.jobs
+                        stopped = f"Stopped early, keeping {len(jobs)} job(s) already read: {e}"
+                        _log(f"⚠️  {source_name}: {stopped}")
+                        scraper.fetch_warnings = [*(getattr(scraper, "fetch_warnings", None) or []), stopped]
             _log(
                 f"Found {len(jobs)} jobs on "
                 f"{listings_base_for_log(source.get('url'))}"

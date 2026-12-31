@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock
 
+import pytest
+
 from scrapers.ecocanada import EcoCanadaScraper
 
 
@@ -293,13 +295,21 @@ def test_a_failed_lookup_holds_the_job(monkeypatch):
     assert review_hold_reason(fields) == HOLD_CUT_OFF_POSTING
 
 
-def test_original_behind_an_uncompleted_check_says_so(monkeypatch):
+@pytest.mark.parametrize("blocked", [
+    "https://board.example/jobs/coordinator/",
+    "https://org.example/careers/coordinator",  # linked from the board's page
+])
+def test_original_behind_an_uncompleted_check_says_so(monkeypatch, blocked):
     """Not "not found": the page may exist, but its site asks for a human check."""
     import scrapers.ecocanada as module
-    from utils.job_quality import HOLD_BEHIND_HUMAN_CHECK, review_hold_reason
+    from utils.job_quality import HOLD_BEHIND_HUMAN_CHECK, HOLD_CUT_OFF_POSTING, review_hold_reason
 
-    monkeypatch.setattr(module, "behind_human_check", {"https://board.example/jobs/coordinator/"})
-    job, _ = _extract(monkeypatch, None)
+    def lookup(result):
+        monkeypatch.setattr(module, "find_original_posting", result)
+        fields = {"description": _TEASER, "website": "https://org.example", "listing_url": "u"}
+        EcoCanadaScraper(make_source())._use_original_posting(fields, {})
+        return review_hold_reason(fields)
 
-    assert review_hold_reason(job) == HOLD_BEHIND_HUMAN_CHECK
-    assert job["extra"]["original_link"] == "https://board.example/jobs/coordinator/"
+    assert lookup(lambda **_: module.behind_human_check.add(blocked)) == HOLD_BEHIND_HUMAN_CHECK
+    # The next job's lookup met no check.
+    assert lookup(lambda **_: None) == HOLD_CUT_OFF_POSTING

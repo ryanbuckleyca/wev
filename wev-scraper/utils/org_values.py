@@ -1040,9 +1040,12 @@ class _TextAndLinks(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         # Indexes into parts: where each container begins and ends (None while
-        # open), and where each form, menu, sidebar or footer begins.
+        # open), where each form, menu, sidebar or footer begins, and the ranges
+        # of those and of links.
         self.containers: list[tuple[str, int, int | None]] = []
         self.surroundings: list[int] = []
+        self.not_prose: list[tuple[int, int]] = []
+        self._open_ranges: list[tuple[str, int]] = []
         self._open: list[int] = []  # indexes into containers
         self.links: list[str] = []
         self.lang: str | None = None
@@ -1062,6 +1065,8 @@ class _TextAndLinks(HTMLParser):
         elif tag in _CONTAINER_TAGS:
             self._open.append(len(self.containers))
             self.containers.append((tag, len(self.parts), None))
+        if tag == "a" or tag in _SURROUNDING_TAGS:
+            self._open_ranges.append((tag, len(self.parts)))
         if tag in _SKIP_TAGS:
             self._skip += 1
         elif tag in _BLOCK_TAGS:
@@ -1076,6 +1081,10 @@ class _TextAndLinks(HTMLParser):
                 self._anchor_text = []
 
     def handle_endtag(self, tag):
+        for n in range(len(self._open_ranges) - 1, -1, -1):
+            if self._open_ranges[n][0] == tag:
+                self.not_prose.append((self._open_ranges.pop(n)[1], len(self.parts)))
+                break
         if any(self.containers[i][0] == tag for i in self._open):
             closed = None
             while closed != tag:
@@ -1109,16 +1118,24 @@ def _tidy_text(parts: list[str]) -> str:
     return re.sub(r"\s*\n\s*", "\n", text).strip()
 
 
-def containers_innermost_first(html: str) -> Iterable[tuple[str, str]]:
+def containers_innermost_first(html: str) -> Iterable[tuple[str, str, Callable[[], str]]]:
     """(a container's own text, its text and what follows up to the next form,
-    menu, sidebar or footer) for each container on the page. One of those
-    *inside* the container is part of it, not its end."""
+    menu, sidebar or footer, a function for the prose after that) for each
+    container on the page. One of those *inside* the container is part of it,
+    not its end. Prose is text outside them and outside links."""
     parser = _TextAndLinks()
     parser.feed(html)
     parser.close()
     for _tag, start, end in reversed(parser.containers):
         until = None if end is None else next((i for i in parser.surroundings if i >= end), None)
-        yield _tidy_text(parser.parts[start:end]), _tidy_text(parser.parts[start:until])
+
+        def prose_after(until=until) -> str:
+            if until is None:
+                return ""
+            hidden = {i for a, b in parser.not_prose for i in range(a, b)}
+            return _tidy_text([p for i, p in enumerate(parser.parts) if i >= until and i not in hidden])
+
+        yield _tidy_text(parser.parts[start:end]), _tidy_text(parser.parts[start:until]), prose_after
 
 
 def html_to_page(url: str, html: str) -> ValuesPage:

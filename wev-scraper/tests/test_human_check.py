@@ -118,7 +118,7 @@ def test_opens_nothing_when_no_one_can_complete_it(site, human, monkeypatch, vpn
     assert site["hits"] == [] and human._thread is None
 
 
-@pytest.mark.parametrize("target", ["127.0.0.1", "localhost", "2130706433", "[::ffff:127.0.0.1]"])
+@pytest.mark.parametrize("target", ["127.0.0.1", "localhost", "localhost.", "2130706433", "[::ffff:127.0.0.1]"])
 def test_a_site_cannot_send_the_window_to_this_computer(site, human, monkeypatch, target):
     """The request itself is refused, not only its answer."""
     port = site["url"].rsplit(":", 1)[1]
