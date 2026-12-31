@@ -4,7 +4,7 @@ import time
 from urllib.parse import urlparse
 
 from utils.constants import BROWSER_USER_AGENT
-from utils.date_utils import _parse_localized_date, is_recent_job
+from utils.date_utils import _parse_localized_date, is_readable_date, is_recent_job
 from utils.env import is_truthy_env
 from utils.linked_description import (
     add_full_description,
@@ -423,6 +423,10 @@ class BaseScraper:
             if not is_recent_job(date_str, weeks=weeks, lang=lang):
                 url = listing_data.get("listing_url", "")
                 url_display = f" ({short_listing_url_for_log(url)})" if url else ""
+                if not is_readable_date(date_str, lang=lang):
+                    # Not proof the job is old, so keep reading the board.
+                    scraper_log(f"\tSkipping job {index + 1}{url_display}: '{title}', unreadable date '{date_str}'")
+                    return
                 scraper_log(f"\tSkipping out-dated job {index + 1}{url_display}: '{title}'...")
                 if self.is_chronological:
                     scraper_log("\tStopping early: chronological scraper encountered non-recent job")

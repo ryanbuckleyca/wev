@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from utils.date_utils import _parse_localized_date, is_recent_job
+from utils.date_utils import _parse_localized_date, is_readable_date, is_recent_job
 from utils.env import get_int_env, is_truthy_env
 from utils.linked_description import add_full_description
 from utils.log import scraper_log
@@ -222,6 +222,10 @@ class BaseApiScraper:
         lang = self.language or "en"
         if date_str:
             if not is_recent_job(str(date_str), weeks=weeks, lang=lang, now=now):
+                if not is_readable_date(str(date_str), lang=lang):
+                    # Not proof the job is old, so keep reading the board.
+                    scraper_log(f"\tSkipping job {index + 1}: '{title}', unreadable date '{date_str}'")
+                    return None, False
                 scraper_log(f"\tSkipping outdated job {index + 1}: '{title}'")
                 if self.is_chronological:
                     scraper_log(
