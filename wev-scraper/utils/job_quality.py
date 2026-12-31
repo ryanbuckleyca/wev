@@ -38,6 +38,8 @@ MIN_POSTING_CHARS = 150
 HOLD_THIN_POSTING = "posting_text_too_short"
 # Only the opening lines of a posting whose full text is on another site.
 HOLD_CUT_OFF_POSTING = "posting_text_cut_off"
+# The same, and that site asks for a bot check no one completed.
+HOLD_BEHIND_HUMAN_CHECK = "original_behind_human_check"
 # The full text was found there, and does not show the job is open to Canada.
 HOLD_NOT_SHOWN_OPEN_TO_CANADA = "not_shown_open_to_canada"
 
@@ -137,6 +139,8 @@ def review_hold_reason(job: dict) -> str | None:
     if len(posting_text(job.get("description"))) < MIN_POSTING_CHARS:
         return HOLD_THIN_POSTING
     if is_cut_off(job.get("description")):
+        if (job.get("extra") or {}).get("behind_human_check"):
+            return HOLD_BEHIND_HUMAN_CHECK
         return HOLD_CUT_OFF_POSTING
     if (job.get("extra") or {}).get("open_to_canada") is False:
         return HOLD_NOT_SHOWN_OPEN_TO_CANADA

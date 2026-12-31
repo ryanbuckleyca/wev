@@ -21,6 +21,7 @@ import os
 import re
 import time
 import unicodedata
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
@@ -1148,6 +1149,47 @@ class PublicFile:
             return self.body.decode("utf-8", errors="replace")
 
 
+# Reads a page behind a bot check with a person's help: address -> (final
+# address, HTML), or None. Set while boards are scraped (see ``person_reads_checks``).
+CheckReader = Callable[[str], "tuple[str, str] | None"]
+_check_reader: CheckReader | None = None
+# Pages not read because of a bot check, so a report can say so.
+behind_human_check: set[str] = set()
+
+
+@contextmanager
+def person_reads_checks(reader: CheckReader):
+    """While active, a page that shows a bot check is handed to *reader*."""
+    global _check_reader
+    _check_reader = reader
+    try:
+        yield
+    finally:
+        _check_reader = None
+
+
+def _shows_human_check(resp) -> bool:
+    return (
+        resp.headers.get("cf-mitigated") == "challenge"
+        or "sg-captcha" in resp.headers
+        or "/.well-known/sgcaptcha/" in str(resp.url)
+    )
+
+
+def _read_with_person(requested: str, current: str, max_bytes: int) -> PublicFile | None:
+    page = _check_reader(current) if _check_reader else None
+    if page is None:
+        behind_human_check.add(requested)
+        return None
+    behind_human_check.discard(requested)
+    final_url, html = page
+    body = html.encode("utf-8")
+    # The browser follows redirects itself, so check where it ended up.
+    if len(body) > max_bytes or not _safe_public_url(final_url):
+        return None
+    return PublicFile(final_url.split("#", 1)[0], "text/html", body, "utf-8")
+
+
 def fetch_public_file(url: str, *, types: tuple[str, ...], max_bytes: int | None = None) -> PublicFile | None:
     """GET an org-controlled *url* whose content type contains one of *types*;
     None on failure.
@@ -1176,6 +1218,8 @@ def fetch_public_file(url: str, *, types: tuple[str, ...], max_bytes: int | None
                     return None
                 wait = 0.0
                 with client.stream("GET", current, timeout=min(DIRECT_TIMEOUT_SEC, remaining)) as resp:
+                    if _shows_human_check(resp):
+                        return _read_with_person(url, current, max_bytes)
                     if resp.is_redirect:
                         location = resp.headers.get("location")
                         if not location or redirects >= MAX_DIRECT_REDIRECTS:

@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from utils.constants import BROWSER_USER_AGENT
 from utils.date_utils import _parse_localized_date, is_readable_date, is_recent_job
 from utils.env import is_truthy_env
+from utils.human_check import challenge_in
 from utils.linked_description import (
     add_full_description,
     full_description_links,
@@ -257,32 +258,7 @@ class BaseScraper:
 
     def _challenge_on(self, page) -> str | None:
         """Describe the bot check this page is showing, or None."""
-        page_content = page.content()
-        page_title = page.title().lower()
-        content_lower = page_content.lower()
-
-        # We check title explicitly to avoid false positives when CF scripts are present but the page loaded successfully
-        if "cloudflare" in page_title or "attention required" in page_title or "just a moment" in page_title:
-            return "Cloudflare challenge page detected"
-        # SiteGround's check redirects to this address (seen on csi).
-        if "/.well-known/sgcaptcha/" in page.url:
-            return "Bot challenge page detected"
-
-        challenge_indicators = [
-            "checking your browser",
-            "please wait while we check",
-            "verify you are human",
-            'class="cf-challenge"',
-            "/.well-known/sgcaptcha/",
-        ]
-
-        # If the title isn't a dead giveaway, check for strict challenge text in the body
-        for indicator in challenge_indicators:
-            # We don't just check content_lower, we want to make sure it's an actual challenge page
-            # Usually challenge pages have very short text content
-            if indicator in content_lower and len(page_content) < 50000:
-                return f"Bot challenge detected: '{indicator}'"
-        return None
+        return challenge_in(page.title(), page.content(), page.url)
 
     def _check_for_challenge(self, page) -> None:
         """Raise if the page is a bot check, after giving a person the chance to complete it."""

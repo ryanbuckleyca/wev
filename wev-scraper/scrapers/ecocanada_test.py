@@ -291,3 +291,15 @@ def test_a_failed_lookup_holds_the_job(monkeypatch):
     fields = {"description": _TEASER, "website": "https://[bad", "listing_url": "u"}
     EcoCanadaScraper(make_source())._use_original_posting(fields, {})
     assert review_hold_reason(fields) == HOLD_CUT_OFF_POSTING
+
+
+def test_original_behind_an_uncompleted_check_says_so(monkeypatch):
+    """Not "not found": the page may exist, but its site asks for a human check."""
+    import scrapers.ecocanada as module
+    from utils.job_quality import HOLD_BEHIND_HUMAN_CHECK, review_hold_reason
+
+    monkeypatch.setattr(module, "behind_human_check", {"https://board.example/jobs/coordinator/"})
+    job, _ = _extract(monkeypatch, None)
+
+    assert review_hold_reason(job) == HOLD_BEHIND_HUMAN_CHECK
+    assert job["extra"]["original_link"] == "https://board.example/jobs/coordinator/"
