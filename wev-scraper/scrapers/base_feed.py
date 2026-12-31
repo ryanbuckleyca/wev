@@ -5,7 +5,12 @@ import feedparser
 import requests
 
 from utils.constants import BROWSER_USER_AGENT
-from utils.date_utils import _parse_localized_date, get_within_weeks, is_recent_job
+from utils.date_utils import (
+    _parse_localized_date,
+    get_within_weeks,
+    is_readable_date,
+    is_recent_job,
+)
 from utils.env import get_int_env, is_truthy_env
 from utils.linked_description import add_full_description
 from utils.log import scraper_log
@@ -189,6 +194,10 @@ class BaseFeedScraper:
         title = fields.get("job_title", "Unknown")
         if date_str:
             if not is_recent_job(date_str, weeks=weeks, lang=lang):
+                if not is_readable_date(date_str, lang=lang):
+                    # Not proof the entry is old, so keep reading the feed.
+                    scraper_log(f"\tSkipping entry {index + 1}: '{title}', unreadable date '{date_str}'")
+                    return None, False
                 scraper_log(f"\tSkipping outdated entry {index + 1}: '{title}'")
                 if self.is_chronological:
                     scraper_log("\tStopping early: chronological feed encountered non-recent entry")

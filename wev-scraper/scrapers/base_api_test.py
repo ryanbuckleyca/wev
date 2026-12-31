@@ -179,6 +179,27 @@ def test_process_record_chronological_stop_on_stale(mock_recent, monkeypatch):
     assert stop is True
 
 
+@pytest.mark.parametrize("date_text, stops", [("not a date", False), ("2020-01-01", True)])
+def test_process_record_unreadable_date_does_not_stop(date_text, stops, monkeypatch):
+    """An unreadable date skips one job; a genuinely old one stops the walk."""
+    monkeypatch.setenv("SHOULD_GEOCODE", "0")
+    scraper = _ToyApiScraper(_source())
+    scraper.is_chronological = True
+    job, stop = scraper._process_record(
+        {
+            "title": "Job",
+            "organization": "Org",
+            "url": "https://example.com/jobs/1",
+            "date_posted": date_text,
+            "description": "x",
+        },
+        0,
+        weeks=2,
+    )
+    assert job is None
+    assert stop is stops
+
+
 @patch(_RECENT_PATCH, return_value=False)
 def test_defer_scraped_url_until_accepted(mock_recent, monkeypatch):
     """Cover defer scraped url until accepted."""

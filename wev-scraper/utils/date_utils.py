@@ -158,6 +158,20 @@ def _parse_localized_date(
         raise
 
 
+def is_readable_date(date_str: str | None, lang: str | None = None) -> bool:
+    """Return True if the text can be read as a date.
+
+    ``is_recent_job`` is False both for old jobs and for dates it can't read.
+    Check this before treating a non-recent job as proof that the rest of a
+    chronological board is old too.
+    """
+    try:
+        _parse_localized_date(date_str, lang=lang or "en")
+    except (ValueError, TypeError, OverflowError):
+        return False
+    return True
+
+
 def is_recent_job(
     date_posted_str: str | None,
     weeks: int = 2,
@@ -192,9 +206,9 @@ def is_recent_job(
             date_posted = date_posted.astimezone(timezone.utc)
         cutoff_date = now - timedelta(weeks=weeks)
         is_recent = date_posted >= cutoff_date
-    except (ValueError, TypeError) as e:
+    except (ValueError, TypeError, OverflowError) as e:
         print(f"\tNotice: Skipping a job posted on '{date_posted_str}' because its date could not be formatted: {e}")
-        is_recent = False
+        return False
     if not is_recent and date_posted_str:
         print(f"\tNotice: Skipping a job posted on {date_posted_str} because it is older than {weeks}-week cutoff.")
     return is_recent
