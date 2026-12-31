@@ -423,16 +423,27 @@ def test_skipping_on_a_job_page_stops_the_source_without_retrying(monkeypatch):
     assert scraper.should_quit_list is True
 
 
-def test_browser_for_a_human_check_sends_its_own_identity(monkeypatch):
+def test_window_for_a_human_check_changes_nothing_about_the_browser(monkeypatch):
     scraper = _human_check_scraper(monkeypatch)
-    scraper._using_real_chrome = True
-    headers, user_agent = scraper._build_context_headers(True)
-    assert user_agent is None
-    assert "Sec-CH-UA" not in headers
+    browser = MagicMock()
+    monkeypatch.setattr(scraper, "_launch_browser", lambda *a: browser)
+    with patch("playwright.sync_api.sync_playwright"), patch("scrapers.base._get_stealth") as stealth:
+        scraper.start_browser()
+    assert set(browser.new_context.call_args.kwargs) == {"viewport"}
+    stealth.assert_not_called()
 
-    scraper._headless = True
-    headers, user_agent = scraper._build_context_headers(True)
-    assert user_agent and "Sec-CH-UA" in headers
+
+def test_human_check_can_use_the_persons_own_browser(monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    monkeypatch.setenv("SCRAPER_BROWSER_PATH", "/Applications/Brave")
+    scraper.playwright = MagicMock()
+    size = {"width": 1, "height": 1}
+    launch = scraper.playwright.chromium.launch
+
+    scraper._launch_browser(False, size, True)
+    assert launch.call_args.kwargs["executable_path"] == "/Applications/Brave"
+    scraper._launch_browser(True, size, True)
+    assert "executable_path" not in launch.call_args.kwargs
 
 
 # --- get_job_url board-URL guard ---

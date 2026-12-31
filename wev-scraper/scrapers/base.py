@@ -134,7 +134,6 @@ class BaseScraper:
         self.context = None
         self.page = None
         self._headless = True
-        self._using_real_chrome = False
         # Set when the person skips a check: stop this source, keeping what it has.
         self._skip_human_checks = False
         # Optional pagination variables (not all sites need these)
@@ -938,6 +937,13 @@ class BaseScraper:
         v: ViewportSize = viewport or {"width": 1280, "height": 720}
         self.playwright = sync_playwright().start()
         self.browser = self._launch_browser(headless, v, use_real_chrome)
+        if self._opens_for_human_check() and not headless:
+            # A person completes the check here, so change nothing about the browser:
+            # no other identity, headers, language or time zone.
+            self.context = self.browser.new_context(viewport=v)
+            self.page = self.context.new_page()
+            self.page.set_default_navigation_timeout(60_000)
+            return self.page
         base_headers, user_agent = self._build_context_headers(use_real_chrome)
         optional_kwargs = {}
         if user_agent is not None:
@@ -951,8 +957,7 @@ class BaseScraper:
             extra_http_headers=base_headers,
             **optional_kwargs,
         )
-        # Not in a window where a person completes a check: it reports another platform.
-        if use_stealth and not (self._opens_for_human_check() and not headless):
+        if use_stealth:
             _get_stealth().apply_stealth_sync(self.context)
         assert self.context is not None
         self.page = self.context.new_page()
@@ -961,7 +966,6 @@ class BaseScraper:
 
     def _launch_browser(self, headless, viewport, use_real_chrome):
         assert self.playwright is not None
-        self._using_real_chrome = False
         args = [
             "--disable-blink-features=AutomationControlled",
             "--disable-dev-shm-usage",
@@ -970,11 +974,12 @@ class BaseScraper:
             "--disable-infobars",
             f"--window-size={viewport['width']},{viewport['height']}",
         ]
+        own_browser = (os.environ.get("SCRAPER_BROWSER_PATH") or "").strip()
+        if own_browser and self._opens_for_human_check() and not headless:
+            return self.playwright.chromium.launch(headless=False, executable_path=own_browser, args=args)
         if use_real_chrome:
             try:
-                browser = self.playwright.chromium.launch(headless=headless, channel="chrome", args=args)
-                self._using_real_chrome = True
-                return browser
+                return self.playwright.chromium.launch(headless=headless, channel="chrome", args=args)
             except Exception as e:
                 scraper_log(f"Chrome launch failed ({e}), falling back to Chromium")
         return self.playwright.chromium.launch(headless=headless, args=args)
@@ -987,12 +992,7 @@ class BaseScraper:
             "Upgrade-Insecure-Requests": "1",
         }
 
-        # A visible Chrome that a person is using to complete a check sends its own
-        # identity, so the site sees the same browser before and after the check.
-        if self._using_real_chrome and not self._headless and self._opens_for_human_check():
-            return base_headers, None
-
-        # Otherwise override user agent and Client Hints to prevent Cloudflare from detecting HeadlessChrome
+        # Always override user agent and Client Hints to prevent Cloudflare from detecting HeadlessChrome
         user_agent: str | None = BROWSER_USER_AGENT
 
         # Derive platform from user agent or environment to ensure consistency
