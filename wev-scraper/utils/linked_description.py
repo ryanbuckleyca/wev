@@ -44,6 +44,14 @@ _TITLE_STOP_WORDS = frozenset({"and", "or", "the", "of", "for", "a", "an", "to",
 
 _LEVEL = r"(?:\d{1,2}|i{1,3}|iv|v)"
 _ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5"}
+_SUPERVISOR_RE = re.compile(r"\b(?:report(?:s|ing)?\s+to|supervis(?:or|ed\s+by)|rel[èe]ve\s+d[eu]|superviseure?)\b[^\n]*")
+# A part of one posting, not another job.
+_SECTION_RE = re.compile(
+    r"(?i)(?:(?:key|main|job|position|required|minimum|your|the|our|about)\s+)*"
+    r"(?:requirements?|qualifications?|responsibilit\w+|dut(?:y|ies)|skills?|experience|compensation|salary|benefits?"
+    r"|details|summary|description|overview|role|location|how\s+to\s+apply|who\s+you\s+are"
+    r"|exigences?|responsabilit\w+|t[âa]ches|profil|conditions|avantages|comment\s+postuler)\b(?!.*\b(?:manager|officer|coordinator)\b)"
+)
 _H1_RE = re.compile(r"(?is)<h1\b[^>]*>(.*?)</h1>")
 # A line that goes on: the next starts in lower case, or this one ends mid-phrase.
 _WRAP_RE = re.compile(
@@ -120,7 +128,7 @@ def _job_section(html: str, title: str | None) -> tuple[str, str, str]:
     if heading:
         start = next(at for at, h in heads if h == heading)
         # The same heading can come twice (one for phones).
-        end = next((at for at, h in heads if at > start and h != heading), None)
+        end = next((at for at, h in heads if at > start and h != heading and not _SECTION_RE.match(h)), None)
         return body, body[start:end], heading
     headings = [_plain(h) for h in _H1_RE.findall(html) or re.findall(r"(?is)<title\b[^>]*>(.*?)</title>", html)[:1]]
     # Several headings that each name something else are not this job together.
@@ -167,7 +175,8 @@ def names_job(linked: LinkedDescription, title: str | None) -> bool:
 
     # "(MAT leave)", "(6 positions)" are the board's own notes.
     title = re.sub(r"\([^)]*\)?", " ", title or "").strip().lower()
-    heading = linked.heading.lower()
+    # "Reports to: Program Lead" names the supervisor, not the job.
+    heading = _SUPERVISOR_RE.sub(" ", linked.heading.lower())
     wanted = words(title)
     # "Planner 1" is not "Planner 2"; a heading may leave the level out.
     leveled = re.search(rf"^(.*?\w)\W+({_LEVEL})\b", title)
@@ -183,7 +192,7 @@ def names_job(linked: LinkedDescription, title: str | None) -> bool:
     # title differently ("&", "and"); then its first word is looked at.
     title_words = [re.escape(w) for w in re.findall(r"\w+", title)]
     for phrase in (r"\W+".join(title_words), title_words[0]):
-        named = re.findall(rf"(\b{_RANKS}\W{{1,3}})?\b{phrase}\b", heading)
+        named = re.findall(rf"(\b{_RANKS}[.\s]{{1,3}})?\b{phrase}\b", heading)
         if named:
             return not all(named)
     return False
