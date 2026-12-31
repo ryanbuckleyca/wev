@@ -14,7 +14,13 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import unquote, urlsplit
 
-from utils.job_quality import is_cut_off, posting_text
+from utils.job_quality import US_AND_CANADA_RE, US_RE, is_cut_off, posting_text
+from utils.linked_description import (
+    full_description_links,
+    names_job,
+    page_html,
+    read_description,
+)
 from utils.org_values import ValuesPage, http_page_fetcher
 
 PageFetcher = Callable[[str], ValuesPage | None]
@@ -22,7 +28,7 @@ PageFetcher = Callable[[str], ValuesPage | None]
 # One job reads at most this many pages, and starts none after this many seconds.
 MAX_PAGES = 8
 MAX_SECONDS = 60
-MAX_POSTING_CHARS = 20_000
+MAX_DESCRIPTION_LINKS = 5
 # A page is the same posting when it holds nearly every run of this many words
 # of the teaser. Sister jobs share whole sentences and differ in a place name.
 _MATCH_WORDS = 10
@@ -91,7 +97,7 @@ def _posting_on_page(teaser: str, page_text: str) -> tuple[str, str] | None:
     if re.match(r"\W*(?:\w+\W*?)?(?:…|\.\.\.)", page_text[end:end + 60]):
         return None
     begin = found[max(0, at[runs[matched[0]]] - matched[0])].start()
-    return page_text[begin:begin + MAX_POSTING_CHARS].strip(), page_text[:begin]
+    return page_text[begin:].strip(), page_text[:begin]
 
 
 def _next_links(page: ValuesPage, title: str, employer_host: str) -> tuple[list[str], list[str]]:
@@ -110,6 +116,23 @@ def _next_links(page: ValuesPage, title: str, employer_host: str) -> tuple[list[
         elif hiring or _CAREERS_LINK_RE.search(urlsplit(link).path):
             careers.append(link)
     return [link for _, link in sorted(jobs, key=lambda j: -j[0])], careers
+
+
+def _linked_from_careers_page(page: ValuesPage, title: str) -> OriginalPosting | None:
+    """The one full description linked there that names this job. Two that do
+    could be sister jobs, so neither is used; nor is any when one cannot be
+    read or there are too many to read them all."""
+    links = full_description_links(page_html(page.url), page.url)
+    if len(links) > MAX_DESCRIPTION_LINKS:
+        return None
+    found = []
+    for link in links:
+        linked = read_description(link, title)
+        if linked is None:
+            return None
+        if names_job(linked, title):
+            found.append(OriginalPosting(link, linked.text, above=page.text))
+    return found[0] if len(found) == 1 else None
 
 
 def find_original_posting(
@@ -147,17 +170,14 @@ def find_original_posting(
         if text and _title_match(title, page.url) >= 0.6 and not is_cut_off(text) \
                 and len(text) > 2 * len(teaser_text):
             return OriginalPosting(page.url, text, above)
+        if text:
+            # A page listing several jobs may link to this one's full description.
+            linked = _linked_from_careers_page(page, title)
+            if linked:
+                return linked
         jobs, careers = _next_links(page, title, employer_host)
         queue = [*jobs, *queue, *careers]
     return None
-
-
-# "US" alone counts only in capitals ("join us").
-_US = r"(?:(?i:United\s+States(?:\s+of\s+America)?|U\.\s?S\.?(?:\s?A\.?)?)|USA?)(?!\w)"
-_CANADA = r"(?i:Canada)\b"
-_AND_OR = r"\s*(?:,|/|&|(?i:and/or|and|or))\s*(?i:the\s+)?"
-_US_RE = re.compile(rf"(?<!\w){_US}")
-_US_AND_CANADA_RE = re.compile(rf"(?<!\w)(?:{_US}{_AND_OR}{_CANADA}|{_CANADA}{_AND_OR}{_US})")
 
 
 # Words that say where the job is or who may apply, then Canada.
@@ -182,8 +202,8 @@ def open_to_canada(text: str, above: str = "") -> bool:
     leaves the job for a person to check. The board's own location is not
     evidence.
     """
-    text, above = (_US_AND_CANADA_RE.sub(" Canada ", t or "") for t in (text, above))
-    if _US_RE.search(text) or _US_RE.search(above):
+    text, above = (US_AND_CANADA_RE.sub(" Canada ", t or "") for t in (text, above))
+    if US_RE.search(text) or US_RE.search(above):
         return False
     return any(
         _CANADA_ELIGIBLE_RE.search(sentence) and not _NOT_ELIGIBLE_RE.search(sentence)

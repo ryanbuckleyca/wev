@@ -1133,18 +1133,35 @@ def _safe_public_url(url: str) -> bool:
     return _is_safe_public_url(url)
 
 
-def http_page_fetcher(url: str) -> ValuesPage | None:
-    """GET an org-controlled *url* and return its text; None on failure.
+@dataclass(frozen=True)
+class PublicFile:
+    url: str  # after redirects
+    content_type: str
+    body: bytes
+    encoding: str
+
+    @property
+    def text(self) -> str:
+        try:
+            return self.body.decode(self.encoding, errors="replace")
+        except LookupError:  # the site names a charset that is not a text one
+            return self.body.decode("utf-8", errors="replace")
+
+
+def fetch_public_file(url: str, *, types: tuple[str, ...], max_bytes: int | None = None) -> PublicFile | None:
+    """GET an org-controlled *url* whose content type contains one of *types*;
+    None on failure.
 
     Every hop is checked with ``_safe_public_url`` (redirects are followed by
-    hand), the body is capped at ``MAX_DIRECT_BYTES`` and the whole fetch at
+    hand), the body is capped (``MAX_DIRECT_BYTES`` by default) and the whole fetch at
     ``2 * DIRECT_TIMEOUT_SEC``. One retry on 429, honoring Retry-After
-    (capped). The returned page's url is the final URL after redirects.
+    (capped).
     """
     if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("ORG_VALUES_ALLOW_FETCH_IN_TESTS"):
         return None
     import httpx
 
+    max_bytes = max_bytes or MAX_DIRECT_BYTES
     current, redirects, waited = url, 0, False
     deadline = time.monotonic() + 2 * DIRECT_TIMEOUT_SEC
     try:
@@ -1171,25 +1188,34 @@ def http_page_fetcher(url: str) -> ValuesPage | None:
                         wait = min(DIRECT_429_MAX_WAIT_SEC, float(retry_after) if retry_after.isdigit() else 5.0)
                     else:
                         ctype = resp.headers.get("content-type", "")
-                        if resp.status_code >= 400 or ("html" not in ctype and "text" not in ctype):
+                        if resp.status_code >= 400 or not any(t in ctype for t in types):
                             return None
                         length = resp.headers.get("content-length", "")
-                        if length.isdigit() and int(length) > MAX_DIRECT_BYTES:
+                        if length.isdigit() and int(length) > max_bytes:
                             return None
                         body = bytearray()
                         for chunk in resp.iter_bytes():
                             body += chunk
-                            if len(body) > MAX_DIRECT_BYTES or time.monotonic() > deadline:
+                            if len(body) > max_bytes or time.monotonic() > deadline:
                                 logger.info("org_values: %s too large or too slow; skipped", current)
                                 return None
-                        text = body.decode(resp.encoding or "utf-8", errors="replace")
-                        return html_to_page(current.split("#", 1)[0], text)
+                        return PublicFile(current.split("#", 1)[0], ctype, bytes(body), resp.encoding or "utf-8")
                 # Rate-limited: wait what the site asks (capped), then try once more.
                 waited = True
                 time.sleep(min(wait, max(0.0, deadline - time.monotonic())))
     except Exception as exc:
         logger.info("org_values: direct fetch failed for %s: %s", url, exc)
         return None
+
+
+def http_page_fetcher(url: str) -> ValuesPage | None:
+    """GET an org-controlled web page and return its text; None on failure.
+
+    See ``fetch_public_file`` for the limits. The returned page's url is the
+    final URL after redirects.
+    """
+    file = fetch_public_file(url, types=("html", "text"))
+    return html_to_page(file.url, file.text) if file else None
 
 
 _NAV_LINK_RE = re.compile(

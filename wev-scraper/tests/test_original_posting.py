@@ -221,3 +221,80 @@ def test_a_cut_off_scrape_does_not_replace_the_full_text():
     assert row["description"] == FULL
     row = preserve_core_fields_on_empty_scrape({"description": FULL}, {"description": TEASER})
     assert row["description"] == FULL
+
+
+@pytest.mark.parametrize("second, used", [
+    ("Marketing Project Coordinator", True),
+    (f"{TITLE}, Ontario", False),  # two that fit could be sister jobs
+])
+def test_a_careers_page_leads_to_the_full_description(monkeypatch, second, used):
+    """Several jobs on one page, each linking to its own file."""
+    import utils.original_posting as module
+    from utils.linked_description import LinkedDescription
+
+    files = {
+        "https://example.org/a.pdf": LinkedDescription("Other job.", second),
+        "https://example.org/b.pdf": LinkedDescription("Must live in New England.", f"Job: {TITLE}"),
+    }
+    monkeypatch.setattr(module, "page_html", lambda url: "".join(
+        f'<p><a href="{link}">Click here</a> for a detailed job description</p>' for link in files
+    ))
+    monkeypatch.setattr(module, "read_description", lambda link, _title: files.get(link))
+    found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: (FULL + "Another job. " * 40, [])})
+    assert (found and found.text) == ("Must live in New England." if used else None)
+
+
+@pytest.mark.parametrize("linked", [True, False])
+def test_us_wording_late_in_a_long_posting_still_counts(monkeypatch, linked):
+    import utils.original_posting as module
+    from utils.linked_description import LinkedDescription
+
+    long = "Candidates in Canada may apply. " + "Plans and reports. " * 1200 + "This position must be based in the United States."
+    if linked:
+        monkeypatch.setattr(module, "page_html", lambda url: '<a href="/a.pdf">Full job description</a>')
+        monkeypatch.setattr(module, "read_description", lambda link, _title: LinkedDescription(long, TITLE))
+        found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: (FULL + "Another job. " * 40, [])})
+    else:
+        found, _ = _find({HOME: ("Welcome", [JOB]), JOB: (f"{FULL} {long}", [])})
+    assert found.text.endswith("United States.")
+    assert open_to_canada(found.text, found.above) is False
+
+
+def test_an_unreadable_description_leaves_the_careers_page_unclear(monkeypatch):
+    import utils.original_posting as module
+    from utils.linked_description import LinkedDescription
+
+    monkeypatch.setattr(module, "page_html", lambda url: "".join(
+        f'<p><a href="/{n}.pdf">Full job description</a></p>' for n in "ab"
+    ))
+    monkeypatch.setattr(module, "read_description", lambda link, _title: (
+        LinkedDescription("Ontario job.", f"{TITLE}, Ontario") if link.endswith("/b.pdf") else None
+    ))
+    found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: (FULL + "Another job. " * 40, [])})
+    assert found is None
+
+
+def test_too_many_descriptions_to_read_are_not_guessed_from(monkeypatch):
+    import utils.original_posting as module
+    from utils.linked_description import LinkedDescription
+
+    links = [f"https://example.org/{n}.pdf" for n in range(6)]
+    monkeypatch.setattr(module, "page_html", lambda url: "".join(
+        f'<p><a href="{link}">Full job description</a></p>' for link in links
+    ))
+    monkeypatch.setattr(module, "read_description", lambda link, _title: LinkedDescription(
+        "Text.", TITLE if link.endswith("/0.pdf") else "Driver"
+    ))
+    found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: (FULL + "Another job. " * 40, [])})
+    assert found is None
+
+
+def test_us_wording_on_the_careers_page_still_counts(monkeypatch):
+    import utils.original_posting as module
+    from utils.linked_description import LinkedDescription
+
+    monkeypatch.setattr(module, "page_html", lambda url: '<a href="/a.pdf">Full job description</a>')
+    monkeypatch.setattr(module, "read_description", lambda link, _title: LinkedDescription("Candidates based in Canada may apply.", TITLE))
+    found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: ("US residents only.\n" + FULL + "Another job. " * 40, [])})
+    assert open_to_canada(found.text) is True
+    assert open_to_canada(found.text, found.above) is False

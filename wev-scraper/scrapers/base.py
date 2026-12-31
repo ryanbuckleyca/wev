@@ -5,6 +5,11 @@ from urllib.parse import urlparse
 from utils.constants import BROWSER_USER_AGENT
 from utils.date_utils import _parse_localized_date, is_recent_job
 from utils.env import is_truthy_env
+from utils.linked_description import (
+    add_full_description,
+    full_description_links,
+    mentions_full_description,
+)
 from utils.log import scraper_log
 from utils.normalize import normalize_job_data
 from utils.url import (
@@ -389,10 +394,22 @@ class BaseScraper:
         # Summary is generated in the unified post-processor after all jobs are saved,
         # batched together with values/skills/SSE — no inline per-job call needed.
 
+        # The description's text has lost its links, so look on the page.
+        if mentions_full_description(fields.get("description")):
+            fields["description_links"] = self._full_description_links(job_page)
+
         job_dict = self.create_job_dict(language=getattr(self, "language", "en"), **fields)
         # SSE classification is handled in the unified post-processor after all jobs are saved.
         if job_dict is not None:
             self.jobs.append(job_dict)
+
+    @staticmethod
+    def _full_description_links(page) -> list[str]:
+        try:
+            return full_description_links(page.content(), page.url)
+        except Exception as e:
+            scraper_log(f"\tCould not look for the full job description: {e}")
+            return []
 
     def _get_field(self, name, page, listing_data):
         """Resolve a single field: custom extract_<name>() method first, then SELECTORS."""
@@ -1087,4 +1104,4 @@ class BaseScraper:
             "default_province": getattr(self, "default_province", None),
         }
 
-        return normalize_job_data(raw_job)
+        return add_full_description(normalize_job_data(raw_job), kwargs.get("description_links"))
