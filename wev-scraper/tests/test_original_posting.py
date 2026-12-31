@@ -109,6 +109,30 @@ def test_a_sister_job_is_not_used():
     assert found is None
 
 
+@pytest.mark.parametrize("wording", [
+    "The {} Campaign Organizer is part of a growing team that " + "plans events with local groups and trains volunteers " * 9,
+    "The Campaign Organizer is part of a team that " + "plans events with local groups and trains volunteers " * 9 + "across {} and",
+])
+def test_a_sister_job_naming_its_place_at_either_end_is_not_used(wording):
+    sister = "https://example.org/careers/campaign-organizer-alberta"
+    found, _ = _find(
+        {HOME: ("Welcome", [sister]), sister: (wording.format("Alberta") + " more details." * 90, [])},
+        title="Campaign Organizer, Ontario",
+        teaser=wording.format("Ontario") + " beyo…",
+    )
+    assert found is None
+
+
+@pytest.mark.parametrize("wording", [
+    "Remote - US only.", "Remote within the United States.", "Location: United States (Remote).",
+    "Candidates must be US-based.", "Located in the continental United States.",
+    "Authorized to work for any employer in the U.S.", "We can only hire in the USA.",
+])
+def test_us_wording_is_held_even_when_canada_is_named(wording):
+    assert open_to_canada(f"{wording} We protect rivers across the US and Canada.") is False
+    assert open_to_canada(f"We work in Canada and the United States. {wording}") is False
+
+
 def test_stops_when_time_is_up(monkeypatch):
     monkeypatch.setattr("utils.original_posting.MAX_SECONDS", 0)
     found, read = _find({BOARD: (FULL, [])})

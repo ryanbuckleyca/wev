@@ -78,7 +78,8 @@ def _posting_on_page(teaser: str, page_text: str) -> str | None:
     for i in range(len(words) - _MATCH_WORDS + 1):
         at.setdefault(tuple(words[i:i + _MATCH_WORDS]), i)
     matched = [n for n, run in enumerate(runs) if run in at]
-    if len(matched) < _MATCH_SHARE * len(runs):
+    # A place named near either end breaks only a run or two, so both ends count.
+    if len(matched) < _MATCH_SHARE * len(runs) or runs[0] not in at or runs[-1] not in at:
         return None
     # The page may show the same opening lines, then other jobs.
     end = found[at[runs[matched[-1]]] + _MATCH_WORDS - 1].end()
@@ -146,21 +147,24 @@ def find_original_posting(
     return None
 
 
-_US = r"(?:the\s+)?(?:United\s+States|USA|U\.\s?S\.(?:\s?A\.)?|US)(?!\w)(?!\s*(?:or|and|/|,)\s*Canada)"
-# Wording that limits a job to the United States. "US" alone counts only in
-# capitals ("join us"); the words around it may be in any case.
-_US_ONLY_RE = re.compile(
-    rf"(?i:\bwork\s+(?:\w+\s+)?(?:with)?in\s+){_US}"
-    rf"|(?i:\b(?:resid\w*|liv(?:e|ing)|based|located)\s+(?:\w+\s+)?(?:with)?in\s+){_US}"
-    rf"|{_US}(?i:[-\s]+(?:work\s+authori[sz]ation|citizen\w*|residents?\b|based\s+(?:candidates|applicants)))"
-    rf"|(?i:\banywhere\s+(?:with)?in\s+){_US}"
-)
+# "US" alone counts only in capitals ("join us").
+_US = r"(?:(?i:United\s+States(?:\s+of\s+America)?|U\.\s?S\.(?:\s?A\.)?)|USA?)(?!\w)"
+_CANADA = r"(?i:Canada)\b"
+_AND_OR = r"\s*(?:,|/|&|(?i:and/or|and|or))\s*(?i:the\s+)?"
+_US_RE = re.compile(rf"(?<!\w){_US}")
+_US_AND_CANADA_RE = re.compile(rf"(?<!\w)(?:{_US}{_AND_OR}{_CANADA}|{_CANADA}{_AND_OR}{_US})")
 _CANADA_RE = re.compile(r"(?i)\bcanad(?:a|ian)s?\b")
 
 
 def open_to_canada(text: str) -> bool:
-    """True when the posting names Canada and has no wording that ties the job
-    to the United States. The board's own location is not evidence."""
-    if _US_ONLY_RE.search(text or ""):
+    """True when the posting names Canada and does not mention the United States,
+    other than together with Canada ("the US or Canada").
+
+    There are too many ways to say "US only" to list, so any other mention
+    leaves the job for a person to check. The board's own location is not
+    evidence.
+    """
+    text = text or ""
+    if _US_RE.search(_US_AND_CANADA_RE.sub(" ", text)):
         return False
-    return bool(_CANADA_RE.search(text or ""))
+    return bool(_CANADA_RE.search(text))
