@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from urllib.parse import urljoin
 
 from utils.attachments import MAX_ATTACHMENT_BYTES, is_pdf_response, pdf_text
-from utils.job_quality import is_cut_off
+from utils.job_quality import is_cut_off, needs_us_work_authorization
 from utils.log import scraper_log
 from utils.org_values import fetch_public_file, html_to_page
 from utils.text_normalize import normalize_text
@@ -42,7 +42,8 @@ _TITLE_STOP_WORDS = frozenset({"and", "or", "the", "of", "for", "a", "an", "to",
                                "et", "ou", "de", "du", "des", "la", "le", "les"})
 
 
-_LEVEL_RE = re.compile(r"\b(?:\d{1,2}|i{1,3}|iv|v)\b")
+_LEVEL = r"(?:\d{1,2}|i{1,3}|iv|v)"
+_ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5"}
 _H1_RE = re.compile(r"(?is)<h1\b[^>]*>(.*?)</h1>")
 # A line that goes on: the next starts in lower case, or this one ends mid-phrase.
 _WRAP_RE = re.compile(
@@ -102,21 +103,28 @@ def page_html(url: str) -> str:
     return file.text if file else ""
 
 
-def _job_section(html: str, title: str | None) -> tuple[str, str]:
-    """(the part of the page about the job *title*, its heading). A page can
-    give each job its own <h1>; the other jobs' duties and pay are left out."""
+def _job_section(html: str, title: str | None) -> tuple[str, str, str]:
+    """(the page's body, its part about the job *title*, that part's heading).
+    A page can give each job its own <h1>; the other jobs' duties and pay are
+    left out."""
     main = re.search(r"(?is)<main\b.*?</main>", html)
     body = main.group() if main else html
-    heads = list(_H1_RE.finditer(body))
-    ours = [names_job(LinkedDescription("", _plain(h[1])), title) for h in heads]
-    if True in ours:
-        first = ours.index(True)
+
+    def ours(headings: list[str]) -> str | None:
+        """The heading nearest the title ("Program Lead", not "Program Lead, Energy")."""
+        naming = [h for h in headings if names_job(LinkedDescription("", h), title)]
+        return min(naming, key=len, default=None)
+
+    heads = [(m.start(), _plain(m[1]).strip()) for m in _H1_RE.finditer(body)]
+    heading = ours([h for _, h in heads])
+    if heading:
+        start = next(at for at, h in heads if h == heading)
         # The same heading can come twice (one for phones).
-        end = next((h.start() for h, mine in zip(heads[first:], ours[first:], strict=True) if not mine), None)
-        return body[heads[first].start():end], _plain(heads[first][1])
-    headings = _H1_RE.findall(html) or re.findall(r"(?is)<title\b[^>]*>(.*?)</title>", html)[:1]
+        end = next((at for at, h in heads if at > start and h != heading), None)
+        return body, body[start:end], heading
+    headings = [_plain(h) for h in _H1_RE.findall(html) or re.findall(r"(?is)<title\b[^>]*>(.*?)</title>", html)[:1]]
     # Several headings that each name something else are not this job together.
-    return body, _plain(headings[0]) if headings else ""
+    return body, body, ours(headings) or (headings[0] if headings else "")
 
 
 def _main_text(url: str, body: str) -> str:
@@ -138,8 +146,17 @@ def read_description(url: str, title: str | None) -> LinkedDescription | None:
         return LinkedDescription(text, text[:_PDF_HEADING_CHARS]) if text else None
     if "html" not in file.content_type:
         return None
-    section, heading = _job_section(file.text, title)
-    return LinkedDescription(_main_text(file.url, section), heading)
+    body, section, heading = _job_section(file.text, title)
+    text = _main_text(file.url, section)
+    if section != body and not needs_us_work_authorization(text):
+        # Never lose a US requirement stated elsewhere on the page.
+        whole = _main_text(file.url, body)
+        text = whole if needs_us_work_authorization(whole) else text
+    return LinkedDescription(text, heading)
+
+
+def _level_number(level: str) -> str:
+    return _ROMAN.get(level, level)
 
 
 def names_job(linked: LinkedDescription, title: str | None) -> bool:
@@ -151,11 +168,15 @@ def names_job(linked: LinkedDescription, title: str | None) -> bool:
     # "(MAT leave)", "(6 positions)" are the board's own notes.
     title = re.sub(r"\([^)]*\)?", " ", title or "").strip().lower()
     heading = linked.heading.lower()
+    wanted = words(title)
     # "Planner 1" is not "Planner 2"; a heading may leave the level out.
-    level, heading_levels = set(_LEVEL_RE.findall(title)), set(_LEVEL_RE.findall(heading))
-    if level and heading_levels and not level <= heading_levels:
-        return False
-    wanted = words(title) - level
+    leveled = re.search(rf"^(.*?\w)\W+({_LEVEL})\b", title)
+    if leveled:
+        base = r"\W+".join(re.escape(w) for w in re.findall(r"\w+", leveled[1]))
+        levels = re.findall(rf"\b{base}[^\w\n]+({_LEVEL})\b", heading)
+        if levels and _level_number(leveled[2]) not in map(_level_number, levels):
+            return False
+        wanted -= {leveled[2]}
     if not wanted or not wanted <= words(heading):
         return False
     # "Senior Program Manager" is not "Program Manager". The heading can word the
@@ -204,6 +225,9 @@ def add_full_description(job: dict | None, links: list[str] | None = None) -> di
             scraper_log(f"\tFull job description not used (unreadable, or not about this job): {url}")
             continue
         added = _new_lines(description, linked.text[:MAX_LINKED_CHARS])
+        if needs_us_work_authorization(linked.text) and not needs_us_work_authorization(f"{description}\n{added}"):
+            # Comparing by line dropped part of a US requirement: keep every word.
+            added = linked.text
         if not added:
             return job
         scraper_log(f"\tRead the full job description at {url}")

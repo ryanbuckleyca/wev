@@ -47,14 +47,15 @@ HOLD_US_WORK_AUTHORIZATION = "needs_us_work_authorization"
 # "US" alone counts only in capitals ("join us").
 _US = r"(?:(?i:United\s+States(?:\s+of\s+America)?|U\.\s?S\.?(?:\s?A\.?)?)|USA?)(?!\w)"
 _CANADA = r"(?i:Canada)\b"
-_AND_OR = r"\s*\(?(?:,|/|&|(?i:and/or|and|or))\s*(?i:in\s+)?(?i:the\s+)?"
+_AND_OR = r"\s*\(?(?:,|/|&|(?i:and/or|and|or|as\s+well\s+as))\s*(?i:in\s+)?(?i:the\s+)?"
 US_RE = re.compile(rf"(?<!\w){_US}")
 US_AND_CANADA_RE = re.compile(rf"(?<!\w)(?:{_US}{_AND_OR}{_CANADA}|{_CANADA}{_AND_OR}{_US})")
 _US_WORK_RE = re.compile(
-    rf"(?i:(?:authori[sz]\w*|eligib\w*|right|permit\w*)\s+to\s+work\s+(?:[\w-]+\s+){{0,5}}?(?:with)?in\s+(?:the\s+)?)"
+    rf"(?i:(?:authori[sz]\w*|eligib\w*|right|permit\w*)\s+to\s+work\s+(?:[\w-]+\s+){{0,5}}?(?:with)?in\s+(?:both\s+)?(?:the\s+)?)"
     rf"(?:{_CANADA}{_AND_OR})?{_US}"
     # "US work authorization is required"
     rf"|(?<!\w){_US}\s+(?i:(?:work|employment)\s+(?:authori[sz]ation|eligibility|permit|visa))"
+    rf"|(?i:\b(?:work|employment)\s+authori[sz]ation\s+(?:in|for)\s+(?:both\s+)?(?:the\s+)?)(?:{_CANADA}{_AND_OR})?{_US}"
 )
 
 # A complete posting can end in "…"; a board's cut-off opening is also short.
@@ -112,7 +113,7 @@ def needs_us_work_authorization(description) -> bool:
     """True when applicants need the right to work in the US. "The US or Canada"
     leaves a choice; "the US and Canada" may need both."""
     text = US_AND_CANADA_RE.sub(
-        lambda m: m.group() if re.search(r"(?i)\band\b(?!/or)|&", m.group()) else " ",
+        lambda m: m.group() if re.search(r"(?i)\band\b(?!/or)|&|as\s+well\s+as", m.group()) else " ",
         posting_text(description),
     )
     return bool(_US_WORK_RE.search(text))
