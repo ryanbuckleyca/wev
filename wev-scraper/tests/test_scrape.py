@@ -244,7 +244,7 @@ def test_save_or_compare_jobs_lists_held_postings(mock_log, mock_save):
     assert res["jobs_added"] == 1
     assert res["job_ids"] == ["job-2"]
     assert res["held"] == [
-        {"url": "url1", "title": "Intervenant(e)", "organization": "Org A", "attachments": []}
+        {"url": "url1", "title": "Intervenant(e)", "organization": "Org A", "attachments": [], "reason": None, "original": None}
     ]
     assert "url1" not in orchestrator.existing_urls
 

@@ -29,12 +29,32 @@ from scrapers.registry import (
 )
 from utils.db import fetch_all_rows, get_supabase_url, log_scrape_run, save_job, supabase
 from utils.env import is_truthy_env
+from utils.job_quality import (
+    HOLD_CUT_OFF_POSTING,
+    HOLD_NOT_SHOWN_OPEN_TO_CANADA,
+    HOLD_THIN_POSTING,
+    review_hold_reason,
+)
 from utils.log import scraper_log as _log
 from utils.url import add_url_dedup_variants, listings_base_for_log, normalize_listing_url
 
 os.environ['PLAYWRIGHT_SYNC_MODE'] = '1'
 
 # Constants for reporting
+# What a person needs to know about each held posting.
+_HOLD_EXPLAINED = {
+    HOLD_THIN_POSTING: (
+        "Too little posting text to use (an empty page, a file name, or only the "
+        "board's details block). It may be in an attached file, or missing."
+    ),
+    HOLD_CUT_OFF_POSTING: (
+        "The board shows only the opening lines, and the full posting was not found."
+    ),
+    HOLD_NOT_SHOWN_OPEN_TO_CANADA: (
+        "The full posting does not show the job is open to people in Canada."
+    ),
+}
+
 COMPARE_FIELDS = ["job_title", "organization", "location", "wage", "employment_type", "date_posted"]
 
 
@@ -410,6 +430,8 @@ class ScraperOrchestrator:
                         "title": job.get("job_title"),
                         "organization": job.get("organization"),
                         "attachments": (job.get("extra") or {}).get("attachments") or [],
+                        "reason": review_hold_reason(job),
+                        "original": (job.get("extra") or {}).get("original_link"),
                     })
                 if result not in ["skipped", "held", "error"]:
                     add_url_dedup_variants(job.get("listing_url"), self.existing_urls)
@@ -580,12 +602,15 @@ class ScraperOrchestrator:
         if held:
             _log("-" * 40)
             _log(f"NEEDS MANUAL REVIEW: {len(held)} new posting(s) held, not saved")
-            _log("  Too little posting text to use (an empty page, a file name, or only")
-            _log("  the board's details block). Check each link: the description may be")
-            _log("  in an attached file, or missing.")
+            _log("  Check each link before adding the job.")
             for source, h in held:
                 _log(f"  - [{source}] {h.get('title') or '?'} | {h.get('organization') or '?'}")
                 _log(f"    {h.get('url')}")
+                why = _HOLD_EXPLAINED.get(h.get("reason"))
+                if why:
+                    _log(f"    {why}")
+                if h.get("original"):
+                    _log(f"    original: {h['original']}")
                 for a in h.get("attachments") or []:
                     where = a.get("r2") or a.get("local") or "not kept"
                     _log(f"    attachment ({a.get('status')}): {a.get('url')} -> {where}")
