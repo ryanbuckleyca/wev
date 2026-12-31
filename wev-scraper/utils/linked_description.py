@@ -9,13 +9,18 @@ from __future__ import annotations
 
 import html as html_lib
 import re
+from dataclasses import dataclass
 from urllib.parse import urljoin
 
 from utils.attachments import MAX_ATTACHMENT_BYTES, is_pdf_response, pdf_text
+from utils.job_quality import is_cut_off
 from utils.log import scraper_log
 from utils.org_values import fetch_public_file, html_to_page
+from utils.text_normalize import normalize_text
 
 MAX_LINKED_CHARS = 20_000
+MAX_LINKS_TRIED = 3
+_PDF_HEADING_CHARS = 400
 
 _FULL_DESCRIPTION_RE = re.compile(
     r"(?i)\b(?:full|complete|detailed)\s+(?:(?:job|position|role)\s+)?(?:description|posting)s?\b"
@@ -33,6 +38,12 @@ _TITLE_STOP_WORDS = frozenset({"and", "or", "the", "of", "for", "a", "an", "to",
                                "et", "ou", "de", "du", "des", "la", "le", "les"})
 
 
+@dataclass(frozen=True)
+class LinkedDescription:
+    text: str
+    heading: str  # where a page or file about one job names it
+
+
 def mentions_full_description(text: str | None) -> bool:
     return bool(_FULL_DESCRIPTION_RE.search(_plain(text or "")))
 
@@ -48,7 +59,8 @@ def full_description_links(source: str | None, base_url: str = "") -> list[str]:
     say so ("Full job description"), or the words next to it do ("Click here
     for a detailed job description", "Full posting: https://…").
     """
-    source = source or ""
+    # Page data (such as a logo address) and side lists are not the posting.
+    source = re.sub(r"(?is)<(script|style|aside)\b.*?</\1>", " ", source or "")
     matches = list(_LINK_RE.finditer(source))
     links: list[str] = []
     for n, m in enumerate(matches):
@@ -85,54 +97,75 @@ def _main_text(url: str, html: str) -> str:
     return html_to_page(url, body).text.replace("**", "")
 
 
-def read_description(url: str) -> str | None:
-    """Text of a linked page or PDF, or None when it cannot be read."""
+def read_description(url: str) -> LinkedDescription | None:
+    """A linked page or PDF, or None when it cannot be read."""
     file = fetch_public_file(
         url, types=("html", "pdf", "octet-stream"), max_bytes=MAX_ATTACHMENT_BYTES
     )
     if file is None:
         return None
     if is_pdf_response(file.content_type, file.body):
-        return pdf_text(file.body)
-    return _main_text(file.url, file.text) if "html" in file.content_type else None
+        text = pdf_text(file.body)
+        return LinkedDescription(text, text[:_PDF_HEADING_CHARS]) if text else None
+    if "html" not in file.content_type:
+        return None
+    html = file.text
+    headings = re.findall(r"(?is)<h1\b[^>]*>(.*?)</h1>", html) or re.findall(r"(?is)<title\b[^>]*>(.*?)</title>", html)[:1]
+    return LinkedDescription(_main_text(file.url, html), _plain(" ".join(headings)))
 
 
-def names_job(text: str, title: str | None) -> bool:
-    """True when the text's opening names the job, so it is not a general page."""
+def names_job(linked: LinkedDescription, title: str | None) -> bool:
+    """True when the heading holds every word of the job title. A general
+    careers page or a sister job ("Program Manager, Energy") does not."""
     def words(value: str) -> set[str]:
         return {w for w in re.findall(r"\w+", value.lower()) if len(w) > 1} - _TITLE_STOP_WORDS
 
-    wanted = words(title or "")
-    return bool(wanted) and len(wanted & words(text[:1500])) >= 0.6 * len(wanted)
+    # "(MAT leave)", "(6 positions)" are the board's own notes.
+    wanted = words(re.sub(r"\([^)]*\)?", " ", title or ""))
+    return bool(wanted) and wanted <= words(linked.heading)
 
 
-def _already_has(description: str, linked: str) -> bool:
-    """True when the posting already holds most of the linked text."""
-    def runs(value: str) -> set[tuple[str, ...]]:
-        w = re.findall(r"\w+", value.lower())
-        return {tuple(w[i:i + 5]) for i in range(len(w) - 4)}
+def _new_lines(description: str, linked: str) -> str:
+    """The lines of *linked* that the posting does not already have."""
+    def runs(words: list[str]) -> set[tuple[str, ...]]:
+        size = min(5, len(words))
+        return {tuple(words[i:i + size]) for i in range(len(words) - size + 1)} if words else set()
 
-    new = runs(linked)
-    return not new or len(new & runs(_plain(description))) >= 0.7 * len(new)
+    have = re.findall(r"\w+", _plain(description).lower())
+    have_runs = {size: {tuple(have[i:i + size]) for i in range(len(have) - size + 1)} for size in range(1, 6)}
+    kept = []
+    for line in linked.splitlines():
+        words = re.findall(r"\w+", line.lower())
+        new = [run for run in runs(words) if run not in have_runs[len(run)]]
+        if len(new) > 0.3 * len(runs(words)):
+            kept.append(line.strip())
+    return "\n".join(kept)
 
 
-def with_full_description(
-    description: str | None, title: str | None, link: str | None = None
-) -> tuple[str | None, str | None]:
-    """(description with the linked full text added, the link used or None)."""
-    if not description:
-        return description, None
-    links = [link] if link else full_description_links(description)[:1]
-    for url in links:
-        text = read_description(url)
-        if not text or not names_job(text, title):
-            scraper_log(f"\tFull job description not read: {url}")
+def add_full_description(job: dict | None, links: list[str] | None = None) -> dict | None:
+    """Add the text of the full description a normalized *job* links to.
+
+    *links* come from the posting's page when its text has lost them. Runs
+    after normalizing, so the job's own text alone sets fields such as the
+    employment type.
+    """
+    description = (job or {}).get("description")
+    # A cut-off posting is only the board's teaser; saving holds it.
+    if not description or is_cut_off(description):
+        return job
+    links = full_description_links(description, job.get("listing_url") or "") or links or []
+    for url in links[:MAX_LINKS_TRIED]:
+        linked = read_description(url)
+        if linked is None or not names_job(linked, job.get("job_title")):
+            scraper_log(f"\tFull job description not used (unreadable, or not about this job): {url}")
             continue
-        if _already_has(description, text):
-            continue
+        added = _new_lines(description, linked.text[:MAX_LINKED_CHARS])
+        if len(added) < 100:
+            return job
         scraper_log(f"\tRead the full job description at {url}")
-        added = text[:MAX_LINKED_CHARS].strip()
         if re.search(r"<(?:p|div|li|br|ul|h\d)\b", description, re.I):
-            added = "".join(f"<p>{html_lib.escape(line, quote=False)}</p>" for line in added.splitlines() if line.strip())
-        return f"{description}\n\n{added}", url
-    return description, None
+            added = "".join(f"<p>{html_lib.escape(line, quote=False)}</p>" for line in added.splitlines())
+        job["description"] = f"{description}\n\n{normalize_text(added)}"
+        job["extra"] = {**(job.get("extra") or {}), "full_description_link": url}
+        return job
+    return job

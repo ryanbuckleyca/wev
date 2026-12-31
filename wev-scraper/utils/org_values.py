@@ -1142,7 +1142,10 @@ class PublicFile:
 
     @property
     def text(self) -> str:
-        return self.body.decode(self.encoding, errors="replace")
+        try:
+            return self.body.decode(self.encoding, errors="replace")
+        except LookupError:  # the site names a charset that is not a text one
+            return self.body.decode("utf-8", errors="replace")
 
 
 def fetch_public_file(url: str, *, types: tuple[str, ...], max_bytes: int | None = None) -> PublicFile | None:

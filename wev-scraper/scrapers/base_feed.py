@@ -7,6 +7,7 @@ import requests
 from utils.constants import BROWSER_USER_AGENT
 from utils.date_utils import _parse_localized_date, get_within_weeks, is_recent_job
 from utils.env import get_int_env, is_truthy_env
+from utils.linked_description import add_full_description
 from utils.log import scraper_log
 from utils.normalize import normalize_job_data
 from utils.url import normalize_listing_url, short_listing_url_for_log
@@ -229,7 +230,7 @@ class BaseFeedScraper:
             "website": fields.get("website") or fields.get("organization_website"),
         })
 
-        return job_dict, False
+        return add_full_description(job_dict), False
 
     def close_browser(self):
         """No-op. Required by ScraperOrchestrator's finally-block cleanup."""

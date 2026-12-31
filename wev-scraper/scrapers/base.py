@@ -5,11 +5,10 @@ from urllib.parse import urlparse
 from utils.constants import BROWSER_USER_AGENT
 from utils.date_utils import _parse_localized_date, is_recent_job
 from utils.env import is_truthy_env
-from utils.job_quality import is_cut_off
 from utils.linked_description import (
+    add_full_description,
     full_description_links,
     mentions_full_description,
-    with_full_description,
 )
 from utils.log import scraper_log
 from utils.normalize import normalize_job_data
@@ -397,7 +396,7 @@ class BaseScraper:
 
         # The description's text has lost its links, so look on the page.
         if mentions_full_description(fields.get("description")):
-            fields["description_link"] = self._full_description_link(job_page, fields["description"])
+            fields["description_links"] = self._full_description_links(job_page)
 
         job_dict = self.create_job_dict(language=getattr(self, "language", "en"), **fields)
         # SSE classification is handled in the unified post-processor after all jobs are saved.
@@ -405,15 +404,12 @@ class BaseScraper:
             self.jobs.append(job_dict)
 
     @staticmethod
-    def _full_description_link(page, description) -> str | None:
-        if full_description_links(description):
-            return None  # create_job_dict reads it from the text
+    def _full_description_links(page) -> list[str]:
         try:
-            links = full_description_links(page.content(), page.url)
+            return full_description_links(page.content(), page.url)
         except Exception as e:
             scraper_log(f"\tCould not look for the full job description: {e}")
-            return None
-        return links[0] if links else None
+            return []
 
     def _get_field(self, name, page, listing_data):
         """Resolve a single field: custom extract_<name>() method first, then SELECTORS."""
@@ -1088,20 +1084,11 @@ class BaseScraper:
         Returns:
             Normalized job dict, or None when the listing should be skipped.
         """
-        description, link = kwargs.get("description", ""), None
-        extra = kwargs.get("extra")
-        # A cut-off posting is only the board's teaser; saving holds it.
-        if not is_cut_off(description):
-            description, link = with_full_description(
-                description, kwargs.get("job_title"), kwargs.get("description_link")
-            )
-        if link:
-            extra = {**(extra or {}), "full_description_link": link}
         raw_job = {
             "job_title": kwargs.get("job_title"),
             "date_posted": kwargs.get("date_posted"),
             "close_date": kwargs.get("close_date"),
-            "description": description,
+            "description": kwargs.get("description", ""),
             "summary": kwargs.get("summary"),
             "organization": kwargs.get("organization"),
             "location": kwargs.get("location"),
@@ -1111,10 +1098,10 @@ class BaseScraper:
             "website": kwargs.get("website"),
             "language": kwargs.get("language", "en"),
             # Board-specific facts kept off the public row (e.g. attachments).
-            "extra": extra,
+            "extra": kwargs.get("extra"),
             # Province every posting from this source belongs to (None for most
             # boards). Qualifies a bare city name so geocoding stays in-region.
             "default_province": getattr(self, "default_province", None),
         }
 
-        return normalize_job_data(raw_job)
+        return add_full_description(normalize_job_data(raw_job), kwargs.get("description_links"))

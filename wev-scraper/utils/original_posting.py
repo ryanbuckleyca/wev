@@ -14,13 +14,8 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import unquote, urlsplit
 
-from utils.job_quality import CANADA_RE, is_cut_off, mentions_us_alone, posting_text
-from utils.linked_description import (
-    full_description_links,
-    names_job,
-    page_html,
-    read_description,
-)
+from utils.job_quality import US_AND_CANADA_RE, US_RE, is_cut_off, posting_text
+from utils.linked_description import full_description_links, names_job, page_html, read_description
 from utils.org_values import ValuesPage, http_page_fetcher
 
 PageFetcher = Callable[[str], ValuesPage | None]
@@ -29,7 +24,7 @@ PageFetcher = Callable[[str], ValuesPage | None]
 MAX_PAGES = 8
 MAX_SECONDS = 60
 MAX_POSTING_CHARS = 20_000
-MAX_DESCRIPTION_LINKS = 3
+MAX_DESCRIPTION_LINKS = 5
 # A page is the same posting when it holds nearly every run of this many words
 # of the teaser. Sister jobs share whole sentences and differ in a place name.
 _MATCH_WORDS = 10
@@ -52,6 +47,7 @@ _TITLE_STOP_WORDS = frozenset({"and", "or", "the", "of", "for", "a", "an", "to",
 class OriginalPosting:
     url: str
     text: str
+    above: str = ""  # what the page shows before it, such as the location
 
 
 def _words(text: str) -> list[str]:
@@ -71,11 +67,12 @@ def _title_match(title: str, url: str) -> float:
     return len(wanted & set(_words(unquote(parts.path).replace("_", "-")))) / len(wanted)
 
 
-def _posting_on_page(teaser: str, page_text: str) -> str | None:
-    """The page's text from where the teaser begins, or None if it is not there."""
+def _posting_on_page(teaser: str, page_text: str) -> tuple[str, str] | None:
+    """(the page's text from where the teaser begins, the text above it), or None
+    if the teaser is not there."""
     wanted = _words(teaser)
-    # The last word may be cut in half.
-    wanted = wanted[:-1]
+    # The last word may be cut in half ("Ont…").
+    wanted, cut_word = wanted[:-1], wanted[-1] if wanted else ""
     if len(wanted) < _MATCH_WORDS:
         return None
     runs = [tuple(wanted[i:i + _MATCH_WORDS]) for i in range(len(wanted) - _MATCH_WORDS + 1)]
@@ -89,11 +86,14 @@ def _posting_on_page(teaser: str, page_text: str) -> str | None:
     if len(matched) < _MATCH_SHARE * len(runs) or runs[0] not in at or runs[-1] not in at:
         return None
     # The page may show the same opening lines, then other jobs.
-    end = found[at[runs[matched[-1]]] + _MATCH_WORDS - 1].end()
+    after = at[runs[-1]] + _MATCH_WORDS
+    if after < len(words) and not words[after].startswith(cut_word):
+        return None
+    end = found[after - 1].end()
     if re.match(r"\W*(?:\w+\W*?)?(?:…|\.\.\.)", page_text[end:end + 60]):
         return None
     begin = found[max(0, at[runs[matched[0]]] - matched[0])].start()
-    return page_text[begin:begin + MAX_POSTING_CHARS].strip()
+    return page_text[begin:begin + MAX_POSTING_CHARS].strip(), page_text[:begin]
 
 
 def _next_links(page: ValuesPage, title: str, employer_host: str) -> tuple[list[str], list[str]]:
@@ -115,11 +115,14 @@ def _next_links(page: ValuesPage, title: str, employer_host: str) -> tuple[list[
 
 
 def _linked_from_careers_page(url: str, title: str) -> OriginalPosting | None:
+    """The one full description linked there that names this job. Two that do
+    could be sister jobs, so neither is used."""
+    found = []
     for link in full_description_links(page_html(url), url)[:MAX_DESCRIPTION_LINKS]:
-        text = read_description(link)
-        if text and names_job(text, title):
-            return OriginalPosting(link, text[:MAX_POSTING_CHARS])
-    return None
+        linked = read_description(link)
+        if linked and names_job(linked, title):
+            found.append(OriginalPosting(link, linked.text[:MAX_POSTING_CHARS]))
+    return found[0] if len(found) == 1 else None
 
 
 def find_original_posting(
@@ -151,12 +154,12 @@ def find_original_posting(
         page = fetch(url)
         if page is None:
             continue
-        text = _posting_on_page(teaser_text, page.text)
+        text, above = _posting_on_page(teaser_text, page.text) or (None, "")
         # A page listing several jobs would add the other jobs' details, so the
         # link itself must be this job's.
         if text and _title_match(title, page.url) >= 0.6 and not is_cut_off(text) \
                 and len(text) > 2 * len(teaser_text):
-            return OriginalPosting(page.url, text)
+            return OriginalPosting(page.url, text, above)
         if text:
             # A page listing several jobs may link to this one's full description.
             linked = _linked_from_careers_page(page.url, title)
@@ -167,13 +170,32 @@ def find_original_posting(
     return None
 
 
-def open_to_canada(text: str) -> bool:
-    """True when the posting names Canada and does not mention the United States,
-    other than together with Canada ("the US or Canada").
+# Words that say where the job is or who may apply, then Canada.
+_CANADA_ELIGIBLE_RE = re.compile(
+    r"(?i)\b(?:remote\w*|locations?|located|based|resid\w+|live|living|anywhere|authori[sz]\w*"
+    r"|eligib\w*|right\s+to\s+work|open\s+to|applicants?|candidates?|hir(?:e|ing))\b.{0,100}\bCanada\b"
+    r"|\bCanada\b\W{0,3}remote\b"
+    r"|\bCanadian\s+(?:citizens?|(?:permanent\s+)?residents?|work\s+permits?|applicants?|candidates?)\b"
+)
+# Canada excluded, or named as where others are.
+_NOT_ELIGIBLE_RE = re.compile(
+    r"(?i)\b(?:not|cannot|unable|except\w*|exclud\w*|outside|partners?|offices?|clients?|projects?)\b|n['’]t\b"
+)
+
+
+def open_to_canada(text: str, above: str = "") -> bool:
+    """True when the posting says people in Canada can have the job, and neither
+    it nor the page *above* it mentions the United States, other than together
+    with Canada ("the US or Canada").
 
     There are too many ways to say "US only" to list, so any other mention
     leaves the job for a person to check. The board's own location is not
     evidence.
     """
-    text = text or ""
-    return bool(CANADA_RE.search(text)) and not mentions_us_alone(text)
+    text, above = (US_AND_CANADA_RE.sub(" Canada ", t or "") for t in (text, above))
+    if US_RE.search(text) or US_RE.search(above):
+        return False
+    return any(
+        _CANADA_ELIGIBLE_RE.search(sentence) and not _NOT_ELIGIBLE_RE.search(sentence)
+        for sentence in re.split(r"[.!?;]\s|\n", text)
+    )

@@ -10,7 +10,12 @@ from utils.job_quality import (
     needs_us_work_authorization,
     review_hold_reason,
 )
-from utils.linked_description import full_description_links, names_job, with_full_description
+from utils.linked_description import (
+    LinkedDescription,
+    add_full_description,
+    full_description_links,
+    names_job,
+)
 from utils.org_values import PublicFile
 
 URL = "https://org.example/jobs/lead.pdf"
@@ -38,12 +43,14 @@ def test_finds_the_link(source, expected):
     assert full_description_links(source, "https://org.example/posting") == expected
 
 
-def _serve(monkeypatch, text, content_type="application/pdf"):
+def _serve(monkeypatch, files, content_type="application/pdf"):
+    """Serve *files* {url: text}, or one text for every address."""
     asked = []
 
     def fetch(url, **_):
         asked.append(url)
-        return PublicFile(url, content_type, text.encode(), "utf-8")
+        text = files.get(url) if isinstance(files, dict) else files
+        return PublicFile(url, content_type, text.encode(), "utf-8") if text else None
 
     monkeypatch.setattr(linked, "fetch_public_file", fetch)
     monkeypatch.setattr(linked, "pdf_text", lambda data: data.decode())
@@ -53,51 +60,100 @@ def _serve(monkeypatch, text, content_type="application/pdf"):
 SUMMARY = f"We are hiring a lead. Full job description: {URL}"
 
 
+def _add(description=SUMMARY, title="Program Lead", links=None, **job):
+    return add_full_description({"description": description, "job_title": title, **job}, links)
+
+
 def test_adds_the_linked_text(monkeypatch):
     asked = _serve(monkeypatch, FULL)
-    text, link = with_full_description(SUMMARY, "Program Lead")
-    assert asked == [URL] and link == URL
-    assert text.startswith(SUMMARY) and "Duties include" in text
+    job = _add(extra={"kept": 1})
+    assert asked == [URL]
+    assert job["description"].startswith(SUMMARY) and "Duties include" in job["description"]
+    assert job["extra"] == {"kept": 1, "full_description_link": URL}
 
 
 def test_text_added_to_an_html_posting_is_escaped(monkeypatch):
-    _serve(monkeypatch, "Program Lead <script>x</script>\nDuties of the role go here in full.")
-    text, _ = with_full_description(f'<p><a href="{URL}">Full job description</a></p>', "Program Lead")
-    assert "<p>Program Lead &lt;script&gt;" in text
+    _serve(monkeypatch, "Program Lead <script>x</script>\n" + "Duties of the role go here in full, with partners across the region and beyond.")
+    job = _add(f'<p><a href="{URL}">Full job description</a></p>')
+    assert "<p>Program Lead &lt;script&gt;" in job["description"]
 
 
 def test_a_web_page_is_added_without_its_menus(monkeypatch):
-    _serve(monkeypatch, f"<nav>Donate now</nav><main><h1>Lead</h1><p>{FULL}</p><footer>Contact</footer></main>", "text/html")
-    text, _ = with_full_description(SUMMARY, "Program Lead")
+    _serve(monkeypatch, f"<nav>Donate now</nav><main><h1>Program Lead</h1><p>{FULL}</p><footer>Contact</footer></main>", "text/html")
+    text = _add()["description"]
     assert "Duties include" in text and "Donate" not in text and "Contact" not in text
 
 
-@pytest.mark.parametrize("page", ["Our careers page lists many openings.", ""])
-def test_a_page_about_something_else_is_not_added(monkeypatch, page):
-    _serve(monkeypatch, page)
-    assert with_full_description(SUMMARY, "Program Lead") == (SUMMARY, None)
+@pytest.mark.parametrize("page, content_type", [
+    # A careers page naming this job among others, a home page, a sister job.
+    (f"<title>Org</title><h1>Join our team</h1><h2>Program Lead</h2>{FULL}<h2>Driver</h2>$20 an hour", "text/html"),
+    (f"<title>Org | Home</title>Program Lead {FULL}", "text/html"),
+    (f"<h1>Program Lead</h1>{FULL}".replace("Program Lead", "Program Officer"), "text/html"),
+    (FULL.replace("Program Lead", "Program Officer"), "application/pdf"),
+    ("", "application/pdf"),
+])
+def test_a_page_not_about_this_job_is_not_added(monkeypatch, page, content_type):
+    _serve(monkeypatch, page, content_type)
+    assert _add() == {"description": SUMMARY, "job_title": "Program Lead"}
 
 
-def test_text_already_in_the_posting_is_not_repeated(monkeypatch):
+def test_tries_the_next_link_on_the_page(monkeypatch):
+    other = "https://org.example/jobs/driver.pdf"
+    _serve(monkeypatch, {other: "Driver\n" + "Drives. " * 40, URL: FULL})
+    job = _add("View the full job description here", links=[other, URL])
+    assert job["extra"]["full_description_link"] == URL
+
+
+def test_only_new_lines_are_added(monkeypatch):
+    extra = "The salary range is $60,000 to $70,000 a year with full benefits, a pension plan and four weeks off."
+    _serve(monkeypatch, f"{FULL}\n{extra}")
+    whole = f"{FULL} Full job description: {URL}"
+    text = _add(whole)["description"]
+    assert text.count("Duties include running") == 1 and text.endswith(extra)
     _serve(monkeypatch, FULL)
-    whole = f"{FULL}\nFull job description: {URL}"
-    assert with_full_description(whole, "Program Lead") == (whole, None)
+    assert _add(whole)["description"] == whole
 
 
-def test_names_job():
-    assert names_job("Job title: Lead, Programs", "Program Lead / Programs Lead")
-    assert not names_job("Anything", None)
+def test_a_cut_off_posting_or_no_job_is_left_alone(monkeypatch):
+    asked = _serve(monkeypatch, FULL)
+    assert _add(f"{SUMMARY} …")["description"] == f"{SUMMARY} …"
+    assert add_full_description(None) is None
+    assert add_full_description({"description": ""}) == {"description": ""}
+    assert asked == []
 
 
-def test_scraper_finds_a_link_its_text_has_lost(monkeypatch):
+@pytest.mark.parametrize("heading, title, expected", [
+    ("Job Description Position Title: Youth and Family Therapist", "Youth and Family Therapist (MAT Leave)", True),
+    ("Program Manager, Energy", "Program Manager, Water", False),
+    ("Anything", None, False),
+])
+def test_names_job(heading, title, expected):
+    assert names_job(LinkedDescription("text", heading), title) is expected
+
+
+def test_linked_text_does_not_change_the_employment_type(monkeypatch):
+    from scrapers.base import BaseScraper
+
+    _serve(monkeypatch, FULL + "\nSupervises volunteers at every event through the year.")
+    scraper = BaseScraper.__new__(BaseScraper)
+    job = scraper.create_job_dict(job_title="Program Lead", description=SUMMARY, listing_url="https://b.example/1")
+    assert "volunteers" in job["description"]
+    assert job["employment_type"] is None
+
+
+def test_scraper_finds_links_its_text_has_lost():
     """Boards read as plain text keep "click here" but not where it goes."""
     from scrapers.base import BaseScraper
 
     page = MagicMock(url="https://board.example/1")
-    page.content.return_value = f'<p>View the full job description <a href="{URL}">here</a></p>'
-    assert BaseScraper._full_description_link(page, "View the full job description here") == URL
+    page.content.return_value = (
+        '<script>{"about": "full job description", "logo": "https://board.example/logo.png"}</script>'
+        '<aside><a href="/jobs/2">View full description</a></aside>'
+        f'<p>View the full job description <a href="{URL}">here</a></p>'
+    )
+    assert BaseScraper._full_description_links(page) == [URL]
     page.content.side_effect = RuntimeError("closed")
-    assert BaseScraper._full_description_link(page, "View the full job description here") is None
+    assert BaseScraper._full_description_links(page) == []
 
 
 @pytest.mark.parametrize("text, expected", [
