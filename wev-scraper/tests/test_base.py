@@ -423,6 +423,65 @@ def test_skipping_on_a_job_page_stops_the_source_without_retrying(monkeypatch):
     assert scraper.should_quit_list is True
 
 
+def _source_with_pages(monkeypatch, pages):
+    """A --vpn board whose listing pages show *pages*, one after the other."""
+    scraper = _human_check_scraper(monkeypatch)
+    scraper.listing_selector = ".item"
+    page = MagicMock(url="https://example.org/jobs")
+    shown = iter(pages)
+    monkeypatch.setattr(scraper, "start_browser", lambda headless=True: page)
+    monkeypatch.setattr(scraper, "close_browser", MagicMock())
+    monkeypatch.setattr(scraper, "upload_error_screenshot_from_page", MagicMock())
+    monkeypatch.setattr(scraper, "_run_layout_preflight", lambda items: None)
+    monkeypatch.setattr(scraper, "setup_pagination", lambda page: None)
+    monkeypatch.setattr(scraper, "has_next_page", lambda page: True)
+
+    def go(*_args, **_kwargs):
+        html = next(shown)
+        page.content.return_value = html
+        page.title.return_value = "Just a moment..." if html == CHALLENGE else "Jobs"
+
+    def read(items):
+        scraper.jobs.append({"job_title": "Read"})
+        return 1, 0, 0
+
+    monkeypatch.setattr(scraper, "_goto_with_networkidle", go)
+    monkeypatch.setattr(scraper, "go_next_page", go)
+    monkeypatch.setattr(scraper, "_process_listing_items", read)
+    return scraper
+
+
+def test_skipping_on_a_later_page_keeps_the_jobs_already_read(monkeypatch):
+    scraper = _source_with_pages(monkeypatch, [LISTINGS, CHALLENGE])
+    with patch("builtins.input", return_value="s") as asked:
+        assert scraper.fetch_jobs() == [{"job_title": "Read"}]
+    asked.assert_called_once()
+    scraper.close_browser.assert_called_once()
+
+
+def test_skipping_before_any_job_is_read_is_reported_as_a_failure(monkeypatch):
+    scraper = _source_with_pages(monkeypatch, [CHALLENGE])
+    with patch("builtins.input", return_value="s"), pytest.raises(Exception, match="Cloudflare"):
+        scraper.fetch_jobs()
+
+
+def test_skipping_during_preflight_opens_no_more_samples(monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    monkeypatch.delenv("SKIP_SCRAPER_PREFLIGHT", raising=False)
+    monkeypatch.setattr(scraper, "get_job_url", lambda item: f"https://example.org/{item}")
+    monkeypatch.setattr(scraper, "get_listing_data", lambda item: {})
+
+    def skip(*_args, **_kwargs):
+        scraper._skip_human_checks = True
+        return None, False
+
+    opened = MagicMock(side_effect=skip)
+    monkeypatch.setattr(scraper, "safe_open_job_page", opened)
+    with pytest.raises(RuntimeError, match="Human check skipped"):
+        scraper._run_layout_preflight(["a", "b", "c"])
+    opened.assert_called_once()
+
+
 def test_window_for_a_human_check_changes_nothing_about_the_browser(monkeypatch):
     scraper = _human_check_scraper(monkeypatch)
     browser = MagicMock()

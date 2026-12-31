@@ -552,6 +552,9 @@ class BaseScraper:
                     break
             return self.jobs
         except Exception as e:
+            if self._skip_human_checks and self.jobs:
+                scraper_log(f"Skipped the rest of this source. Keeping {len(self.jobs)} job(s) already read.")
+                return self.jobs
             # Browser is closed in ``finally`` below, so capture here — the
             # orchestrator's post-close screenshot fallback would find no page.
             try:
@@ -804,6 +807,8 @@ class BaseScraper:
                     wait_selector=self.get_job_wait_selector(),
                     timeout=self.job_page_timeout_ms,
                 )
+                if self._skip_human_checks:
+                    raise RuntimeError("Human check skipped before any job was read")
                 if not ok or job_page is None:
                     last_error = f"could not open sample job page ({job_url})"
                     continue
