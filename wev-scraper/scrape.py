@@ -1,4 +1,5 @@
 import os
+import signal
 import subprocess
 import sys
 import traceback
@@ -701,7 +702,7 @@ def parse_args():
     parser.add_argument("--provider", help="Force specific LLM provider")
     parser.add_argument("--max-jobs", type=int, help="Limit jobs per source")
     parser.add_argument("--headed", action="store_true", help="Show browser window (for debugging)")
-    parser.add_argument("--vpn", action="store_true", help="Enable VPN-specific scraper behavior")
+    parser.add_argument("--vpn", action="store_true", help="Open boards that often show a bot check in a visible browser, and wait while you complete it")
     parser.add_argument(
         "--slug",
         "--source",
@@ -765,7 +766,15 @@ def run_headcount_canada_download() -> int:
     return completed.returncode
 
 
+def _stop_now(_signum, _frame):
+    """Ctrl-C: exit at once. The browser library swallows KeyboardInterrupt, which
+    left the scrape running with no terminal after its parent had stopped."""
+    print("\nStopped. Jobs already saved are kept.", flush=True)
+    os._exit(130)
+
+
 def main():
+    signal.signal(signal.SIGINT, _stop_now)
     args = parse_args()
     env = resolve_scrape_env(args)
 

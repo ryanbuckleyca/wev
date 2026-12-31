@@ -295,6 +295,112 @@ def test_resolve_headless_env_other_value_does_not_force(monkeypatch):
     assert scraper._resolve_headless(True) is True
 
 
+# --- human check (--vpn) ---
+
+CHALLENGE = "<html><head><title>Just a moment...</title></head><body></body></html>"
+LISTINGS = "<html><head><title>Jobs</title></head><body>Listings</body></html>"
+
+
+class HumanCheckScraper(BaseScraper):
+    force_headed_on_vpn = True
+
+
+def _human_check_scraper(monkeypatch, *, vpn=True, headless=False, tty=True):
+    monkeypatch.delenv("SCRAPER_HEADED", raising=False)
+    if vpn:
+        monkeypatch.setenv("SCRAPER_VPN_MODE", "1")
+    else:
+        monkeypatch.delenv("SCRAPER_VPN_MODE", raising=False)
+    monkeypatch.setattr("sys.stdin", MagicMock(isatty=lambda: tty))
+    scraper = HumanCheckScraper(make_source(name="Ma Communauté"))
+    scraper._headless = headless
+    return scraper
+
+
+@pytest.mark.parametrize("slug", ["mac", "macb", "csi", "coco"])
+def test_vpn_opens_boards_with_a_bot_check_in_a_visible_browser(slug, monkeypatch):
+    from scrapers.registry import SCRAPER_MAP
+
+    monkeypatch.delenv("SCRAPER_HEADED", raising=False)
+    monkeypatch.delenv("SCRAPER_VPN_MODE", raising=False)
+    scraper = SCRAPER_MAP[slug](make_source())
+    assert scraper._resolve_headless(True) is True
+    monkeypatch.setenv("SCRAPER_VPN_MODE", "1")
+    assert scraper._resolve_headless(True) is False
+
+
+def test_vpn_leaves_other_boards_hidden(monkeypatch):
+    monkeypatch.delenv("SCRAPER_HEADED", raising=False)
+    monkeypatch.setenv("SCRAPER_VPN_MODE", "1")
+    assert StubScraper(make_source())._resolve_headless(True) is True
+
+
+def test_waits_for_the_person_then_continues(page, monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    page.set_content(CHALLENGE)
+
+    def complete(_prompt):
+        page.set_content(LISTINGS)
+        return ""
+
+    with patch("builtins.input", side_effect=complete) as asked:
+        scraper._is_error_page(page)
+    asked.assert_called_once()
+
+
+def test_fails_when_the_check_is_still_showing_after_enter(page, monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    page.set_content(CHALLENGE)
+    with patch("builtins.input", return_value=""), pytest.raises(Exception, match="Cloudflare"):
+        scraper._is_error_page(page)
+
+
+def test_skipping_stops_asking_for_that_source(page, monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    page.set_content(CHALLENGE)
+    with patch("builtins.input", return_value="s") as asked:
+        for _ in range(3):
+            with pytest.raises(Exception, match="Cloudflare"):
+                scraper._is_error_page(page)
+    asked.assert_called_once()
+
+
+@pytest.mark.parametrize("setup", [{"vpn": False}, {"headless": True}, {"tty": False}])
+def test_never_waits_when_no_one_can_complete_the_check(page, monkeypatch, setup):
+    scraper = _human_check_scraper(monkeypatch, **setup)
+    page.set_content(CHALLENGE)
+    with patch("builtins.input") as asked, pytest.raises(Exception, match="Cloudflare"):
+        scraper._is_error_page(page)
+    asked.assert_not_called()
+
+
+def test_job_page_showing_a_check_waits_too(page, monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    scraper.context = MagicMock(new_page=lambda: page)
+    monkeypatch.setattr(page, "goto", lambda *a, **k: page.set_content(CHALLENGE))
+
+    def complete(_prompt):
+        page.set_content("<article>Job</article>")
+        return ""
+
+    with patch("builtins.input", side_effect=complete) as asked:
+        opened, ok = scraper.safe_open_job_page("https://example.org/job", "article")
+    assert ok and opened is page
+    asked.assert_called_once()
+
+
+def test_browser_for_a_human_check_sends_its_own_identity(monkeypatch):
+    scraper = _human_check_scraper(monkeypatch)
+    scraper._using_real_chrome = True
+    headers, user_agent = scraper._build_context_headers(True)
+    assert user_agent is None
+    assert "Sec-CH-UA" not in headers
+
+    scraper._headless = True
+    headers, user_agent = scraper._build_context_headers(True)
+    assert user_agent and "Sec-CH-UA" in headers
+
+
 # --- get_job_url board-URL guard ---
 
 

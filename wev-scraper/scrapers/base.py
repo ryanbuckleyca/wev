@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 from urllib.parse import urlparse
 
@@ -114,6 +115,9 @@ class BaseScraper:
     listing_selector = None
     job_wait_selector = None
     is_chronological = False
+    # Set on boards that often show a bot check. With ``--vpn`` they open in a
+    # visible browser, and the scraper waits while a person completes the check.
+    force_headed_on_vpn = False
     # Preferred: override `language` (e.g. "fr"); `date_language` is kept for
     # backwards-compatibility and, if set, takes precedence over `language`.
     language = "en"
@@ -129,6 +133,10 @@ class BaseScraper:
         self.browser = None
         self.context = None
         self.page = None
+        self._headless = True
+        self._using_real_chrome = False
+        # Set when the person skips a check: stop asking for this source.
+        self._skip_human_checks = False
         # Optional pagination variables (not all sites need these)
         self.listings_page = None
         self.page_count = 1
@@ -239,16 +247,27 @@ class BaseScraper:
         if "404" in page_title or "not found" in page_title or "introuvable" in page_title:
             raise Exception(f"404 Not Found - {page.title()}")
 
-        # Check for Cloudflare challenge
+        self._check_for_challenge(page)
+
+    def _challenge_on(self, page) -> str | None:
+        """Describe the bot check this page is showing, or None."""
+        page_content = page.content()
+        page_title = page.title().lower()
+        content_lower = page_content.lower()
+
         # We check title explicitly to avoid false positives when CF scripts are present but the page loaded successfully
         if "cloudflare" in page_title or "attention required" in page_title or "just a moment" in page_title:
-            raise Exception("Cloudflare challenge page detected")
+            return "Cloudflare challenge page detected"
+        # SiteGround's check redirects to this address (seen on csi).
+        if "/.well-known/sgcaptcha/" in page.url:
+            return "Bot challenge page detected"
 
         challenge_indicators = [
             "checking your browser",
             "please wait while we check",
             "verify you are human",
             'class="cf-challenge"',
+            "/.well-known/sgcaptcha/",
         ]
 
         # If the title isn't a dead giveaway, check for strict challenge text in the body
@@ -256,7 +275,52 @@ class BaseScraper:
             # We don't just check content_lower, we want to make sure it's an actual challenge page
             # Usually challenge pages have very short text content
             if indicator in content_lower and len(page_content) < 50000:
-                raise Exception(f"Bot challenge detected: '{indicator}'")
+                return f"Bot challenge detected: '{indicator}'"
+        return None
+
+    def _check_for_challenge(self, page) -> None:
+        """Raise if the page is a bot check, after giving a person the chance to complete it."""
+        challenge = self._challenge_on(page)
+        if challenge and self._wait_for_human_check(page, challenge):
+            challenge = self._challenge_on(page)
+        if challenge:
+            raise Exception(challenge)
+
+    def _opens_for_human_check(self) -> bool:
+        return self.force_headed_on_vpn and is_truthy_env("SCRAPER_VPN_MODE")
+
+    def _wait_for_human_check(self, page, challenge: str) -> bool:
+        """With ``--vpn``, wait for a person to complete the check in the open browser.
+
+        Returns False without waiting when no one can: the browser is hidden,
+        there is no terminal to answer in, or they already skipped this source.
+        """
+        if self._headless or self._skip_human_checks or not self._opens_for_human_check():
+            return False
+        if not sys.stdin.isatty():
+            scraper_log("Can't wait for the human check: this isn't running in a terminal.")
+            return False
+
+        try:
+            page.bring_to_front()
+        except Exception:
+            pass
+        source_name = (self.source or {}).get("name", "this source")
+        scraper_log(f"🧑 {challenge}. Complete the check for {source_name} in the browser window.")
+        try:
+            answer = input("Press Enter when the page has loaded, or type s to skip this source: ")
+        except EOFError:
+            return False
+        if answer.strip().lower() == "s":
+            self._skip_human_checks = True
+            return False
+
+        for state, timeout in (("domcontentloaded", 15_000), ("networkidle", 5_000)):
+            try:
+                page.wait_for_load_state(state, timeout=timeout)
+            except Exception:
+                pass
+        return True
 
     def get_listing_items(self, page):
         """Get listing items with automatic retry logic."""
@@ -850,8 +914,10 @@ class BaseScraper:
         )
 
     def _resolve_headless(self, headless: bool) -> bool:
-        """Return False if the --headed flag was set via SCRAPER_HEADED env var."""
-        return False if os.environ.get("SCRAPER_HEADED") == "1" else headless
+        """Show the browser with --headed, or with --vpn on boards that need a human check."""
+        if os.environ.get("SCRAPER_HEADED") == "1" or self._opens_for_human_check():
+            return False
+        return headless
 
     def start_browser(self, headless=True, viewport=None, use_real_chrome=True, use_stealth=True):
         """Launch browser and return the main page.
@@ -865,6 +931,7 @@ class BaseScraper:
         from playwright.sync_api import ViewportSize, sync_playwright
 
         headless = self._resolve_headless(headless)
+        self._headless = headless
         v: ViewportSize = viewport or {"width": 1280, "height": 720}
         self.playwright = sync_playwright().start()
         self.browser = self._launch_browser(headless, v, use_real_chrome)
@@ -890,6 +957,7 @@ class BaseScraper:
 
     def _launch_browser(self, headless, viewport, use_real_chrome):
         assert self.playwright is not None
+        self._using_real_chrome = False
         args = [
             "--disable-blink-features=AutomationControlled",
             "--disable-dev-shm-usage",
@@ -900,7 +968,9 @@ class BaseScraper:
         ]
         if use_real_chrome:
             try:
-                return self.playwright.chromium.launch(headless=headless, channel="chrome", args=args)
+                browser = self.playwright.chromium.launch(headless=headless, channel="chrome", args=args)
+                self._using_real_chrome = True
+                return browser
             except Exception as e:
                 scraper_log(f"Chrome launch failed ({e}), falling back to Chromium")
         return self.playwright.chromium.launch(headless=headless, args=args)
@@ -913,7 +983,12 @@ class BaseScraper:
             "Upgrade-Insecure-Requests": "1",
         }
 
-        # Always override user agent and Client Hints to prevent Cloudflare from detecting HeadlessChrome
+        # A visible Chrome that a person is using to complete a check sends its own
+        # identity, so the site sees the same browser before and after the check.
+        if self._using_real_chrome and not self._headless and self._opens_for_human_check():
+            return base_headers, None
+
+        # Otherwise override user agent and Client Hints to prevent Cloudflare from detecting HeadlessChrome
         user_agent: str | None = BROWSER_USER_AGENT
 
         # Derive platform from user agent or environment to ensure consistency
@@ -1023,6 +1098,7 @@ class BaseScraper:
                 assert self.context is not None
                 job_page = self.context.new_page()
                 job_page.goto(full_url, wait_until="domcontentloaded")
+                self._check_for_challenge(job_page)
 
                 if wait_selector and not self.safe_wait_for_selector(job_page, wait_selector, timeout):
                     raise Exception(f"Selector '{wait_selector}' not found")
