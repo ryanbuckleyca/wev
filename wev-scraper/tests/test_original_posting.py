@@ -244,6 +244,22 @@ def test_a_careers_page_leads_to_the_full_description(monkeypatch, second, used)
     assert (found and found.text) == ("Must live in New England." if used else None)
 
 
+@pytest.mark.parametrize("linked", [True, False])
+def test_us_wording_late_in_a_long_posting_still_counts(monkeypatch, linked):
+    import utils.original_posting as module
+    from utils.linked_description import LinkedDescription
+
+    long = "Candidates in Canada may apply. " + "Plans and reports. " * 1200 + "This position must be based in the United States."
+    if linked:
+        monkeypatch.setattr(module, "page_html", lambda url: '<a href="/a.pdf">Full job description</a>')
+        monkeypatch.setattr(module, "read_description", lambda link, _title: LinkedDescription(long, TITLE))
+        found, _ = _find({HOME: ("Welcome", [CAREERS]), CAREERS: (FULL + "Another job. " * 40, [])})
+    else:
+        found, _ = _find({HOME: ("Welcome", [JOB]), JOB: (f"{FULL} {long}", [])})
+    assert found.text.endswith("United States.")
+    assert open_to_canada(found.text, found.above) is False
+
+
 def test_an_unreadable_description_leaves_the_careers_page_unclear(monkeypatch):
     import utils.original_posting as module
     from utils.linked_description import LinkedDescription

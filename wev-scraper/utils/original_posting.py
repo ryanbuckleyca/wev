@@ -20,7 +20,6 @@ from utils.linked_description import (
     names_job,
     page_html,
     read_description,
-    shortened,
 )
 from utils.org_values import ValuesPage, http_page_fetcher
 
@@ -29,7 +28,6 @@ PageFetcher = Callable[[str], ValuesPage | None]
 # One job reads at most this many pages, and starts none after this many seconds.
 MAX_PAGES = 8
 MAX_SECONDS = 60
-MAX_POSTING_CHARS = 20_000
 MAX_DESCRIPTION_LINKS = 5
 # A page is the same posting when it holds nearly every run of this many words
 # of the teaser. Sister jobs share whole sentences and differ in a place name.
@@ -99,7 +97,7 @@ def _posting_on_page(teaser: str, page_text: str) -> tuple[str, str] | None:
     if re.match(r"\W*(?:\w+\W*?)?(?:…|\.\.\.)", page_text[end:end + 60]):
         return None
     begin = found[max(0, at[runs[matched[0]]] - matched[0])].start()
-    return page_text[begin:begin + MAX_POSTING_CHARS].strip(), page_text[:begin]
+    return page_text[begin:].strip(), page_text[:begin]
 
 
 def _next_links(page: ValuesPage, title: str, employer_host: str) -> tuple[list[str], list[str]]:
@@ -133,7 +131,7 @@ def _linked_from_careers_page(page: ValuesPage, title: str) -> OriginalPosting |
         if linked is None:
             return None
         if names_job(linked, title):
-            found.append(OriginalPosting(link, shortened(linked.text), above=page.text))
+            found.append(OriginalPosting(link, linked.text, above=page.text))
     return found[0] if len(found) == 1 else None
 
 
