@@ -1109,7 +1109,7 @@ def html_to_page(url: str, html: str) -> ValuesPage:
         pass
     text = _tidy_text(parser.parts)
     starts = parser.section_starts
-    sections = [_tidy_text(parser.parts[a:b]) for a, b in zip(starts, [*starts[1:], None])]
+    sections = [_tidy_text(parser.parts[a:b]) for a, b in zip(starts, [*starts[1:], None], strict=True)]
     links: list[str] = []
     seen_links: set[str] = set()
     for href in parser.links:
