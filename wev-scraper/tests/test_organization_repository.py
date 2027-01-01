@@ -373,20 +373,31 @@ def test_values_evidence_is_left_out_when_neither_values_nor_governance_was_writ
 
 class TestNameAlreadyTaken:
     @staticmethod
-    def _client(rows):
+    def _client(rows, own_location=None):
         sb = MagicMock()
-        query = sb.table.return_value.select.return_value.ilike.return_value.neq.return_value
-        query.limit.return_value.execute.return_value.data = rows
+        select = sb.table.return_value.select.return_value
+        select.ilike.return_value.neq.return_value.execute.return_value.data = rows
+        select.eq.return_value.execute.return_value.data = [{"location": own_location}]
         return sb
 
     def test_taken_name_is_left_out_and_the_rest_is_saved(self):
-        sb = self._client([{"id": 9}])
+        sb = self._client([{"id": 9, "location": " Ottawa"}], own_location="ottawa")
         OrganizationRepository(sb).update_org(7, name="Turtle Centre (OTCC)", website="https://x.ca")
         sb.table.return_value.update.assert_called_once_with({"website": "https://x.ca"})
 
     def test_free_name_is_kept(self):
         updates = {"name": "Turtle Centre (OTCC)", "website": "https://x.ca"}
         assert without_taken_name(self._client([]), 7, updates) == updates
+
+    def test_same_name_in_another_place_is_not_taken(self):
+        sb = self._client([{"id": 9, "location": "Toronto"}], own_location="Ottawa")
+        assert without_taken_name(sb, 7, {"name": "Arts Council (ACL)"}) == {"name": "Arts Council (ACL)"}
+        moved = without_taken_name(sb, 7, {"name": "Arts Council (ACL)", "location": "Toronto"})
+        assert moved == {"location": "Toronto"}
+
+    def test_two_records_without_a_place_share_the_name(self):
+        sb = self._client([{"id": 9, "location": ""}])
+        assert without_taken_name(sb, 7, {"name": "Arts Council (ACL)"}) == {}
 
     def test_no_lookup_without_a_name(self):
         sb = MagicMock()

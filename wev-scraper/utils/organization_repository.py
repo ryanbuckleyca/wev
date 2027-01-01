@@ -65,8 +65,17 @@ def without_taken_name(client, org_id: int, updates: dict) -> dict:
     name = (updates.get("name") or "").strip()
     if not name:
         return updates
-    taken = (client.table("organizations").select("id")
-             .ilike("name", escape_like(name)).neq("id", org_id).limit(1).execute()).data
+    same_name = (client.table("organizations").select("id, location")
+                 .ilike("name", escape_like(name)).neq("id", org_id).execute()).data
+    if not same_name:
+        return updates
+    if "location" in updates:
+        location = updates["location"]
+    else:
+        own = client.table("organizations").select("location").eq("id", org_id).execute().data
+        location = own[0].get("location") if own else None
+    place = (location or "").strip().lower()
+    taken = [row for row in same_name if (row.get("location") or "").strip().lower() == place]
     if not taken:
         return updates
     logger.warning("org_id=%s keeps its name: %r belongs to org_id=%s", org_id, name, taken[0]["id"])

@@ -1286,8 +1286,11 @@ _ABBREVIATIONS = frozenset("st ste sts mt ft dr mr mrs ms".split())
 
 def _within_longer_name(before: str) -> bool:
     """The text before a name ends in a capitalized word: "Ontario" Arts Council."""
-    word = re.search(r"(\w[\w'’.-]*)[ \t]+$", before[-60:])
+    word = re.search(r"(\w[\w'’.-]*)(?:[ \t]+|[ \t]*\r?\n[ \t]*)$", before[-60:])
     if not word or not word[1][0].isupper():
+        return False
+    # A heading on the line above ("## About Us") is not a wrapped sentence.
+    if "\n" in word[0] and before.rstrip().rsplit("\n", 1)[-1].lstrip().startswith("#"):
         return False
     # "We work in BC. Arts Council…" starts a new sentence; "St." and "J." do not.
     bare = word[1].rstrip(".").lower()
