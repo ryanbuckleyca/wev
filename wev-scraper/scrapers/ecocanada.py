@@ -27,7 +27,8 @@ class EcoCanadaScraper(BaseScraper):
 
     def open_listings_page(self, page):
         """Navigate to the main listings page."""
-        page.goto(self.get_listings_url())
+        # Not the default "load": a picture that never arrives would hold it up.
+        page.goto(self.get_listings_url(), wait_until="domcontentloaded")
         page.wait_for_selector(self.listing_selector, state="attached", timeout=30000)
 
     def has_next_page(self, page):
