@@ -313,3 +313,21 @@ def test_original_behind_an_uncompleted_check_says_so(monkeypatch, blocked):
     assert lookup(lambda **_: module.behind_human_check.add(blocked)) == HOLD_BEHIND_HUMAN_CHECK
     # The next job's lookup met no check.
     assert lookup(lambda **_: None) == HOLD_CUT_OFF_POSTING
+
+
+def test_listings_open_while_a_picture_never_arrives(browser):
+    def site(route):
+        if route.request.resource_type == "document":
+            route.fulfill(
+                content_type="text/html",
+                body='<div class="job-listings-item">Job</div><img src="/stuck.png">',
+            )
+        # The picture is never answered.
+
+    context = browser.new_context()
+    context.route("**/*", site)
+    page = context.new_page()
+    page.set_default_navigation_timeout(3_000)
+    EcoCanadaScraper(make_source()).open_listings_page(page)
+    assert page.locator(".job-listings-item").count() == 1
+    context.close()

@@ -101,6 +101,22 @@ class GoodWorkScraper(BaseScraper):
     def get_listings_url(self):
         return "https://www.goodwork.ca/jobs.php"
 
+    def start_browser(self, headless=True, viewport=None, use_real_chrome=True, use_stealth=True):
+        page = super().start_browser(headless, viewport, use_real_chrome, use_stealth)
+        # On a slow connection the listings page's many photos hold up the job
+        # pages opened beside it until they time out. Only the text is read.
+        # A window where a person completes a check is left unchanged.
+        if not self._opens_for_human_check():
+            self.context.route("**/*", self._skip_photos)
+        return page
+
+    @staticmethod
+    def _skip_photos(route):
+        if route.request.resource_type == "image":
+            route.abort()
+        else:
+            route.fallback()
+
     def open_listings_page(self, page):
         self._goto_with_networkidle(page, self.get_listings_url())
         # Store the listings URL so go_next_page can paginate from the right base
