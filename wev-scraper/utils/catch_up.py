@@ -542,7 +542,9 @@ def persist_org_assessment_outcome(
     if current is None:
         return OrgAssessmentWriteResult({}, None, False)
 
-    filtered = filter_assessment_update_fields(current, outcome)
+    from utils.organization_repository import without_taken_name
+
+    filtered = without_taken_name(supabase, oid, filter_assessment_update_fields(current, outcome))
     reason = resolve_org_skip_reason(current, outcome, filtered)
     # The values group goes in a second update that requires values_raw to be
     # NULL when it commits, so values a reviewer saved after the reload win.

@@ -370,6 +370,7 @@ class TestChooseSurvivor:
 
     def test_a_place_after_the_name_is_not_initials(self):
         assert normalize_name("Mental Health Association (BC)") != normalize_name("Mental Health Association (ON)")
+        assert normalize_name("Community Services (NY)") != normalize_name("Community Services")
 
     def test_different_initials_need_a_person(self):
         rows = [
@@ -381,7 +382,7 @@ class TestChooseSurvivor:
     def test_same_name_on_different_websites_is_not_merged(self):
         rows = [
             _row(id=1, name="Music Academy", domain="a.ca"),
-            _row(id=2, name="Music Academy (MA)", domain="b.ca"),
+            _row(id=2, name="Music Academy (MAT)", domain="b.ca"),
         ]
         assert classify_cluster("music academy", rows).bucket == "skip"
 

@@ -1284,7 +1284,11 @@ _WORDS_BEFORE_A_NAME = frozenset("the le la les at about join welcome to our in 
 def _within_longer_name(before: str) -> bool:
     """The text before a name ends in a capitalized word: "Ontario" Arts Council."""
     word = re.search(r"(\w[\w'’.-]*)[ \t]+$", before[-60:])
-    return bool(word) and word[1][0].isupper() and word[1].lower() not in _WORDS_BEFORE_A_NAME
+    if not word or not word[1][0].isupper():
+        return False
+    # "We serve Canada. Arts Council…" starts a new sentence; "St." does not.
+    ends_sentence = word[1].endswith(".") and len(word[1]) > 4
+    return not ends_sentence and word[1].lower() not in _WORDS_BEFORE_A_NAME
 
 
 def name_with_found_initials(name: str, result: AssessedOrgResult) -> str:

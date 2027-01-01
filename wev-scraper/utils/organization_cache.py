@@ -119,10 +119,12 @@ def split_trailing_initials(name: str) -> tuple[str, str | None]:
     return name, None
 
 
-# "(ON)" or "(USA)" after a name is a place, not the organization's initials.
-_PLACES_NOT_INITIALS = frozenset(
-    "AB BC MB NB NL NS NT NU ON PE PEI QC SK YT CA CAN US USA UK".split()
-)
+# "(ON)", "(NY)" or "(USA)" after a name is a place, not the organization's initials.
+_PLACES_NOT_INITIALS = frozenset((
+    "AB BC MB NB NL NS NT NU ON PE PEI QC SK YT CA CAN US USA UK "
+    "AL AK AZ AR CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT "
+    "NC ND NE NH NJ NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY"
+).split())
 
 
 def split_official_initials(name: str) -> tuple[str, str | None]:
