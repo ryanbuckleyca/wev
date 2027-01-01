@@ -109,15 +109,19 @@ class OrganizationCache:
         self._blocked.clear()
 
 
+def split_trailing_initials(name: str) -> tuple[str, str | None]:
+    """'… Ecology (CCFE)' → ('… Ecology', 'CCFE'); no initials gives (name, None)."""
+    match = _TRAILING_ACRONYM.search(name)
+    if match:
+        token = re.sub(r"[^A-Za-z]", "", match.group(1))
+        if len(token) >= 2 and token == token.upper():
+            return name[: match.start()].rstrip(), match.group(1)
+    return name, None
+
+
 def _strip_trailing_acronym(name: str) -> str:
     """Drop a trailing parenthetical acronym, e.g. '… Ecology (CCFE)' → '… Ecology'."""
-    match = _TRAILING_ACRONYM.search(name)
-    if not match:
-        return name
-    token = re.sub(r"[^A-Za-z]", "", match.group(1))
-    if len(token) >= 2 and token.isalpha() and token == token.upper():
-        return name[: match.start()].rstrip()
-    return name
+    return split_trailing_initials(name)[0]
 
 
 def _strip_hiring_count_suffix(name: str) -> str:

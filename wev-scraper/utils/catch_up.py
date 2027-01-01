@@ -350,6 +350,7 @@ def filter_assessment_update_fields(
         _attach_org_language,
         _result_to_db_fields,
         keep_stored_membership,
+        name_with_found_initials,
     )
 
     filtered: Dict[str, Any] = {}
@@ -388,6 +389,10 @@ def filter_assessment_update_fields(
             continue
         if value is not None and _is_org_field_missing(org, field_name):
             filtered[field_name] = value
+
+    saved_name = org.get("name") or ""
+    if (name := name_with_found_initials(saved_name, outcome.result)) != saved_name:
+        filtered["name"] = name
 
     # Description provenance goes with the row's existing sse_details (which
     # the fill-only filter above would otherwise keep as it was): either the

@@ -15,6 +15,7 @@ from utils.organization_assessment import (
     _result_to_db_fields,
 )
 from utils.organization_language import LanguageClassification
+from utils.slug import generate_slug
 
 
 @patch("utils.organization_assessment.classify_org_language")
@@ -1462,7 +1463,6 @@ def test_place_name_guard_hospital_as_venue_is_not_operator():
 
 
 def test_parse_response_missing_slug_uses_cleaned_canonical_name():
-    from utils.slug import generate_slug
 
     result = _parse_response(
         _assessment_json(
@@ -1478,7 +1478,6 @@ def test_parse_response_missing_slug_uses_cleaned_canonical_name():
 
 
 def test_parse_response_missing_slug_keeps_name_when_cleaning_is_empty():
-    from utils.slug import generate_slug
 
     result = _parse_response(
         _assessment_json(canonical_name="| Apply", slug=""),
@@ -3472,3 +3471,40 @@ def test_contrasts_need_whole_words_and_doubt_in_the_name_goes_to_review(label, 
     allowed = oa._ORG_MUST_HAVE_LABELS | oa._ORG_NICE_TO_HAVE_LABELS
     kept, to_confirm = oa._keep_allowed_criterion_labels([label], allowed)
     assert ("kept" if kept else "to confirm" if to_confirm else "dropped") == expected
+
+
+_TURTLES = "Ontario Turtle Conservation Centre"
+
+
+@pytest.mark.parametrize(
+    "found, page, posted, expected",
+    [
+        (_TURTLES, "The Ontario Turtle  Conservation Centre (OTCC) is a charity.", _TURTLES, f"{_TURTLES} (OTCC)"),
+        ("Fonds d'aide de l'Ouest", "Le Fonds d’aide de l’Ouest (« FDOI ») aide", "", "Fonds d'aide de l'Ouest (FDOI)"),
+        # The model's initials: kept when the organization uses them, dropped when nobody wrote them.
+        (f"{_TURTLES} (OTCC)", "OTCC treats injured turtles.", _TURTLES, f"{_TURTLES} (OTCC)"),
+        (f"{_TURTLES} (OTC)", "We treat injured turtles.", _TURTLES, _TURTLES),
+        (f"{_TURTLES} (OTCC)", "We treat injured turtles.", f"{_TURTLES} (OTCC)", f"{_TURTLES} (OTCC)"),
+        # A place, an ordinary remark, or another organization's initials.
+        (_TURTLES, f"{_TURTLES} (ON)", _TURTLES, _TURTLES),
+        (_TURTLES, f"{_TURTLES} (open daily)", _TURTLES, _TURTLES),
+        (_TURTLES, "Canadian Wildlife Federation (CWF)", _TURTLES, _TURTLES),
+        ("Centre for Community Organizations (COCo)", "Centre for Community Organizations (COCO)", "",
+         "Centre for Community Organizations (COCo)"),
+    ],
+)
+def test_name_has_the_initials_the_organization_uses(found, page, posted, expected):
+    from utils.organization_assessment import use_own_initials
+
+    result = use_own_initials({"canonical_name": found, "slug": "as-is"}, [("https://x.ca/about", page)], posted)
+    assert result["canonical_name"] == expected
+    assert result["slug"] == ("as-is" if expected == found else generate_slug(expected))
+
+
+def test_saved_name_gains_the_initials_found_for_it():
+    from utils.organization_assessment import name_with_found_initials
+
+    found = {"canonical_name": f"{_TURTLES} (OTCC)"}
+    assert name_with_found_initials(_TURTLES, found) == f"{_TURTLES} (OTCC)"
+    assert name_with_found_initials(f"{_TURTLES} (OTCC)", found) == f"{_TURTLES} (OTCC)"
+    assert name_with_found_initials("Turtle Rescue", found) == "Turtle Rescue"

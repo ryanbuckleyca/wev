@@ -49,6 +49,7 @@ from utils.organization_cache import (  # noqa: E402
     employer_apex,
     evidence_domain,
     extract_domain,
+    split_trailing_initials,
 )
 from utils.slug import nfkd_to_ascii  # noqa: E402
 
@@ -102,9 +103,10 @@ def normalize_name(name: str | None) -> str:
     """Lowercase ASCII name with punctuation/hyphens treated as word breaks.
 
     ``Community-University Television`` and ``Community University Television``
-    share the same key. Accents are folded via NFKD.
+    share the same key, as do a name with and without its initials:
+    ``… Conservation Centre (OTCC)``. Accents are folded via NFKD.
     """
-    ascii_str = nfkd_to_ascii(name or "")
+    ascii_str = nfkd_to_ascii(split_trailing_initials((name or "").strip())[0])
     lowered = ascii_str.lower().strip()
     spaced = re.sub(r"[^a-z0-9]+", " ", lowered)
     return re.sub(r"\s+", " ", spaced).strip()
@@ -224,11 +226,12 @@ def _is_short_name(normalized: str) -> bool:
 
 
 def choose_survivor(rows: list[OrgRow]) -> OrgRow:
-    """Prefer website, then most jobs, then lowest id."""
+    """Prefer website, then a name with its initials, then most jobs, then lowest id."""
     return sorted(
         rows,
         key=lambda r: (
             0 if r.domain else 1,
+            0 if split_trailing_initials(r.name)[1] else 1,
             -r.job_count,
             r.id,
         ),
