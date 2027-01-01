@@ -350,6 +350,7 @@ def filter_assessment_update_fields(
         _attach_org_language,
         _result_to_db_fields,
         keep_stored_membership,
+        name_with_found_initials,
     )
 
     filtered: Dict[str, Any] = {}
@@ -388,6 +389,10 @@ def filter_assessment_update_fields(
             continue
         if value is not None and _is_org_field_missing(org, field_name):
             filtered[field_name] = value
+
+    saved_name = org.get("name") or ""
+    if (name := name_with_found_initials(saved_name, outcome.result)) != saved_name:
+        filtered["name"] = name
 
     # Description provenance goes with the row's existing sse_details (which
     # the fill-only filter above would otherwise keep as it was): either the
@@ -537,7 +542,9 @@ def persist_org_assessment_outcome(
     if current is None:
         return OrgAssessmentWriteResult({}, None, False)
 
-    filtered = filter_assessment_update_fields(current, outcome)
+    from utils.organization_repository import without_taken_name
+
+    filtered = without_taken_name(supabase, oid, filter_assessment_update_fields(current, outcome))
     reason = resolve_org_skip_reason(current, outcome, filtered)
     # The values group goes in a second update that requires values_raw to be
     # NULL when it commits, so values a reviewer saved after the reload win.
