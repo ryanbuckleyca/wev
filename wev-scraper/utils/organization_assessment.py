@@ -1277,10 +1277,14 @@ def use_own_initials(result: AssessedOrgResult, owned: list[tuple[str, str]], ra
     return result
 
 
+# Words that start a sentence or heading and are not part of the name after them.
+_WORDS_BEFORE_A_NAME = frozenset("the le la les at about join welcome to our in from chez à au".split())
+
+
 def _within_longer_name(before: str) -> bool:
     """The text before a name ends in a capitalized word: "Ontario" Arts Council."""
     word = re.search(r"(\w[\w'’.-]*)[ \t]+$", before[-60:])
-    return bool(word) and word[1][0].isupper() and word[1].lower() not in {"the", "le", "la", "les"}
+    return bool(word) and word[1][0].isupper() and word[1].lower() not in _WORDS_BEFORE_A_NAME
 
 
 def name_with_found_initials(name: str, result: AssessedOrgResult) -> str:
