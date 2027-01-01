@@ -11,6 +11,7 @@ import unicodedata
 from urllib.parse import urlparse
 
 from llm.tavily_grounding import fetch_tavily_pages
+from utils.slug import spell_out_letters
 
 PLATFORMS = ("instagram", "linkedin", "facebook")
 _DOMAINS = {p: f"{p}.com" for p in PLATFORMS}
@@ -28,13 +29,13 @@ _HANDLE_SUFFIXES = ("", "mtl", "montreal", "ca", "canada", "qc", "org")
 
 def compact(text: str) -> str:
     """Lowercase letters and digits only, accents removed."""
-    plain = unicodedata.normalize("NFKD", text or "")
+    plain = unicodedata.normalize("NFKD", spell_out_letters(text or ""))
     return "".join(c for c in plain.lower() if c.isalnum())
 
 
 def _words(text: str) -> str:
     """Lowercase words, accents removed, padded with spaces for whole-word search."""
-    plain = unicodedata.normalize("NFKD", text or "")
+    plain = unicodedata.normalize("NFKD", spell_out_letters(text or ""))
     letters = "".join(c if c.isalnum() else " " for c in plain.lower() if not unicodedata.combining(c))
     return f" {' '.join(letters.split())} "
 
