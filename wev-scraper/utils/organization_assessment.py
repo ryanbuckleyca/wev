@@ -51,7 +51,7 @@ from utils.sector_prompts import (
     get_formatted_sector_taxonomy,
     sector_id_from_model_answer,
 )
-from utils.slug import generate_slug, nfkd_to_ascii
+from utils.slug import generate_slug, nfkd_to_ascii, spell_out_letters
 from utils.sse_prompts import (
     JSON_INSTRUCTIONS,
     LENGTH_LIMITED_FIELD_RULES,
@@ -3293,7 +3293,7 @@ class OrganizationAssessor(BaseGroundedClassifier):
                     def normalize_text(text):
                         """Remove accents and normalize Unicode characters."""
                         # Decompose characters (é -> e + accent)
-                        nfd = unicodedata.normalize('NFD', text)
+                        nfd = unicodedata.normalize('NFD', spell_out_letters(text))
                         # Filter out combining characters (accents)
                         return ''.join(c for c in nfd if not unicodedata.combining(c))
 

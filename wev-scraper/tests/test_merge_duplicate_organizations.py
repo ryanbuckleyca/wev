@@ -125,6 +125,10 @@ class TestNormalizeName:
     def test_strips_accents_and_case(self):
         assert normalize_name("Centraide Montréal") == normalize_name("centraide montreal")
 
+    def test_joined_letters_are_an_exact_match(self):
+        names = ["Maison Plein Coeur", "Maison Plein Cœur"]
+        assert {normalize_name(name) for name in names} == {"maison plein coeur"}
+
     def test_hyphens_become_word_breaks(self):
         assert normalize_name("Community-University Television") == (
             "community university television"
