@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from utils.constants import BROWSER_USER_AGENT
 from utils.date_utils import _parse_localized_date, is_readable_date, is_recent_job
 from utils.env import is_truthy_env
+from utils.human_check import challenge_in
 from utils.linked_description import (
     add_full_description,
     full_description_links,
@@ -143,6 +144,9 @@ class BaseScraper:
         self._headless = True
         # Set when the person skips a check: stop this source, keeping what it has.
         self._skip_human_checks = False
+        # Set when this hidden board met a check that a person could complete:
+        # stop, so the source can be read again in a visible browser.
+        self.needs_visible_browser = False
         # Optional pagination variables (not all sites need these)
         self.listings_page = None
         self.page_count = 1
@@ -206,7 +210,7 @@ class BaseScraper:
                 if is_403:
                     scraper_log("❌ 403 — skipping retries")
                     raise
-                if self._skip_human_checks:
+                if self._stopped_by_check:
                     raise
 
                 if attempt < max_retries:
@@ -259,32 +263,7 @@ class BaseScraper:
 
     def _challenge_on(self, page) -> str | None:
         """Describe the bot check this page is showing, or None."""
-        page_content = page.content()
-        page_title = page.title().lower()
-        content_lower = page_content.lower()
-
-        # We check title explicitly to avoid false positives when CF scripts are present but the page loaded successfully
-        if "cloudflare" in page_title or "attention required" in page_title or "just a moment" in page_title:
-            return "Cloudflare challenge page detected"
-        # SiteGround's check redirects to this address (seen on csi).
-        if "/.well-known/sgcaptcha/" in page.url:
-            return "Bot challenge page detected"
-
-        challenge_indicators = [
-            "checking your browser",
-            "please wait while we check",
-            "verify you are human",
-            'class="cf-challenge"',
-            "/.well-known/sgcaptcha/",
-        ]
-
-        # If the title isn't a dead giveaway, check for strict challenge text in the body
-        for indicator in challenge_indicators:
-            # We don't just check content_lower, we want to make sure it's an actual challenge page
-            # Usually challenge pages have very short text content
-            if indicator in content_lower and len(page_content) < 50000:
-                return f"Bot challenge detected: '{indicator}'"
-        return None
+        return challenge_in(page.title(), page.content(), page.url)
 
     def _check_for_challenge(self, page) -> None:
         """Raise if the page is a bot check, after giving a person the chance to complete it."""
@@ -294,15 +273,24 @@ class BaseScraper:
         if challenge:
             raise Exception(challenge)
 
+    @property
+    def _stopped_by_check(self) -> bool:
+        return self._skip_human_checks or self.needs_visible_browser
+
     def _opens_for_human_check(self) -> bool:
         return self.force_headed_on_vpn and is_truthy_env("SCRAPER_VPN_MODE")
 
     def _wait_for_human_check(self, page, challenge: str) -> bool:
         """With ``--vpn``, wait for a person to complete the check in the open browser.
+        A hidden board is stopped instead, to be read again in a visible one.
 
         Returns False without waiting when no one can: the browser is hidden,
         there is no terminal to answer in, or they already skipped this source.
         """
+        if self._headless and is_truthy_env("SCRAPER_VPN_MODE") and sys.stdin.isatty():
+            self.needs_visible_browser = True
+            self.should_quit_list = True
+            return False
         if self._headless or self._skip_human_checks or not self._opens_for_human_check():
             return False
         if not sys.stdin.isatty():
@@ -573,8 +561,12 @@ class BaseScraper:
                     except Exception:
                         pass
                     break
+            if self.needs_visible_browser:
+                raise Exception("Stopped at a human check")
             return self.jobs
         except Exception as e:
+            if self.needs_visible_browser:
+                raise
             if self._skip_human_checks and self.jobs:
                 scraper_log(f"Skipped the rest of this source. Keeping {len(self.jobs)} job(s) already read.")
                 return self.jobs
@@ -827,7 +819,7 @@ class BaseScraper:
                     wait_selector=self.get_job_wait_selector(),
                     timeout=self.job_page_timeout_ms,
                 )
-                if self._skip_human_checks:
+                if self._stopped_by_check:
                     raise RuntimeError("Human check skipped before any job was read")
                 if not ok or job_page is None:
                     last_error = f"could not open sample job page ({job_url})"
@@ -1174,7 +1166,7 @@ class BaseScraper:
                     except Exception:
                         pass
                 self._close_page_safely(job_page)
-                if self._skip_human_checks:
+                if self._stopped_by_check:
                     return (None, False)
                 if attempt < max_retries:
                     time.sleep(attempt)

@@ -1,6 +1,7 @@
 from scrapers.base import BaseScraper
 from utils.job_quality import is_cut_off
 from utils.log import scraper_log
+from utils.org_values import behind_human_check
 from utils.organization_cache import evidence_domain
 from utils.original_posting import find_original_posting, open_to_canada
 
@@ -153,6 +154,7 @@ class EcoCanadaScraper(BaseScraper):
         """
         apply_url = job_data.get("apply_to") if job_data.get("apply_by") == "by_link" else None
         fields["extra"] = extra = {"original_link": apply_url}
+        behind_human_check.clear()  # only this lookup's pages
         try:
             original = find_original_posting(
                 title=fields.get("job_title") or "",
@@ -163,6 +165,10 @@ class EcoCanadaScraper(BaseScraper):
         except Exception as e:  # e.g. a malformed link: hold the job, don't lose it
             scraper_log(f"  Could not look for the original posting: {e}")
             original = None
+        if original is None and behind_human_check:
+            extra["behind_human_check"] = True
+            scraper_log(f"  The original posting is behind a human check that was not completed: {', '.join(sorted(behind_human_check))}")
+            return
         if original is None:
             scraper_log(f"  Only the opening lines are shown, and the original was not found: {fields['listing_url']}")
             return

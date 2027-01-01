@@ -30,7 +30,9 @@ from scrapers.registry import (
 )
 from utils.db import fetch_all_rows, get_supabase_url, log_scrape_run, save_job, supabase
 from utils.env import is_truthy_env
+from utils.human_check import HumanCheckBrowser
 from utils.job_quality import (
+    HOLD_BEHIND_HUMAN_CHECK,
     HOLD_CUT_OFF_POSTING,
     HOLD_NOT_SHOWN_OPEN_TO_CANADA,
     HOLD_THIN_POSTING,
@@ -38,6 +40,7 @@ from utils.job_quality import (
     review_hold_reason,
 )
 from utils.log import scraper_log as _log
+from utils.org_values import person_reads_checks
 from utils.url import add_url_dedup_variants, listings_base_for_log, normalize_listing_url
 
 os.environ['PLAYWRIGHT_SYNC_MODE'] = '1'
@@ -51,6 +54,10 @@ _HOLD_EXPLAINED = {
     ),
     HOLD_CUT_OFF_POSTING: (
         "The board shows only the opening lines, and the full posting was not found."
+    ),
+    HOLD_BEHIND_HUMAN_CHECK: (
+        "The board shows only the opening lines, and the full posting's site asks for a "
+        "human check that was not completed. Scrape with --vpn in a terminal to complete it."
     ),
     HOLD_NOT_SHOWN_OPEN_TO_CANADA: (
         "The full posting does not show the job is open to people in Canada."
@@ -124,6 +131,7 @@ class ScraperOrchestrator:
         self.results = ScraperResults(is_dry_run=dry_run, is_compare_only=compare_only)
         self.existing_urls: Set[str] = set()
         self.source_attempts: Dict[str, int] = {}
+        self.human_check = HumanCheckBrowser()
         self.post_scrape_errors = 0
         self.resolver = None  # Initialized in run() to ensure env is loaded first
 
@@ -162,12 +170,15 @@ class ScraperOrchestrator:
 
             # 2. Main Loop
             queue = sources.copy()
-            while queue:
-                source = queue.pop(0)
-                retry_requested = self._process_single_source(source)
-                if retry_requested:
-                    queue.append(source)
-                    _log(f"🔄 Re-queued {source.get('name')} to the end.")
+            try:
+                while queue:
+                    source = queue.pop(0)
+                    retry_requested = self._process_single_source(source)
+                    if retry_requested:
+                        queue.append(source)
+                        _log(f"🔄 Re-queued {source.get('name')} to the end.")
+            finally:
+                self.human_check.close()
 
             # 3. Post-Processing (new jobs from this run)
             if self.results.all_job_ids:
@@ -382,7 +393,30 @@ class ScraperOrchestrator:
             scraper = scraper_class(source)
             scraper.existing_urls = self.existing_urls
 
-            jobs = scraper.fetch_jobs()
+            with person_reads_checks(self.human_check.read):
+                try:
+                    jobs = scraper.fetch_jobs()
+                except Exception:
+                    if not getattr(scraper, "needs_visible_browser", False):
+                        raise
+                    _log(f"🧑 {source_name} shows a human check. Reading it again in a visible browser.")
+                    self._cleanup_scraper(scraper)
+                    already_read = scraper.jobs
+                    scraper = scraper_class(source)
+                    scraper.force_headed_on_vpn = True
+                    # Kept even if the person skips the check, and not opened again.
+                    scraper.jobs = already_read
+                    scraper.existing_urls = self.existing_urls | {job["listing_url"] for job in already_read}
+                    try:
+                        jobs = scraper.fetch_jobs()
+                    except Exception as e:
+                        if not scraper.jobs:
+                            raise
+                        # E.g. Enter pressed while the check was still showing.
+                        jobs = scraper.jobs
+                        stopped = f"Stopped early, keeping {len(jobs)} job(s) already read: {e}"
+                        _log(f"⚠️  {source_name}: {stopped}")
+                        scraper.fetch_warnings = [*(getattr(scraper, "fetch_warnings", None) or []), stopped]
             _log(
                 f"Found {len(jobs)} jobs on "
                 f"{listings_base_for_log(source.get('url'))}"
@@ -704,7 +738,7 @@ def parse_args():
     parser.add_argument("--provider", help="Force specific LLM provider")
     parser.add_argument("--max-jobs", type=int, help="Limit jobs per source")
     parser.add_argument("--headed", action="store_true", help="Show browser window (for debugging)")
-    parser.add_argument("--vpn", action="store_true", help="Open boards that often show a bot check in a visible browser, and wait while you complete it")
+    parser.add_argument("--vpn", action="store_true", help="Show every bot check in a visible browser, and wait while you complete it")
     parser.add_argument(
         "--slug",
         "--source",
