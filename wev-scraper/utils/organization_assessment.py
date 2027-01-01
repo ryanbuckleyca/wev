@@ -1281,13 +1281,17 @@ def use_own_initials(result: AssessedOrgResult, owned: list[tuple[str, str]], ra
 _WORDS_BEFORE_A_NAME = frozenset("the le la les at about join welcome to our in from chez à au".split())
 
 
+_ABBREVIATIONS = frozenset("st ste sts mt ft dr mr mrs ms".split())
+
+
 def _within_longer_name(before: str) -> bool:
     """The text before a name ends in a capitalized word: "Ontario" Arts Council."""
     word = re.search(r"(\w[\w'’.-]*)[ \t]+$", before[-60:])
     if not word or not word[1][0].isupper():
         return False
-    # "We serve Canada. Arts Council…" starts a new sentence; "St." does not.
-    ends_sentence = word[1].endswith(".") and len(word[1]) > 4
+    # "We work in BC. Arts Council…" starts a new sentence; "St." and "J." do not.
+    bare = word[1].rstrip(".").lower()
+    ends_sentence = word[1].endswith(".") and len(bare) > 1 and "." not in bare and bare not in _ABBREVIATIONS
     return not ends_sentence and word[1].lower() not in _WORDS_BEFORE_A_NAME
 
 

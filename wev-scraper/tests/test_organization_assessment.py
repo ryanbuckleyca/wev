@@ -3491,6 +3491,8 @@ _TURTLES = "Ontario Turtle Conservation Centre"
         (_TURTLES, "Canadian Wildlife Federation (CWF)", _TURTLES, _TURTLES),
         ("Arts Council", "At Arts Council (AC), we fund artists.", "", "Arts Council (AC)"),
         ("Arts Council", "We serve Canada. Arts Council (ACL) is a charity.", "", "Arts Council (ACL)"),
+        ("Arts Council", "We work in BC. Arts Council (ACL) is a charity.", "", "Arts Council (ACL)"),
+        ("Arts Council", "Funded by the U.S. Arts Council (USAC).", "", "Arts Council"),
         ("John Ambulance", "The St. John Ambulance (SJA) is a charity.", "", "John Ambulance"),
         ("Arts Council", "Funded by the Ontario Arts Council (OAC).", "", "Arts Council"),
         ("Centre for Community Organizations (COCo)", "Centre for Community Organizations (COCO)", "",
