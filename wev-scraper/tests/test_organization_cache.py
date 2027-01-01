@@ -128,6 +128,10 @@ class TestMakeCacheKey:
     def test_accented_and_unaccented_produce_same_key(self):
         assert make_cache_key("Centraide Montréal") == make_cache_key("Centraide Montreal")
 
+    def test_joined_letters_match_their_plain_spelling(self):
+        # Same value as the database's normalize_org_name.
+        assert make_cache_key("Maison Plein Cœur") == make_cache_key("Maison Plein Coeur") == "maison plein coeur"
+
     def test_ampersand_and_and_match(self):
         assert make_cache_key("Food & Ecology") == make_cache_key("Food and Ecology")
 

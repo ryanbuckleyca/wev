@@ -44,6 +44,20 @@ class TestNfkdToAscii:
     def test_spanish_ntilde(self):
         assert nfkd_to_ascii("Español") == "Espanol"
 
+    def test_letters_without_an_accent_to_strip_are_spelled_out(self):
+        assert nfkd_to_ascii("Cœur, Œuvre, Ægir, Łódź, Straße") == "Coeur, OEuvre, AEgir, Lodz, Strasse"
+
+    def test_coast_salish_letters(self):
+        assert nfkd_to_ascii("IEȽȻIȽTEL") == "IELCILTEL"
+
+    def test_long_dashes_become_hyphens(self):
+        assert nfkd_to_ascii("Montréal–Québec") == "Montreal-Quebec"
+
+    def test_every_french_letter_matches_its_plain_spelling(self):
+        accented = "àâäçéèêëîïôöùûüÿœæÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸŒÆ"
+        plain = "aaaceeeeiioouuuyoeaeAAACEEEEIIOOUUUYOEAE"
+        assert nfkd_to_ascii(accented) == plain
+
     def test_cjk_stripped(self):
         assert nfkd_to_ascii("你好 World") == " World"
 

@@ -32,9 +32,13 @@ describe('generateSlug', () => {
     expect(generateSlug('Éco-Quartier')).toBe('eco-quartier');
     expect(generateSlug('Forêt')).toBe('foret');
     expect(generateSlug('Hôpital Général')).toBe('hopital-general');
-    // Note: NFKD drops the 'œ' ligature entirely when stripped of non-ASCII,
-    // which mirrors the Python implementation exactly.
-    expect(generateSlug("À l'œuvre")).toBe('a-luvre');
+    expect(generateSlug("À l'œuvre")).toBe('a-loeuvre');
+  });
+
+  it('spells out letters that accent stripping would drop', () => {
+    expect(generateSlug('Maison Plein Cœur')).toBe('maison-plein-coeur');
+    expect(generateSlug('IEȽȻIȽTEL')).toBe('ielciltel');
+    expect(generateSlug('Montréal–Québec')).toBe('montreal-quebec');
   });
 
   it('handles already clean ASCII', () => {
