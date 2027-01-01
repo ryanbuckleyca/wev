@@ -617,6 +617,7 @@ export type Database = {
           alternative_names: string[];
           alternative_names_normalized: string[] | null;
           assessment_skip_reason: string | null;
+          country: string | null;
           created_at: string;
           description: string | null;
           description_en: string | null;
@@ -656,6 +657,7 @@ export type Database = {
           alternative_names?: string[];
           alternative_names_normalized?: string[] | null;
           assessment_skip_reason?: string | null;
+          country?: string | null;
           created_at?: string;
           description?: string | null;
           description_en?: string | null;
@@ -695,6 +697,7 @@ export type Database = {
           alternative_names?: string[];
           alternative_names_normalized?: string[] | null;
           assessment_skip_reason?: string | null;
+          country?: string | null;
           created_at?: string;
           description?: string | null;
           description_en?: string | null;
@@ -1165,6 +1168,7 @@ export type Database = {
           max_value: number | null;
           min_value: number | null;
           municipality: string | null;
+          org_country: string | null;
           org_governance_category: string | null;
           org_governance_subtype: string | null;
           org_sector_id: string | null;
@@ -1270,6 +1274,7 @@ export type Database = {
       get_active_organizations: {
         Args: {
           min_date: string;
+          p_canadian_only?: boolean;
           p_governance_categories?: string[];
           p_languages?: string[];
           p_limit?: number;
@@ -1284,6 +1289,7 @@ export type Database = {
         };
         Returns: {
           active_job_count: number;
+          country: string;
           created_at: string;
           description: string;
           description_en: string;

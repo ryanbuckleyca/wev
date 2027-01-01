@@ -113,6 +113,7 @@ describe('server-data', () => {
       langs: [],
       onlySse: false,
       includeUnlistedPay: false,
+      canadianOnly: false,
     };
 
     it('successfully fetches bulletin payload', async () => {
@@ -131,6 +132,14 @@ describe('server-data', () => {
       expect(mockQuery.in).toHaveBeenCalledWith('organization', ['Org1']);
       expect(mockQuery.is).toHaveBeenCalledWith('is_sse', true);
       expect(mockQuery.order).toHaveBeenCalled();
+    });
+
+    it('keeps organizations with no country when showing Canadian ones only', async () => {
+      const countryFilter = 'org_country.is.null,org_country.eq.CA';
+      await fetchBulletinQueryPayload(defaultInput);
+      expect(mockQuery.or).not.toHaveBeenCalledWith(countryFilter);
+      await fetchBulletinQueryPayload({ ...defaultInput, canadianOnly: true });
+      expect(mockQuery.or).toHaveBeenCalledWith(countryFilter);
     });
 
     it('expands branded Source filters to both board source names', async () => {

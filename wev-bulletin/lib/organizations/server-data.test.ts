@@ -147,6 +147,7 @@ describe('organizations/server-data', () => {
       p_languages: null,
       p_sectors: null,
       p_governance_categories: null,
+      p_canadian_only: false,
       p_user_id: null,
       p_sort: 'org-asc',
     });
@@ -217,6 +218,20 @@ describe('organizations/server-data', () => {
         p_governance_categories: null,
       }),
     );
+    expect(result.totalAvailable).toBe(10);
+  });
+
+  it('filters to Canadian organizations but counts the total without it', async () => {
+    mockRpc
+      .mockResolvedValueOnce({ data: [makeRpcOrg(1, 'Alpha Org', 1)], error: null })
+      .mockResolvedValueOnce({
+        data: [{ ...makeRpcOrg(1, 'Alpha Org', 1), total_count: 10 }],
+        error: null,
+      });
+
+    const result = await fetchOrganizationIndex({ canadianOnly: true });
+
+    expect(mockRpc.mock.calls.map(([, params]) => params.p_canadian_only)).toEqual([true, false]);
     expect(result.totalAvailable).toBe(10);
   });
 

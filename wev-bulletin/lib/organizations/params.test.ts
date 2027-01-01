@@ -6,6 +6,13 @@ import {
 } from './params';
 
 describe('parseOrgIndexSearchParams', () => {
+  it('shows foreign organizations unless canadian=true', () => {
+    const parse = (query: string) =>
+      parseOrgIndexSearchParams(new URLSearchParams(query), false).canadianOnly;
+    expect(parse('')).toBe(false);
+    expect(parse('canadian=true')).toBe(true);
+  });
+
   it('canonicalizes legacy sector URL values and preserves unknowns', () => {
     const params = new URLSearchParams();
     params.append('sector', 'care-health-social-services');

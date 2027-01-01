@@ -5,6 +5,7 @@ export const JOB_BOARD_TEST_IDS = {
   languageGroup: 'job-board-language-group',
   sseToggle: 'job-board-sse-toggle',
   salaryToggle: 'job-board-salary-toggle',
+  canadianOnlyToggle: 'job-board-canadian-only-toggle',
   provinceSection: 'job-board-province-section',
   municipalitySection: 'job-board-municipality-section',
   employmentTypeSection: 'job-board-employment-type-section',

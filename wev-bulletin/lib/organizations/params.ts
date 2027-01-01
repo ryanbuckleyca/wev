@@ -44,6 +44,8 @@ export interface OrgIndexParams {
   page: number;
   searchQuery: string;
   sseOnly: boolean;
+  /** Leave out organizations known to be based outside Canada. */
+  canadianOnly: boolean;
   provinces: string[];
   municipalities: string[];
   languages: string[];
@@ -67,6 +69,7 @@ export function parseOrgIndexSearchParams(
   const searchQuery = searchParams.get('q') ?? '';
   // nonSse=true means "include non-SSE orgs"; absence means SSE-only (the default view).
   const sseOnly = searchParams.get('nonSse') !== 'true';
+  const canadianOnly = searchParams.get('canadian') === 'true';
   const requestedSortBy =
     searchParams.get('sortBy') ?? (hasMatchScores ? 'value-match-desc' : 'org-asc');
   const sortBy = resolveOrgSortBy(requestedSortBy, hasMatchScores);
@@ -92,6 +95,7 @@ export function parseOrgIndexSearchParams(
     page,
     searchQuery,
     sseOnly,
+    canadianOnly,
     provinces,
     municipalities,
     languages,

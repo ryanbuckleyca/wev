@@ -8,6 +8,7 @@ import {
   Bookmark1Outlined,
   ChevronDownSolid,
 } from '@lineiconshq/free-icons';
+import ForeignTag from '@/components/ForeignTag';
 import { Badge } from '@/components/ui/Badge';
 import { shortSourceName } from '@/lib/bulletin/source-brands';
 import { isCatalogueEditable } from '@/lib/catalogue';
@@ -80,6 +81,7 @@ export default function JobCardHeader({
             <Lineicons icon={Leaf1Solid} size={16} className="text-wev-success" />
           </span>
         ) : null}
+        <ForeignTag country={job.org_country} />
         <span className="text-sm text-muted-foreground truncate pr-2">{summary}</span>
       </div>
 

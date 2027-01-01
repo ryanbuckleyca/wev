@@ -54,6 +54,8 @@ export interface BulletinFilterControls {
   setShowNonSse: QueryStateSetter<boolean>;
   showJobsWithoutSalary: boolean;
   setShowJobsWithoutSalary: QueryStateSetter<boolean>;
+  canadianOnly: boolean;
+  setCanadianOnly: QueryStateSetter<boolean>;
   postedWithin: PostedWithinSelection;
   setPostedWithin: QueryStateSetter<PostedWithinSelection>;
   filtersExpanded: boolean;
@@ -213,6 +215,10 @@ export function useBulletinFilters(
     'salary',
     parseAsBoolean.withDefault(false),
   );
+  const [canadianOnly, setCanadianOnly] = useQueryState(
+    'canadian',
+    parseAsBoolean.withDefault(false),
+  );
   const [postedWithin, setPostedWithin] = useQueryState(
     'posted',
     parseAsStringLiteral(POSTED_WITHIN_FILTER_OPTIONS).withDefault(PRODUCT_DEFAULT_POSTED_WITHIN),
@@ -333,6 +339,7 @@ export function useBulletinFilters(
       selectedLanguages,
       showNonSse: effectiveShowNonSse,
       showJobsWithoutSalary,
+      canadianOnly,
       postedWithin,
     }),
     [
@@ -348,6 +355,7 @@ export function useBulletinFilters(
       selectedLanguages,
       effectiveShowNonSse,
       showJobsWithoutSalary,
+      canadianOnly,
       postedWithin,
     ],
   );
@@ -374,6 +382,7 @@ export function useBulletinFilters(
     selectedLanguages.length > 0 ||
     effectiveShowNonSse ||
     showJobsWithoutSalary ||
+    canadianOnly ||
     postedWithin !== PRODUCT_DEFAULT_POSTED_WITHIN;
 
   // Shared reset: clears every filter field back to its blank/empty value.
@@ -406,8 +415,9 @@ export function useBulletinFilters(
   const applyProductBaseline = useCallback(() => {
     void setShowNonSse(false);
     void setShowJobsWithoutSalary(false);
+    void setCanadianOnly(false);
     void setPostedWithin(PRODUCT_DEFAULT_POSTED_WITHIN);
-  }, [setShowNonSse, setShowJobsWithoutSalary, setPostedWithin]);
+  }, [setShowNonSse, setShowJobsWithoutSalary, setCanadianOnly, setPostedWithin]);
 
   const clearAllFilters = useCallback(() => {
     resetCommonFilters();
@@ -447,6 +457,8 @@ export function useBulletinFilters(
     setShowNonSse,
     showJobsWithoutSalary,
     setShowJobsWithoutSalary,
+    canadianOnly,
+    setCanadianOnly,
     postedWithin,
     setPostedWithin,
     filtersExpanded,

@@ -81,6 +81,7 @@ export async function GET(request: Request) {
     }
 
     const includeUnlistedPay = searchParams.get('nosal') === 'true';
+    const canadianOnly = searchParams.get('canadian') === 'true';
 
     const supabase = await createClient();
 
@@ -102,6 +103,7 @@ export async function GET(request: Request) {
       langs,
       onlySse,
       includeUnlistedPay,
+      canadianOnly,
     };
 
     const payload = await fetchBulletinQueryPayload(input, supabase);

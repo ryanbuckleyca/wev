@@ -9,6 +9,7 @@ import {
   SLUG_PATTERN,
   type OrgLanguage,
 } from './constants';
+import { isCountryCode } from './country';
 import { resolveGovernanceForSave } from './governance-labels';
 import { isGovernanceSubtype } from './governance-taxonomy';
 import { buildAdminSseFields } from './sse-admin-fields';
@@ -27,6 +28,7 @@ export interface OrgFormInput {
   location?: string | null;
   municipality?: string | null;
   province?: string | null;
+  country?: string | null;
   lat?: number | null;
   lng?: number | null;
   geocode_accuracy_type?: string | null;
@@ -143,6 +145,10 @@ export function validateOrgInput(
     return { field: 'language', error: 'invalid_language' };
   }
 
+  if (data.country?.trim() && !isCountryCode(data.country.trim())) {
+    return { field: 'country', error: 'invalid_country' };
+  }
+
   if (data.values_list?.length) {
     const normalized = normalizeOrgValuesList(data.values_list);
     if (!normalized || normalized.length !== data.values_list.length) {
@@ -169,6 +175,7 @@ export interface NormalizedOrgPayload {
   location: string | null;
   municipality: string | null;
   province: string | null;
+  country: string | null;
   lat: number | null;
   lng: number | null;
   geocode_accuracy_type: string | null;
@@ -257,6 +264,7 @@ export function buildOrgPayload(data: OrgFormInput): NormalizedOrgPayload {
     sector_id: persistableSectorId(data.sector_id),
     is_sse: isSse,
     language: normalizeOrgLanguage(data.language),
+    country: data.country?.trim() || null,
     ...applyValuesFields(valuesList),
     ...sseFields,
   };
@@ -348,6 +356,7 @@ export function buildOrgUpdateFields(
     Object.assign(updates, applyValuesFields(valuesList));
   }
   if (data.language !== undefined) updates.language = normalizeOrgLanguage(data.language);
+  if (data.country !== undefined) updates.country = data.country?.trim() || null;
 
   let nextIsSse: boolean | undefined;
   if (data.is_sse !== undefined) {

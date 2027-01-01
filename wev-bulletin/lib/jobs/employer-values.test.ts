@@ -6,7 +6,12 @@ describe('withEmployerValues', () => {
     const [job] = withEmployerValues([
       { id: 'a', employer: { values_list: ['Community', 'Help Others'] } },
     ]);
-    expect(job).toEqual({ id: 'a', values: ['Community', 'Help Others'] });
+    expect(job).toEqual({ id: 'a', values: ['Community', 'Help Others'], org_country: null });
+  });
+
+  it("carries the employer's country", () => {
+    const [job] = withEmployerValues([{ id: 'a', employer: { values_list: [], country: 'US' } }]);
+    expect(job.org_country).toBe('US');
   });
 
   it('accepts the employer as a one-row list', () => {

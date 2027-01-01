@@ -315,6 +315,7 @@ class MatchedJobs(BaseModel):
     org_sector_id: Optional[str] = None
     org_values_list: Optional[List[str]] = None
     org_values_rated: Optional[Any] = None
+    org_country: Optional[str] = None
     match_score: Optional[float] = None
     value_score: Optional[float] = None
     skill_score: Optional[float] = None
@@ -487,6 +488,10 @@ class Organizations(BaseModel):
     )
     values_source_url: Optional[str] = Field(
         None, description='Employer-owned page that values_raw was copied from.'
+    )
+    country: Optional[str] = Field(
+        None,
+        description='Country the organization is based in, as a two-letter ISO 3166-1 code (CA, US, GB...). NULL = not checked, which is never treated as foreign.',
     )
 
 

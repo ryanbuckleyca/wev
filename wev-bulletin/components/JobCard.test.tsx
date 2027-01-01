@@ -71,6 +71,11 @@ function renderJobCard(overrides: Partial<Parameters<typeof JobCard>[0]> = {}) {
 }
 
 describe('JobCard', () => {
+  it('tags a job at an organization outside Canada', () => {
+    renderJobCard({ job: { ...defaultJob, org_country: 'US' } });
+    expect(screen.getByText('Foreign')).toBeInTheDocument();
+  });
+
   it('renders job details when the card is expanded', () => {
     mockUseRouter.mockReturnValue(mockRouter() as never);
 

@@ -175,6 +175,11 @@
       "label": "Show jobs without salary",
       "description": "When checked, jobs that don't list pay are included"
     },
+    "canadianOnly": {
+      "label": "Canadian organizations only",
+      "infoLabel": "About this filter",
+      "description": "We also list some organizations based outside Canada, because they have posted jobs open to people living here. They have a “Foreign” tag. Turn this on to hide them."
+    },
     "postedWithin": {
       "label": "Posted within",
       "options": {
@@ -271,6 +276,7 @@
       "allOrgs": "All orgs",
       "allJobs": "All jobs",
       "includingNoSalary": "Including unlisted pay",
+      "canadianOnly": "Canadian only",
       "search": "Search:",
       "work": "Work:",
       "selected": "selected",
@@ -287,6 +293,11 @@
       "language": "language",
       "languages": "languages"
     }
+  },
+  "foreignTag": {
+    "label": "Foreign",
+    "title": "Based outside Canada",
+    "description": "This organization has posted jobs open to people living in Canada. Check the posting for work permit, tax and contract details."
   },
   "sort": {
     "label": "Sort:",
@@ -975,6 +986,7 @@
         "missionStatementFr": "Mission Statement (French)",
         "website": "Website URL",
         "location": "Location",
+        "country": "Country",
         "type": "Organization Type",
         "governance": "Governance Form",
         "sector": "Sector",
@@ -988,7 +1000,8 @@
         "bilingual": "Bilingual"
       },
       "hints": {
-        "language": "The language the organization communicates in publicly. Used for filtering and matching."
+        "language": "The language the organization communicates in publicly. Used for filtering and matching.",
+        "country": "Where the organization is based. Anything other than Canada shows a “Foreign” tag."
       },
       "placeholders": {
         "name": "e.g., Centraide Montreal",
@@ -1001,6 +1014,7 @@
         "missionStatementFr": "Mission statement in French...",
         "website": "https://example.org",
         "location": "Start typing a city…",
+        "selectCountry": "Not checked",
         "selectType": "Select a type...",
         "selectGovernance": "Select a governance form...",
         "selectSector": "Select a sector...",
@@ -1077,6 +1091,7 @@
         "invalidGovernance": "Please select a valid governance form",
         "invalidSector": "Please select a valid sector",
         "invalidLanguage": "Please select a valid public language",
+        "invalidCountry": "Please select a valid country",
         "invalidValues": "One or more selected values are not recognized",
         "tooManyValues": "You can select at most 5 values",
         "slug_taken": "This slug is already in use",

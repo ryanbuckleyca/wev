@@ -34,6 +34,7 @@ function buildFetchKey(
     sortBy,
     filters.searchQuery,
     filters.showNonSse,
+    filters.canadianOnly,
     filters.selectedProvinces.join(','),
     filters.selectedMunicipalities.join(','),
     filters.selectedLanguages.join(','),
@@ -56,6 +57,7 @@ function buildSearchParams(
   if (filters.searchQuery) params.set('q', filters.searchQuery);
   // nonSse=true means "show non-SSE orgs" — server interprets absence as SSE-only
   if (filters.showNonSse) params.set('nonSse', 'true');
+  if (filters.canadianOnly) params.set('canadian', 'true');
   // Activity window: only set when not default ('all')
   if (filters.activityWindow !== 'all') params.set('activity', filters.activityWindow);
   // Param names must match useOrganizationFilters URL keys and the API route's getAll() keys

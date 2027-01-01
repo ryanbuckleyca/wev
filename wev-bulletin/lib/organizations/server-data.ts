@@ -42,6 +42,7 @@ export interface FetchOrganizationIndexOptions {
   page?: number;
   searchQuery?: string;
   sseOnly?: boolean;
+  canadianOnly?: boolean;
   provinces?: string[];
   municipalities?: string[];
   languages?: string[];
@@ -59,6 +60,7 @@ function serializeAnonymousOrgIndexOptions(options: FetchOrganizationIndexOption
     page: Math.max(1, options.page ?? 1),
     searchQuery: options.searchQuery ?? '',
     sseOnly: options.sseOnly ?? true,
+    canadianOnly: options.canadianOnly ?? false,
     provinces: options.provinces ?? [],
     municipalities: options.municipalities ?? [],
     languages: options.languages ?? [],
@@ -78,6 +80,7 @@ async function fetchOrganizationIndexUncached(
     page: rawPage = 1,
     searchQuery = '',
     sseOnly = true,
+    canadianOnly = false,
     provinces = [],
     municipalities = [],
     languages = [],
@@ -98,6 +101,7 @@ async function fetchOrganizationIndexUncached(
   // Denominator matches the current SSE scope with no search/geo/governance/sector chips.
   const hasUserFilters =
     Boolean(searchQuery) ||
+    canadianOnly ||
     provinces.length > 0 ||
     municipalities.length > 0 ||
     languages.length > 0 ||
@@ -116,6 +120,7 @@ async function fetchOrganizationIndexUncached(
     p_languages: null,
     p_sectors: null,
     p_governance_categories: null,
+    p_canadian_only: false,
     p_limit: 1,
     p_offset: 0,
     p_user_id: null,
@@ -131,6 +136,7 @@ async function fetchOrganizationIndexUncached(
     p_languages: languages.length > 0 ? languages : null,
     p_sectors: sectors.length > 0 ? expandSectorFilterIds(sectors) : null,
     p_governance_categories: governanceCategories.length > 0 ? governanceCategories : null,
+    p_canadian_only: canadianOnly,
     p_limit: limit,
     p_offset: offset,
     p_user_id: userId,

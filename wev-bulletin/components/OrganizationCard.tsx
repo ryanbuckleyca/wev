@@ -8,6 +8,7 @@ import { getOrgGovernanceDisplayLabel } from '@/lib/organizations/governance-lab
 import { pickOrgLocalizedText } from '@/lib/organizations/localized';
 import { canonicalizeSectorId } from '@/lib/sectors';
 import { safeUrl } from '@/lib/url';
+import ForeignTag from './ForeignTag';
 import SseBadge from './SseBadge';
 import SectorTooltip from './SectorTooltip';
 import GovernanceTooltip from './GovernanceTooltip';
@@ -94,6 +95,7 @@ function OrganizationCardHeader({
               {org.name}
             </Link>
             {org.is_sse ? <SseBadge label={sseBadgeLabel} /> : null}
+            <ForeignTag country={org.country} />
           </div>
           {sectorLabel || governanceLabel ? (
             <div className="flex items-center gap-1.5 text-muted-foreground text-sm truncate">

@@ -14,6 +14,7 @@ import LocationAutocomplete from './profile/LocationAutocomplete';
 import OrgSlugField from './OrgSlugField';
 import OrgGovernanceSelect from './OrgGovernanceSelect';
 import OrgSectorSelect from './OrgSectorSelect';
+import OrgCountrySelect from './OrgCountrySelect';
 import OrgLanguageSelect from './OrgLanguageSelect';
 import OrgReviewActions from './admin/OrgReviewActions';
 import {
@@ -365,6 +366,17 @@ export default function OrgAdminForm({ initialValues, locale }: OrgAdminFormProp
           error={errors.location}
         />
       </div>
+
+      <OrgCountrySelect
+        value={form.country}
+        onChange={form.setCountry}
+        locale={appLocale}
+        label={t('fields.country')}
+        placeholder={t('placeholders.selectCountry')}
+        hint={t('hints.country')}
+        error={errors.country}
+        disabled={isSubmitting}
+      />
 
       <OrgGovernanceSelect
         value={form.governanceSubtype}

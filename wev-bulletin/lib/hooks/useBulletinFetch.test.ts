@@ -26,6 +26,7 @@ const emptyFilters: BulletinFilters = {
   selectedLanguages: [],
   showNonSse: false,
   showJobsWithoutSalary: false,
+  canadianOnly: false,
   postedWithin: '2-weeks',
 };
 

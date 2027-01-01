@@ -12,6 +12,7 @@ export type ActiveFilterChipInputs = {
   postedWithin: PostedWithinValue;
   showNonSse: boolean;
   showJobsWithoutSalary: boolean;
+  canadianOnly: boolean;
   searchQuery: string;
   selectedWorkTypes: string[];
   selectedProvinces: string[];
@@ -27,6 +28,7 @@ export type ActiveFilterChipInputs = {
   onPostedWithinChange: (value: PostedWithinValue) => void;
   onShowNonSseChange: (value: boolean) => void;
   onShowJobsWithoutSalaryChange: (value: boolean) => void;
+  onCanadianOnlyChange: (value: boolean) => void;
   onSearchChange: (value: string) => void;
   onWorkTypesChange: (value: string[]) => void;
   onProvincesChange: (value: string[]) => void;
@@ -105,6 +107,14 @@ export function buildActiveFilterChips(
       id: 'salary',
       label: t('filters.chips.includingNoSalary'),
       onRemove: () => input.onShowJobsWithoutSalaryChange(false),
+    });
+  }
+
+  if (input.canadianOnly) {
+    chips.push({
+      id: 'canadianOnly',
+      label: t('filters.chips.canadianOnly'),
+      onRemove: () => input.onCanadianOnlyChange(false),
     });
   }
 

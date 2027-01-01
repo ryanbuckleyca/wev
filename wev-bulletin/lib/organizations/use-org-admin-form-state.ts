@@ -71,6 +71,7 @@ export function useOrgAdminFormState(initialValues?: Partial<OrgRecord>) {
   const [sectorId, setSectorId] = useState(initialValues?.sector_id || '');
   const [isSse, setIsSse] = useState(initialValues?.is_sse ?? false);
   const [language, setLanguage] = useState(initialValues?.language || '');
+  const [country, setCountry] = useState(initialValues?.country || '');
   const [valuesList, setValuesList] = useState<string[]>(initialValues?.values_list ?? []);
   const [valueCutoff, setValueCutoff] = useState(valuesList.length);
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(Boolean(initialValues?.slug));
@@ -123,6 +124,7 @@ export function useOrgAdminFormState(initialValues?: Partial<OrgRecord>) {
       sector_id: sectorId || null,
       is_sse: isSse,
       language: language || null,
+      country: country || null,
       values_list: valuesList,
     };
   }, [
@@ -139,6 +141,7 @@ export function useOrgAdminFormState(initialValues?: Partial<OrgRecord>) {
     sectorId,
     isSse,
     language,
+    country,
     valuesList,
   ]);
 
@@ -168,6 +171,8 @@ export function useOrgAdminFormState(initialValues?: Partial<OrgRecord>) {
     setIsSse: setIsSseAndReconcileGovernance,
     language,
     setLanguage,
+    country,
+    setCountry,
     valuesList,
     setValuesList,
     valueCutoff,
