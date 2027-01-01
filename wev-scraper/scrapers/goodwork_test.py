@@ -1,4 +1,5 @@
 import pytest
+from scrapers.base import BaseScraper
 from scrapers.goodwork import GoodWorkScraper
 
 def make_source():
@@ -138,3 +139,32 @@ def test_extract_wage(page):
     """)
     wage = scraper.extract_wage(page, {})
     assert "$50,000" in wage
+
+
+@pytest.mark.parametrize("human_check, photos", [(False, []), (True, ["/photo.jpg"])])
+def test_photos_are_skipped_except_while_a_person_completes_a_check(browser, monkeypatch, human_check, photos):
+    asked_for = []
+
+    def site(route):
+        path = "/" + route.request.url.rsplit("/", 1)[1]
+        asked_for.append(path)
+        if path == "/job":
+            route.fulfill(content_type="text/html", body='<h2>Job</h2><img src="/photo.jpg">')
+        else:
+            route.fulfill(status=404)
+
+    scraper = GoodWorkScraper(make_source())
+    context = browser.new_context()
+    context.route("**/*", site)
+
+    def start(*_args):
+        scraper.context = context
+        return context.new_page()
+
+    monkeypatch.setattr(BaseScraper, "start_browser", start)
+    monkeypatch.setattr(scraper, "_opens_for_human_check", lambda: human_check)
+    page = scraper.start_browser()
+    page.goto("https://goodwork.example/job", wait_until="load")
+    context.close()
+    assert [path for path in asked_for if path == "/photo.jpg"] == photos
+    assert "/job" in asked_for

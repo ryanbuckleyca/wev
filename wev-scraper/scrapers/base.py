@@ -1,10 +1,17 @@
 import os
+import sys
 import time
 from urllib.parse import urlparse
 
 from utils.constants import BROWSER_USER_AGENT
-from utils.date_utils import _parse_localized_date, is_recent_job
+from utils.date_utils import _parse_localized_date, is_readable_date, is_recent_job
 from utils.env import is_truthy_env
+from utils.human_check import challenge_in
+from utils.linked_description import (
+    add_full_description,
+    full_description_links,
+    mentions_full_description,
+)
 from utils.log import scraper_log
 from utils.normalize import normalize_job_data
 from utils.url import (
@@ -114,6 +121,9 @@ class BaseScraper:
     listing_selector = None
     job_wait_selector = None
     is_chronological = False
+    # Set on boards that often show a bot check. With ``--vpn`` they open in a
+    # visible browser, and the scraper waits while a person completes the check.
+    force_headed_on_vpn = False
     # Preferred: override `language` (e.g. "fr"); `date_language` is kept for
     # backwards-compatibility and, if set, takes precedence over `language`.
     language = "en"
@@ -129,6 +139,14 @@ class BaseScraper:
         self.browser = None
         self.context = None
         self.page = None
+        # Visible browser only: the one tab every job is opened in (see _new_job_page).
+        self._job_tab = None
+        self._headless = True
+        # Set when the person skips a check: stop this source, keeping what it has.
+        self._skip_human_checks = False
+        # Set when this hidden board met a check that a person could complete:
+        # stop, so the source can be read again in a visible browser.
+        self.needs_visible_browser = False
         # Optional pagination variables (not all sites need these)
         self.listings_page = None
         self.page_count = 1
@@ -192,6 +210,8 @@ class BaseScraper:
                 if is_403:
                     scraper_log("❌ 403 — skipping retries")
                     raise
+                if self._stopped_by_check:
+                    raise
 
                 if attempt < max_retries:
                     scraper_log("🔄 Retrying...")
@@ -239,24 +259,65 @@ class BaseScraper:
         if "404" in page_title or "not found" in page_title or "introuvable" in page_title:
             raise Exception(f"404 Not Found - {page.title()}")
 
-        # Check for Cloudflare challenge
-        # We check title explicitly to avoid false positives when CF scripts are present but the page loaded successfully
-        if "cloudflare" in page_title or "attention required" in page_title or "just a moment" in page_title:
-            raise Exception("Cloudflare challenge page detected")
+        self._check_for_challenge(page)
 
-        challenge_indicators = [
-            "checking your browser",
-            "please wait while we check",
-            "verify you are human",
-            'class="cf-challenge"',
-        ]
+    def _challenge_on(self, page) -> str | None:
+        """Describe the bot check this page is showing, or None."""
+        return challenge_in(page.title(), page.content(), page.url)
 
-        # If the title isn't a dead giveaway, check for strict challenge text in the body
-        for indicator in challenge_indicators:
-            # We don't just check content_lower, we want to make sure it's an actual challenge page
-            # Usually challenge pages have very short text content
-            if indicator in content_lower and len(page_content) < 50000:
-                raise Exception(f"Bot challenge detected: '{indicator}'")
+    def _check_for_challenge(self, page) -> None:
+        """Raise if the page is a bot check, after giving a person the chance to complete it."""
+        challenge = self._challenge_on(page)
+        if challenge and self._wait_for_human_check(page, challenge):
+            challenge = self._challenge_on(page)
+        if challenge:
+            raise Exception(challenge)
+
+    @property
+    def _stopped_by_check(self) -> bool:
+        return self._skip_human_checks or self.needs_visible_browser
+
+    def _opens_for_human_check(self) -> bool:
+        return self.force_headed_on_vpn and is_truthy_env("SCRAPER_VPN_MODE")
+
+    def _wait_for_human_check(self, page, challenge: str) -> bool:
+        """With ``--vpn``, wait for a person to complete the check in the open browser.
+        A hidden board is stopped instead, to be read again in a visible one.
+
+        Returns False without waiting when no one can: the browser is hidden,
+        there is no terminal to answer in, or they already skipped this source.
+        """
+        if self._headless and is_truthy_env("SCRAPER_VPN_MODE") and sys.stdin.isatty():
+            self.needs_visible_browser = True
+            self.should_quit_list = True
+            return False
+        if self._headless or self._skip_human_checks or not self._opens_for_human_check():
+            return False
+        if not sys.stdin.isatty():
+            scraper_log("Can't wait for the human check: this isn't running in a terminal.")
+            return False
+
+        try:
+            page.bring_to_front()
+        except Exception:
+            pass
+        source_name = (self.source or {}).get("name", "this source")
+        scraper_log(f"🧑 {challenge}. Complete the check for {source_name} in the browser window.")
+        try:
+            answer = input("Press Enter when the page has loaded, or type s to skip this source: ")
+        except EOFError:
+            return False
+        if answer.strip().lower() == "s":
+            self._skip_human_checks = True
+            self.should_quit_list = True
+            return False
+
+        for state, timeout in (("domcontentloaded", 15_000), ("networkidle", 5_000)):
+            try:
+                page.wait_for_load_state(state, timeout=timeout)
+            except Exception:
+                pass
+        return True
 
     def get_listing_items(self, page):
         """Get listing items with automatic retry logic."""
@@ -352,6 +413,10 @@ class BaseScraper:
             if not is_recent_job(date_str, weeks=weeks, lang=lang):
                 url = listing_data.get("listing_url", "")
                 url_display = f" ({short_listing_url_for_log(url)})" if url else ""
+                if not is_readable_date(date_str, lang=lang):
+                    # Not proof the job is old, so keep reading the board.
+                    scraper_log(f"\tSkipping job {index + 1}{url_display}: '{title}', unreadable date '{date_str}'")
+                    return
                 scraper_log(f"\tSkipping out-dated job {index + 1}{url_display}: '{title}'...")
                 if self.is_chronological:
                     scraper_log("\tStopping early: chronological scraper encountered non-recent job")
@@ -389,10 +454,22 @@ class BaseScraper:
         # Summary is generated in the unified post-processor after all jobs are saved,
         # batched together with values/skills/SSE — no inline per-job call needed.
 
+        # The description's text has lost its links, so look on the page.
+        if mentions_full_description(fields.get("description")):
+            fields["description_links"] = self._full_description_links(job_page)
+
         job_dict = self.create_job_dict(language=getattr(self, "language", "en"), **fields)
         # SSE classification is handled in the unified post-processor after all jobs are saved.
         if job_dict is not None:
             self.jobs.append(job_dict)
+
+    @staticmethod
+    def _full_description_links(page) -> list[str]:
+        try:
+            return full_description_links(page.content(), page.url)
+        except Exception as e:
+            scraper_log(f"\tCould not look for the full job description: {e}")
+            return []
 
     def _get_field(self, name, page, listing_data):
         """Resolve a single field: custom extract_<name>() method first, then SELECTORS."""
@@ -484,8 +561,15 @@ class BaseScraper:
                     except Exception:
                         pass
                     break
+            if self.needs_visible_browser:
+                raise Exception("Stopped at a human check")
             return self.jobs
         except Exception as e:
+            if self.needs_visible_browser:
+                raise
+            if self._skip_human_checks and self.jobs:
+                scraper_log(f"Skipped the rest of this source. Keeping {len(self.jobs)} job(s) already read.")
+                return self.jobs
             # Browser is closed in ``finally`` below, so capture here — the
             # orchestrator's post-close screenshot fallback would find no page.
             try:
@@ -608,10 +692,7 @@ class BaseScraper:
                 scraper_log(f"Notice: Error processing job {i + 1}: {e}")
             finally:
                 if job_page:
-                    try:
-                        job_page.close()
-                    except Exception:
-                        pass
+                    self._close_page_safely(job_page)
         return newly_scraped, newly_skipped, already_seen_this_run
 
     def _listings_site_for_log(self) -> str:
@@ -738,6 +819,8 @@ class BaseScraper:
                     wait_selector=self.get_job_wait_selector(),
                     timeout=self.job_page_timeout_ms,
                 )
+                if self._stopped_by_check:
+                    raise RuntimeError("Human check skipped before any job was read")
                 if not ok or job_page is None:
                     last_error = f"could not open sample job page ({job_url})"
                     continue
@@ -850,8 +933,10 @@ class BaseScraper:
         )
 
     def _resolve_headless(self, headless: bool) -> bool:
-        """Return False if the --headed flag was set via SCRAPER_HEADED env var."""
-        return False if os.environ.get("SCRAPER_HEADED") == "1" else headless
+        """Show the browser with --headed, or with --vpn on boards that need a human check."""
+        if os.environ.get("SCRAPER_HEADED") == "1" or self._opens_for_human_check():
+            return False
+        return headless
 
     def start_browser(self, headless=True, viewport=None, use_real_chrome=True, use_stealth=True):
         """Launch browser and return the main page.
@@ -865,9 +950,17 @@ class BaseScraper:
         from playwright.sync_api import ViewportSize, sync_playwright
 
         headless = self._resolve_headless(headless)
+        self._headless = headless
         v: ViewportSize = viewport or {"width": 1280, "height": 720}
         self.playwright = sync_playwright().start()
         self.browser = self._launch_browser(headless, v, use_real_chrome)
+        if self._opens_for_human_check() and not headless:
+            # A person completes the check here, so change nothing about the browser:
+            # no other identity, headers, language or time zone.
+            self.context = self.browser.new_context(viewport=v)
+            self.page = self.context.new_page()
+            self.page.set_default_navigation_timeout(60_000)
+            return self.page
         base_headers, user_agent = self._build_context_headers(use_real_chrome)
         optional_kwargs = {}
         if user_agent is not None:
@@ -898,6 +991,9 @@ class BaseScraper:
             "--disable-infobars",
             f"--window-size={viewport['width']},{viewport['height']}",
         ]
+        own_browser = (os.environ.get("SCRAPER_BROWSER_PATH") or "").strip()
+        if own_browser and self._opens_for_human_check() and not headless:
+            return self.playwright.chromium.launch(headless=False, executable_path=own_browser, args=args)
         if use_real_chrome:
             try:
                 return self.playwright.chromium.launch(headless=headless, channel="chrome", args=args)
@@ -956,6 +1052,7 @@ class BaseScraper:
         # Always null the page references as they are tied to context/browser
         self.page = None
         self.listings_page = None
+        self._job_tab = None
 
         if errors:
             raise errors[0]
@@ -1005,7 +1102,28 @@ class BaseScraper:
                 raise e
             return False
 
+    def _new_job_page(self):
+        """Return the page to open a job in.
+
+        On macOS a visible browser takes the keyboard focus each time it opens a
+        tab, so there every job reuses one tab. Headless, each job gets its own.
+        """
+        assert self.context is not None
+        if self._headless:
+            return self.context.new_page()
+        if self._job_tab is None or self._job_tab.is_closed():
+            self._job_tab = self.context.new_page()
+        return self._job_tab
+
     def _close_page_safely(self, page):
+        """Close a job page, or blank it if it is the shared job tab."""
+        if page is not None and page is self._job_tab:
+            try:
+                # Blank it so nothing from this job is left when the next one loads.
+                page.goto("about:blank")
+                return
+            except Exception:
+                self._job_tab = None
         try:
             page.close()
         except Exception:
@@ -1013,19 +1131,22 @@ class BaseScraper:
 
     def safe_open_job_page(self, job_url, wait_selector=None, timeout=10000, max_retries=3):
         """Open a job page and wait for selector. Returns (page, success).
-        On success, caller is responsible for closing the page.
+        On success, caller is responsible for closing the page (_close_page_safely).
         On failure, the page is always closed before returning (None, False)."""
         full_url = job_url if job_url.startswith("http") else self.build_full_url(job_url)
 
         for attempt in range(1, max_retries + 1):
             job_page = None
             try:
-                assert self.context is not None
-                job_page = self.context.new_page()
+                job_page = self._new_job_page()
                 job_page.goto(full_url, wait_until="domcontentloaded")
 
                 if wait_selector and not self.safe_wait_for_selector(job_page, wait_selector, timeout):
-                    raise Exception(f"Selector '{wait_selector}' not found")
+                    # Only now: some checks clear by themselves, and a real posting
+                    # can mention one (an application form's captcha label).
+                    self._check_for_challenge(job_page)
+                    if not self.safe_wait_for_selector(job_page, wait_selector, timeout):
+                        raise Exception(f"Selector '{wait_selector}' not found")
 
                 self.wait_for_job_page_ready(job_page, timeout)
 
@@ -1045,6 +1166,8 @@ class BaseScraper:
                     except Exception:
                         pass
                 self._close_page_safely(job_page)
+                if self._stopped_by_check:
+                    return (None, False)
                 if attempt < max_retries:
                     time.sleep(attempt)
                 else:
@@ -1087,4 +1210,4 @@ class BaseScraper:
             "default_province": getattr(self, "default_province", None),
         }
 
-        return normalize_job_data(raw_job)
+        return add_full_description(normalize_job_data(raw_job), kwargs.get("description_links"))

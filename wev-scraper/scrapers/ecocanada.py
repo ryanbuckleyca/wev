@@ -1,5 +1,9 @@
 from scrapers.base import BaseScraper
+from utils.job_quality import is_cut_off
+from utils.log import scraper_log
+from utils.org_values import behind_human_check
 from utils.organization_cache import evidence_domain
+from utils.original_posting import find_original_posting, open_to_canada
 
 
 class EcoCanadaScraper(BaseScraper):
@@ -23,7 +27,8 @@ class EcoCanadaScraper(BaseScraper):
 
     def open_listings_page(self, page):
         """Navigate to the main listings page."""
-        page.goto(self.get_listings_url())
+        # Not the default "load": a picture that never arrives would hold it up.
+        page.goto(self.get_listings_url(), wait_until="domcontentloaded")
         page.wait_for_selector(self.listing_selector, state="attached", timeout=30000)
 
     def has_next_page(self, page):
@@ -141,6 +146,38 @@ class EcoCanadaScraper(BaseScraper):
             "listing_url": listing_url,
         }
 
+    def _use_original_posting(self, fields: dict, job_data: dict) -> None:
+        """Replace a cut-off description with the posting it was copied from.
+
+        Without the original the text stays cut off, and saving holds the job
+        for a person to check. These jobs are often US-only although the board
+        marks them open to Canada, so the original has to show that itself.
+        """
+        apply_url = job_data.get("apply_to") if job_data.get("apply_by") == "by_link" else None
+        fields["extra"] = extra = {"original_link": apply_url}
+        behind_human_check.clear()  # only this lookup's pages
+        try:
+            original = find_original_posting(
+                title=fields.get("job_title") or "",
+                teaser=fields["description"],
+                apply_url=apply_url,
+                website=fields.get("website"),
+            )
+        except Exception as e:  # e.g. a malformed link: hold the job, don't lose it
+            scraper_log(f"  Could not look for the original posting: {e}")
+            original = None
+        if original is None and behind_human_check:
+            extra["behind_human_check"] = True
+            scraper_log(f"  The original posting is behind a human check that was not completed: {', '.join(sorted(behind_human_check))}")
+            return
+        if original is None:
+            scraper_log(f"  Only the opening lines are shown, and the original was not found: {fields['listing_url']}")
+            return
+        scraper_log(f"  Read the full posting at {original.url}")
+        fields["description"] = original.text
+        extra["original_link"] = original.url
+        extra["open_to_canada"] = open_to_canada(original.text, original.above)
+
     def _peek_core_fields(self, job_page, listing_data=None):
         """Preflight reads title/description from window.job (no CSS SELECTORS)."""
         listing_data = listing_data or {}
@@ -158,6 +195,8 @@ class EcoCanadaScraper(BaseScraper):
 
         job_url = listing_data.get("listing_url") or page.url
         fields = self._parse_job_data(job_data, job_url)
+        if is_cut_off(fields["description"]):
+            self._use_original_posting(fields, job_data)
 
         job_dict = self.create_job_dict(language=getattr(self, "language", "en"), **fields)
         if job_dict is not None:

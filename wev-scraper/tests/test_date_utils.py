@@ -7,6 +7,7 @@ from utils.date_utils import (
     _parse_localized_date,
     _translate_french_date,
     get_within_weeks,
+    is_readable_date,
     is_recent_job,
     parse_relative_posted_at,
 )
@@ -116,3 +117,26 @@ def test_is_recent_job_french():
     month_name = months_fr[one_week_ago.month]
     date_str = f"{one_week_ago.day} {month_name} {one_week_ago.year}"
     assert is_recent_job(date_str, weeks=2, lang="fr") is True
+
+
+def test_unreadable_date_is_not_reported_as_old(capsys):
+    """An unreadable date is skipped for that reason, not as an old job."""
+    assert is_recent_job("Acheter un agenda", weeks=2, lang="fr") is False
+    assert "older than" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "text, readable",
+    [
+        ("23 décembre 2026", True),
+        ("1 janvier 2020", True),
+        ("3 days ago", True),
+        ("Acheter un agenda", False),
+        ("99999999999999999999", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_is_readable_date(text, readable):
+    """Old dates are readable; text that isn't a date is not."""
+    assert is_readable_date(text, lang="fr") is readable

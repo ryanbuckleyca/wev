@@ -109,15 +109,35 @@ class OrganizationCache:
         self._blocked.clear()
 
 
+def split_trailing_initials(name: str) -> tuple[str, str | None]:
+    """'… Ecology (CCFE)' → ('… Ecology', 'CCFE'); no initials gives (name, None)."""
+    match = _TRAILING_ACRONYM.search(name)
+    if match:
+        token = re.sub(r"[^A-Za-z]", "", match.group(1))
+        if len(token) >= 2 and token == token.upper():
+            return name[: match.start()].rstrip(), match.group(1)
+    return name, None
+
+
+# "(ON)", "(NY)" or "(USA)" after a name is a place, not the organization's initials.
+_PLACES_NOT_INITIALS = frozenset((
+    "AB BC MB NB NL NS NT NU ON PE PEI QC SK YT CA CAN US USA UK "
+    "AL AK AZ AR CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT "
+    "NC ND NE NH NJ NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY"
+).split())
+
+
+def split_official_initials(name: str) -> tuple[str, str | None]:
+    """``split_trailing_initials`` that leaves a place: "CMHA (BC)" stays whole."""
+    base, initials = split_trailing_initials(name)
+    if initials and initials.upper().replace(".", "") in _PLACES_NOT_INITIALS:
+        return name, None
+    return base, initials
+
+
 def _strip_trailing_acronym(name: str) -> str:
     """Drop a trailing parenthetical acronym, e.g. '… Ecology (CCFE)' → '… Ecology'."""
-    match = _TRAILING_ACRONYM.search(name)
-    if not match:
-        return name
-    token = re.sub(r"[^A-Za-z]", "", match.group(1))
-    if len(token) >= 2 and token.isalpha() and token == token.upper():
-        return name[: match.start()].rstrip()
-    return name
+    return split_trailing_initials(name)[0]
 
 
 def _strip_hiring_count_suffix(name: str) -> str:

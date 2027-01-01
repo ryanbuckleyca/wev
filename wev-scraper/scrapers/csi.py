@@ -5,6 +5,7 @@ from utils.log import scraper_log
 
 class CSIScraper(BaseScraper):
     is_chronological = True
+    force_headed_on_vpn = True
     # The board's cards (December 2026): <article class="ea-job-card"> with the
     # title link, then two rows: location (pin icon) and employer (person icon).
     listing_selector = ".ea-job-card a.ea-job-title"

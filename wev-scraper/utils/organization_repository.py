@@ -56,6 +56,32 @@ def fields_changed(org: dict, update: dict) -> list[str]:
     return [key for key, value in update.items() if key not in org or value != org[key]]
 
 
+def without_taken_name(client, org_id: int, updates: dict) -> dict:
+    """*updates* without a new name that another organization already has.
+
+    Names are unique per location, so one taken name would make the database
+    refuse the whole update. The two records are left for the merge tool.
+    """
+    name = (updates.get("name") or "").strip()
+    if not name:
+        return updates
+    same_name = (client.table("organizations").select("id, location")
+                 .ilike("name", escape_like(name)).neq("id", org_id).execute()).data
+    if not same_name:
+        return updates
+    if "location" in updates:
+        location = updates["location"]
+    else:
+        own = client.table("organizations").select("location").eq("id", org_id).execute().data
+        location = own[0].get("location") if own else None
+    place = (location or "").strip().lower()
+    taken = [row for row in same_name if (row.get("location") or "").strip().lower() == place]
+    if not taken:
+        return updates
+    logger.warning("org_id=%s keeps its name: %r belongs to org_id=%s", org_id, name, taken[0]["id"])
+    return {key: value for key, value in updates.items() if key != "name"}
+
+
 def save_assessment_evidence(
     client, org_id: int, evidence: dict | None, fields_written,
 ) -> bool:
@@ -256,6 +282,9 @@ class OrganizationRepository:
         if not updates:
             return
         try:
+            updates = without_taken_name(self._supabase, org_id, updates)
+            if not updates:
+                return
             resp = self._supabase.table("organizations").update(updates).eq("id", org_id).execute()
             if not resp.data:
                 logger.warning(

@@ -793,3 +793,10 @@ def test_a_legacy_draft_replaced_meanwhile_is_not_overwritten(tmp_path, monkeypa
     path.write_text(json.dumps(redraft))
     newsletter_social.mark_earlier_posted(HandleCache(client), pending)
     assert json.loads(path.read_text()) == redraft
+
+
+def test_joined_letters_match_their_plain_spelling():
+    from social_handles import mentions_place
+
+    assert compact("Maison Plein Cœur") == compact("Maison Plein Coeur") == "maisonpleincoeur"
+    assert mentions_place("Organisme de Sacré-Cœur", "Sacre-Coeur")

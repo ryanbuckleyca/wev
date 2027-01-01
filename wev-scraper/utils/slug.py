@@ -10,14 +10,30 @@ import re
 import unicodedata
 from collections.abc import Callable
 
+# Letters NFKD leaves whole, so they would be dropped instead of spelled out
+# ("cœur" → "cur"). Same replacements as Postgres ``unaccent``, which builds
+# ``organizations.name_normalized``. Mirrored in ``wev-bulletin/lib/slug.ts``.
+_LETTERS = str.maketrans({
+    "œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE", "ß": "ss",
+    "ø": "o", "Ø": "O", "ł": "l", "Ł": "L", "đ": "d", "Đ": "D",
+    # SENĆOŦEN and other Coast Salish names.
+    "ƚ": "l", "Ƚ": "L", "ȼ": "c", "Ȼ": "C", "ⱦ": "t", "Ⱦ": "T", "ⱥ": "a", "Ⱥ": "A",
+    "–": "-", "—": "-", "‐": "-", "‑": "-",
+})
+
+
+def spell_out_letters(s: str) -> str:
+    """Replace letters and dashes that accent stripping can't handle (œ → oe)."""
+    return s.translate(_LETTERS)
+
 
 def nfkd_to_ascii(s: str) -> str:
-    """NFKD-normalize then strip non-ASCII characters.
+    """Spell out joined letters, NFKD-normalize, then strip non-ASCII characters.
 
     Shared between slug generation and cache key normalization so the two
     code paths produce identical ASCII output for any input.
     """
-    normalized = unicodedata.normalize("NFKD", s)
+    normalized = unicodedata.normalize("NFKD", spell_out_letters(s))
     return normalized.encode("ascii", errors="ignore").decode("ascii")
 
 
@@ -25,7 +41,8 @@ def generate_slug(name: str) -> str:
     """Convert an organization name to a URL-safe kebab-case slug.
 
     Steps:
-      1. NFKD normalize — decomposes accented chars (é → e + combining acute).
+      1. Spell out letters such as œ, then NFKD normalize — decomposes
+         accented chars (é → e + combining acute).
       2. Encode to ASCII bytes ignoring non-ASCII combining characters.
       3. Decode back to str (pure ASCII at this point).
       4. Lowercase.
@@ -34,8 +51,8 @@ def generate_slug(name: str) -> str:
       7. Collapse consecutive hyphens into one.
       8. Strip leading/trailing hyphens.
 
-    NOTE: Do NOT add a separate French accent map — NFKD normalization handles
-    all French accents automatically. A duplicate map creates dead code.
+    NOTE: Do NOT add accented letters to ``_LETTERS`` — NFKD normalization handles
+    all French accents automatically. It only needs letters NFKD leaves whole.
 
     Requirements: 10.1, 10.5
     """

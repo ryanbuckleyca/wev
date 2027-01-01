@@ -244,7 +244,7 @@ def test_save_or_compare_jobs_lists_held_postings(mock_log, mock_save):
     assert res["jobs_added"] == 1
     assert res["job_ids"] == ["job-2"]
     assert res["held"] == [
-        {"url": "url1", "title": "Intervenant(e)", "organization": "Org A", "attachments": []}
+        {"url": "url1", "title": "Intervenant(e)", "organization": "Org A", "attachments": [], "reason": None, "original": None}
     ]
     assert "url1" not in orchestrator.existing_urls
 
@@ -623,3 +623,110 @@ def test_main_names_both_failures_when_archive_and_scrape_fail(mock_orch_class, 
     assert exc.value.code == PARTIAL_FAILURE_EXIT
     messages = " ".join(str(call.args[0]) for call in log.call_args_list)
     assert "the database scrape also had failures" in messages
+
+
+def test_ctrl_c_ends_a_scrape_that_is_using_the_browser(tmp_path):
+    """Closing the browser after KeyboardInterrupt never returns: the scrape spun on
+    at full CPU after its terminal had moved on."""
+    import signal
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    script = tmp_path / "wait_in_browser.py"
+    script.write_text(
+        f"""
+import signal, sys
+sys.path.insert(0, {str(root)!r})
+import scrape
+from scrapers.base import BaseScraper
+
+class Waiting(BaseScraper):
+    def open_listings_page(self, page):
+        print("ready", flush=True)
+        page.wait_for_timeout(60_000)
+
+    def upload_error_screenshot_from_page(self, *args, **kwargs):
+        pass
+
+signal.signal(signal.SIGINT, scrape._stop_now)
+Waiting({{"name": "Test", "url": "https://example.org"}}).fetch_jobs()
+""",
+        encoding="utf-8",
+    )
+    process = subprocess.Popen(
+        [sys.executable, str(script)],
+        cwd=root,
+        # Hidden, whatever other tests set: CI has no screen.
+        env={k: v for k, v in os.environ.items() if k not in ("SCRAPER_HEADED", "SCRAPER_VPN_MODE")},
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        assert any(line.strip() == "ready" for line in process.stdout)
+        os.killpg(process.pid, signal.SIGINT)
+        assert process.wait(timeout=10) == 130
+    finally:
+        if process.poll() is None:
+            process.kill()
+
+
+@patch("scrape.supabase")
+def test_hidden_board_that_meets_a_check_is_read_again_in_a_visible_browser(_supabase):
+    made = []
+
+    class Board:
+        force_headed_on_vpn = False
+        needs_visible_browser = False
+
+        def __init__(self, _source):
+            made.append(self)
+            self.jobs = []
+            self.close_browser = MagicMock()
+
+        def fetch_jobs(self):
+            if self.force_headed_on_vpn:
+                assert "https://example.org/a" in self.existing_urls
+                return [*self.jobs, {"listing_url": "https://example.org/b"}]
+            self.jobs.append({"listing_url": "https://example.org/a"})
+            self.needs_visible_browser = True
+            raise Exception("Cloudflare challenge page detected")
+
+    orchestrator = ScraperOrchestrator(dry_run=True)
+    with patch("scrape.get_scraper_class", return_value=Board), \
+            patch.object(orchestrator, "_save_or_compare_jobs", return_value={}) as saved:
+        assert orchestrator._process_single_source({"id": "s1", "name": "Board"}) is False
+    assert len(made) == 2
+    made[0].close_browser.assert_called_once()
+    saved_urls = [job["listing_url"] for job in saved.call_args.args[0]]
+    assert saved_urls == ["https://example.org/a", "https://example.org/b"]
+
+
+@pytest.mark.parametrize("read, kept", [([{"listing_url": "https://example.org/a"}], True), ([], False)])
+@patch("scrape.supabase")
+def test_jobs_already_read_are_kept_when_the_check_is_not_cleared(_supabase, read, kept):
+    class Board:
+        force_headed_on_vpn = False
+        needs_visible_browser = False
+
+        def __init__(self, _source):
+            self.jobs = []
+            self.close_browser = MagicMock()
+
+        def fetch_jobs(self):
+            if not self.force_headed_on_vpn:
+                self.jobs.extend(read)
+                self.needs_visible_browser = True
+            raise Exception("Cloudflare challenge page detected")
+
+    orchestrator = ScraperOrchestrator(dry_run=True)
+    with patch("scrape.get_scraper_class", return_value=Board), \
+            patch.object(orchestrator, "_handle_source_error") as failed, \
+            patch.object(orchestrator, "_save_or_compare_jobs", return_value={}) as saved:
+        orchestrator._process_single_source({"id": "s1", "name": "Board"})
+    assert saved.called is kept and failed.called is not kept
+    if kept:
+        assert saved.call_args.args[0] == read
+        assert "Cloudflare" in orchestrator.results.summary[0]["warnings"][0]

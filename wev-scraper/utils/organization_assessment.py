@@ -39,6 +39,8 @@ from utils.organization_cache import (
     clean_organization_display_name,
     evidence_domain,
     extract_domain,
+    make_cache_key,
+    split_official_initials,
 )
 from utils.organization_language import (
     VALID_ORG_LANGUAGES,
@@ -49,7 +51,7 @@ from utils.sector_prompts import (
     get_formatted_sector_taxonomy,
     sector_id_from_model_answer,
 )
-from utils.slug import generate_slug, nfkd_to_ascii
+from utils.slug import generate_slug, nfkd_to_ascii, spell_out_letters
 from utils.sse_prompts import (
     JSON_INSTRUCTIONS,
     LENGTH_LIMITED_FIELD_RULES,
@@ -166,7 +168,7 @@ _SSE_REASONING_MAX_CHARS = 400
 _PROMPT_DESC_MAX_CHARS = 1000
 
 _JSON_FIELDS = """{
-  "canonical_name": "Name the organization uses for itself on its own website (string, required): no legal suffix it doesn't use (Inc., Ltd), place or type in brackets, parent/project note or page text",
+  "canonical_name": "Name the organization uses for itself on its own website (required), with initials it uses: Name (ABC). No unused Inc./Ltd, bracketed place/type, parent/project note or page text",
   "slug": "url-safe-kebab-case (string, required)",
   "website": "Employer's own homepage URL (https://...), or null — see WEBSITE RULES",
   "description_en": "What the organization says about itself, in English: one or two consecutive sentences copied WORD FOR WORD from its own website or its own profile page (About / Who we are / home page), strictly under 400 chars. Never compose, summarize or reword. If it only says it in French, translate that French text. null if the organization publishes no description of itself in the evidence. Record provenance in flags as 'description via=extracted|absent'",
@@ -1247,6 +1249,68 @@ def verify_description(result: AssessedOrgResult, owned: list[tuple[str, str]]) 
             extra.append(f"description_translated={lang}")
     return AssessedOrgResult(**{**result, **updates, "flags": _set_description_flags(
         flags, "extracted", *extra)})
+
+
+def use_own_initials(result: AssessedOrgResult, owned: list[tuple[str, str]], raw_name: str) -> AssessedOrgResult:
+    """Name the organization with its initials when its own pages do.
+
+    "Ontario Turtle Conservation Centre (OTCC)" on a page in *owned* gives that
+    name. Initials only the model wrote are dropped: they must be on one of
+    those pages or in *raw_name*.
+    """
+    name = result["canonical_name"]
+    base, initials = split_official_initials(name)
+    if initials is None and name.endswith((")", "]")):
+        return result  # "(COCo)", "(Horizon Carrière)": already has a short name
+    words = r"\s+".join(re.sub("['’]", "['’]", re.escape(word)) for word in base.split())
+    written = re.compile(rf"(?<!\w)(?i:{words})\s*\(\s*[\"“«]?\s*([A-Z][A-Za-z0-9.&/-]{{1,14}})\s*[\"”»]?\s*\)")
+    for _url, page in owned:
+        for match in written.finditer(page):
+            found = split_official_initials(f"{base} ({match.group(1)})")[1]
+            if found and not _within_longer_name(page[: match.start()]):
+                return _renamed(result, f"{base} ({found})")
+    if initials and not any(
+        re.search(rf"(?<!\w){re.escape(initials)}(?!\w)", text)
+        for text in [raw_name or "", *(page for _url, page in owned)]
+    ):
+        return _renamed(result, base)
+    return result
+
+
+# Words that start a sentence or heading and are not part of the name after them.
+_WORDS_BEFORE_A_NAME = frozenset("the le la les at about join welcome to our in from chez à au".split())
+
+
+_ABBREVIATIONS = frozenset("st ste sts mt ft dr mr mrs ms".split())
+
+
+def _within_longer_name(before: str) -> bool:
+    """The text before a name ends in a capitalized word: "Ontario" Arts Council."""
+    word = re.search(r"(\w[\w'’.-]*)(?:[ \t]+|[ \t]*\r?\n[ \t]*)$", before[-60:])
+    if not word or not word[1][0].isupper():
+        return False
+    # A heading on the line above ("## About Us") is not a wrapped sentence.
+    if "\n" in word[0] and before.rstrip().rsplit("\n", 1)[-1].lstrip().startswith("#"):
+        return False
+    # "We work in BC. Arts Council…" starts a new sentence; "St." and "J." do not.
+    bare = word[1].rstrip(".").lower()
+    ends_sentence = word[1].endswith(".") and len(bare) > 1 and "." not in bare and bare not in _ABBREVIATIONS
+    return not ends_sentence and word[1].lower() not in _WORDS_BEFORE_A_NAME
+
+
+def name_with_found_initials(name: str, result: AssessedOrgResult) -> str:
+    """A saved *name*, plus the initials this run found for the same name."""
+    found = result.get("canonical_name") or ""
+    initials = split_official_initials(found)[1]
+    if initials and not name.endswith((")", "]")) and make_cache_key(found) == make_cache_key(name):
+        return f"{name} ({initials})"
+    return name
+
+
+def _renamed(result: AssessedOrgResult, name: str) -> AssessedOrgResult:
+    if name == result["canonical_name"]:
+        return result
+    return AssessedOrgResult(**{**result, "canonical_name": name, "slug": generate_slug(name)})
 
 
 # This run read none of the organization's own pages (search found none and
@@ -3244,7 +3308,7 @@ class OrganizationAssessor(BaseGroundedClassifier):
                     def normalize_text(text):
                         """Remove accents and normalize Unicode characters."""
                         # Decompose characters (é -> e + accent)
-                        nfd = unicodedata.normalize('NFD', text)
+                        nfd = unicodedata.normalize('NFD', spell_out_letters(text))
                         # Filter out combining characters (accents)
                         return ''.join(c for c in nfd if not unicodedata.combining(c))
 
@@ -3520,6 +3584,7 @@ class OrganizationAssessor(BaseGroundedClassifier):
         if not owned:
             # Nothing of its own was read: an earlier verified text stays.
             result = AssessedOrgResult(**{**result, "flags": [*(result.get("flags") or []), OWN_PAGES_UNREAD]})
+        result = use_own_initials(result, owned, raw_name)
         # Member governance only on the organization's own word (Quebec test).
         result = verify_membership(result, owned)
         # A translation only when the employer publishes no version of its own.
@@ -3724,6 +3789,7 @@ class OrganizationAssessor(BaseGroundedClassifier):
         if result is None:
             return None, None
         result = keep_stored_membership(result, org)
+        name = name_with_found_initials(name, result)
 
         updates = _result_to_db_fields(result)
         updates = _omit_null_locale_fields_from_update(updates)

@@ -125,6 +125,10 @@ class TestNormalizeName:
     def test_strips_accents_and_case(self):
         assert normalize_name("Centraide Montréal") == normalize_name("centraide montreal")
 
+    def test_joined_letters_are_an_exact_match(self):
+        names = ["Maison Plein Coeur", "Maison Plein Cœur"]
+        assert {normalize_name(name) for name in names} == {"maison plein coeur"}
+
     def test_hyphens_become_word_breaks(self):
         assert normalize_name("Community-University Television") == (
             "community university television"
@@ -354,6 +358,33 @@ class TestChooseSurvivor:
             _row(id=1, job_count=50, domain=None),
         ]
         assert choose_survivor(rows).id == 2
+
+    def test_keeps_the_name_with_its_initials(self):
+        rows = [
+            _row(id=1, name="Ontario Turtle Conservation Centre", job_count=9, domain="ontarioturtle.ca"),
+            _row(id=2, name="Ontario Turtle Conservation Centre (OTCC)", job_count=1, domain="ontarioturtle.ca"),
+        ]
+        assert normalize_name(rows[0].name) == normalize_name(rows[1].name)
+        decision = classify_cluster(normalize_name(rows[0].name), rows)
+        assert (decision.bucket, decision.survivor_id, decision.merge_ids) == ("auto-merge", 2, [1])
+
+    def test_a_place_after_the_name_is_not_initials(self):
+        assert normalize_name("Mental Health Association (BC)") != normalize_name("Mental Health Association (ON)")
+        assert normalize_name("Community Services (NY)") != normalize_name("Community Services")
+
+    def test_different_initials_need_a_person(self):
+        rows = [
+            _row(id=1, name="Music Academy (MAT)", domain="toronto.music.ca"),
+            _row(id=2, name="Music Academy (MAO)", domain="ottawa.music.ca"),
+        ]
+        assert classify_cluster("music academy", rows).bucket == "review"
+
+    def test_same_name_on_different_websites_is_not_merged(self):
+        rows = [
+            _row(id=1, name="Music Academy", domain="a.ca"),
+            _row(id=2, name="Music Academy (MAT)", domain="b.ca"),
+        ]
+        assert classify_cluster("music academy", rows).bucket == "skip"
 
 
 class TestClassifyCluster:

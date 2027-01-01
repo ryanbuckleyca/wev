@@ -250,3 +250,14 @@ def test_malformed_feed_with_no_entries_raises(monkeypatch):
     with patch("scrapers.base_feed.requests.get", return_value=mock_requests_response(empty_broken)):
         with pytest.raises(RuntimeError, match="Feed parse error"):
             scraper.fetch_jobs()
+
+
+@pytest.mark.parametrize("date_text, stops", [("not a date", False), ("2020-01-01", True)])
+def test_unreadable_date_does_not_stop_chronological_feed(date_text, stops):
+    """An unreadable date skips one entry; a genuinely old one ends the feed."""
+    scraper = BaseFeedScraper(make_source())
+    scraper.is_chronological = True
+    entry = {"title": "Job", "link": "https://example.com/jobs/1", "published": date_text}
+    job, stop = scraper._process_single_entry(entry, 0, "en", 2, True)
+    assert job is None
+    assert stop is stops

@@ -14,6 +14,29 @@ from utils.extractors import extract_salary_from_text
 from utils.job_quality import MIN_POSTING_CHARS, posting_text
 from utils.log import scraper_log
 
+_MONTH = (
+    r"(?:janv(?:ier)?|january|jan|f[ée]vr(?:ier)?|february|feb|mars|march|mar|avr(?:il)?|april|apr|"
+    r"mai|may|juin|june|jun|juil(?:let)?|july|jul|ao[uû]t|august|aug|"
+    r"septembre|september|sept|sep|octobre|october|oct|novembre|november|nov|"
+    r"d[ée]cembre|december|d[ée]c)\b\.?"
+)
+_CARD_DATE = re.compile(
+    rf"\b(?:\d{{1,2}}(?:er|st|nd|rd|th)?\s+{_MONTH}\s+\d{{4}}"  # 23 décembre 2026
+    rf"|{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+\d{{4}}"  # December 23, 2026
+    r"|\d{4}-\d{2}-\d{2})\b",
+    re.IGNORECASE,
+)
+
+
+def _card_date(text: str) -> str:
+    """Return only the date from a card's date line.
+
+    Some cards add other words to it ("23 Décembre 2026 Acheter un agenda").
+    Text with no date in it is returned as is, so the log shows what was there.
+    """
+    match = _CARD_DATE.search(text)
+    return " ".join(match.group().split()) if match else text
+
 
 class MaCommunauteScraper(BaseScraper):
     """Scraper for macommunaute.ca — handles both /emplois/ and /benevolat/ URLs.
@@ -84,7 +107,7 @@ class MaCommunauteScraper(BaseScraper):
             if date_loc.count() > 0:
                 # "12 mars 2026 • <i>Montréal</i>" — strip the location part to get just the date
                 date_text = date_loc.inner_text().strip()
-                data["date_posted"] = date_text.split("•")[0].strip()
+                data["date_posted"] = _card_date(date_text.split("•")[0].strip())
                 loc_loc = date_loc.locator("i")
                 if loc_loc.count() > 0:
                     data["location"] = loc_loc.inner_text().strip()

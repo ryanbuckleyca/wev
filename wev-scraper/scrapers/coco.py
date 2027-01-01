@@ -3,6 +3,7 @@ from scrapers.base import BaseScraper
 
 class CocoScraper(BaseScraper):
     is_chronological = True
+    force_headed_on_vpn = True
     # COCo is a Montréal board for Québec community groups. Locations are often
     # a bare street address ("1950 Grand Trunk, Local 110"), which Geocodio
     # otherwise matches in another province.

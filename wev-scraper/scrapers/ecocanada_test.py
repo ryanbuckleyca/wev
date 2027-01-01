@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock
 
+import pytest
+
 from scrapers.ecocanada import EcoCanadaScraper
 
 
@@ -221,3 +223,111 @@ def test_extract_employment_type():
     assert EcoCanadaScraper._extract_employment_type({
         "job_type": None
     }) is None
+
+
+_TEASER = "<p>" + "Our team seeks a coordinator to run projects across the organization and " * 3 + "…</p>"
+
+
+def _extract(monkeypatch, original, description=_TEASER, **job):
+    import scrapers.ecocanada as module
+
+    calls = []
+    monkeypatch.setattr(
+        module, "find_original_posting", lambda **kwargs: calls.append(kwargs) or original
+    )
+    scraper = EcoCanadaScraper(make_source())
+    monkeypatch.setattr(scraper, "create_job_dict", lambda **fields: fields)
+    page = MagicMock()
+    page.evaluate.return_value = {
+        "title": "Coordinator",
+        "description": description,
+        "employer": {"name": "Org", "website": "https://org.example"},
+        "apply_by": "by_link",
+        "apply_to": "https://board.example/jobs/coordinator/",
+        **job,
+    }
+    scraper.extract_job_fields(page, {"listing_url": "https://ecoworks.eco.ca/jobs/1-x"}, 0)
+    return scraper.jobs[0], calls
+
+
+def test_cut_off_posting_is_replaced_by_the_original(monkeypatch):
+    from utils.original_posting import OriginalPosting
+
+    original = OriginalPosting("https://org.example/careers/coordinator", "Full text. Remote in Canada.")
+    job, calls = _extract(monkeypatch, original)
+
+    assert calls[0]["apply_url"] == "https://board.example/jobs/coordinator/"
+    assert calls[0]["website"] == "https://org.example"
+    assert job["description"] == original.text
+    assert job["extra"] == {"original_link": original.url, "open_to_canada": True}
+
+
+def test_cut_off_posting_without_its_original_is_held(monkeypatch):
+    from utils.job_quality import HOLD_CUT_OFF_POSTING, review_hold_reason
+
+    job, _ = _extract(monkeypatch, None)
+
+    assert review_hold_reason(job) == HOLD_CUT_OFF_POSTING
+    assert job["extra"]["original_link"] == "https://board.example/jobs/coordinator/"
+
+
+def test_an_application_email_is_not_followed(monkeypatch):
+    _, calls = _extract(monkeypatch, None, apply_by="by_email", apply_to="jobs@org.example")
+    assert calls[0]["apply_url"] is None
+
+
+def test_complete_posting_is_not_looked_up(monkeypatch):
+    job, calls = _extract(monkeypatch, None, description="<p>A complete summary.</p>")
+    assert calls == []
+    assert job["description"] == "<p>A complete summary.</p>"
+
+
+def test_a_failed_lookup_holds_the_job(monkeypatch):
+    import scrapers.ecocanada as module
+    from utils.job_quality import HOLD_CUT_OFF_POSTING, review_hold_reason
+
+    def fail(**_):
+        raise ValueError("Invalid IPv6 URL")
+
+    monkeypatch.setattr(module, "find_original_posting", fail)
+    fields = {"description": _TEASER, "website": "https://[bad", "listing_url": "u"}
+    EcoCanadaScraper(make_source())._use_original_posting(fields, {})
+    assert review_hold_reason(fields) == HOLD_CUT_OFF_POSTING
+
+
+@pytest.mark.parametrize("blocked", [
+    "https://board.example/jobs/coordinator/",
+    "https://org.example/careers/coordinator",  # linked from the board's page
+])
+def test_original_behind_an_uncompleted_check_says_so(monkeypatch, blocked):
+    """Not "not found": the page may exist, but its site asks for a human check."""
+    import scrapers.ecocanada as module
+    from utils.job_quality import HOLD_BEHIND_HUMAN_CHECK, HOLD_CUT_OFF_POSTING, review_hold_reason
+
+    def lookup(result):
+        monkeypatch.setattr(module, "find_original_posting", result)
+        fields = {"description": _TEASER, "website": "https://org.example", "listing_url": "u"}
+        EcoCanadaScraper(make_source())._use_original_posting(fields, {})
+        return review_hold_reason(fields)
+
+    assert lookup(lambda **_: module.behind_human_check.add(blocked)) == HOLD_BEHIND_HUMAN_CHECK
+    # The next job's lookup met no check.
+    assert lookup(lambda **_: None) == HOLD_CUT_OFF_POSTING
+
+
+def test_listings_open_while_a_picture_never_arrives(browser):
+    def site(route):
+        if route.request.resource_type == "document":
+            route.fulfill(
+                content_type="text/html",
+                body='<div class="job-listings-item">Job</div><img src="/stuck.png">',
+            )
+        # The picture is never answered.
+
+    context = browser.new_context()
+    context.route("**/*", site)
+    page = context.new_page()
+    page.set_default_navigation_timeout(3_000)
+    EcoCanadaScraper(make_source()).open_listings_page(page)
+    assert page.locator(".job-listings-item").count() == 1
+    context.close()

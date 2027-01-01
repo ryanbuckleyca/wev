@@ -36,6 +36,38 @@ def is_usable_description(description) -> bool:
 # Short real postings (Eco Canada summaries, ~230 characters) stay above it.
 MIN_POSTING_CHARS = 150
 HOLD_THIN_POSTING = "posting_text_too_short"
+# Only the opening lines of a posting whose full text is on another site.
+HOLD_CUT_OFF_POSTING = "posting_text_cut_off"
+# The same, and that site asks for a bot check no one completed.
+HOLD_BEHIND_HUMAN_CHECK = "original_behind_human_check"
+# The full text was found there, and does not show the job is open to Canada.
+HOLD_NOT_SHOWN_OPEN_TO_CANADA = "not_shown_open_to_canada"
+
+# Canadians cannot be assumed to have the right to work in the US.
+HOLD_US_WORK_AUTHORIZATION = "needs_us_work_authorization"
+
+# "US" alone counts only in capitals ("join us").
+_US = r"(?:(?i:United\s+States(?:\s+of\s+America)?|U\.\s?S\.?(?:\s?A\.?)?)|USA?)(?!\w)"
+_CANADA = r"(?i:Canada)\b"
+_AND_OR = r"\s*\(?(?:,|/|&|(?i:and/or|and|or|as\s+well\s+as))\s*(?i:in\s+)?(?i:the\s+)?"
+US_RE = re.compile(rf"(?<!\w){_US}")
+US_AND_CANADA_RE = re.compile(rf"(?<!\w)(?:{_US}{_AND_OR}{_CANADA}|{_CANADA}{_AND_OR}{_US})")
+_US_WORK_RE = re.compile(
+    rf"(?i:(?:authori[sz]\w*|eligib\w*|right|permit\w*|(?:legally|lawfully)\s+able)\s+to\s+work\s+(?:[\w-]+\s+){{0,5}}?(?:with)?in\s+(?:both\s+)?(?:the\s+)?)"
+    rf"(?:{_CANADA}{_AND_OR})?{_US}"
+    # "US work authorization is required"
+    rf"|(?<!\w){_US}\s+(?i:(?:work|employment)\s+(?:authori[sz]ation|eligibility|permit|visa))"
+    rf"|(?i:\b(?:work|employment)\s+authori[sz]ation\s+(?:in|for)\s+(?:both\s+)?(?:the\s+)?)(?:{_CANADA}{_AND_OR})?{_US}"
+)
+# The whole sentence: "not required to apply, but …" can still need it later.
+_NOT_NEEDED_RE = re.compile(
+    r"(?i)\s+(?:is|are)\s+not\s+(?:required|needed|necessary)"
+    r"(?:\s+for\s+this\s+(?:[\w-]+\s+)?(?:role|position|job))?\s*(?:[.;!]|$)"
+)
+
+# A complete posting can end in "…"; a board's cut-off opening is also short.
+_CUT_OFF_MAX_CHARS = 600
+_CUT_OFF_END_RE = re.compile(r"(?:…|\.\.\.)[\s\])\"']*$")
 
 # Ma Communauté ends every posting with its details block ("Domaine: … 35
 # heures / semaine Jour, Temps plein Emploi Permanent En présentiel"), which is
@@ -68,14 +100,35 @@ def description_text(description) -> str:
     return "\n".join(line for line in lines if line)
 
 
+def without_details_block(text: str) -> tuple[str, str]:
+    """(the posting, the board's details block at its end or "")."""
+    starts = [m.start() for m in _DETAILS_BLOCK_RE.finditer(text)]
+    if starts and len(text) - starts[-1] <= _DETAILS_BLOCK_MAX_CHARS:
+        return text[: starts[-1]], text[starts[-1]:]
+    return text, ""
+
+
 def posting_text(description) -> str:
     """The posting's own words: tags, the board's details block and extra
     whitespace removed."""
     text = html.unescape(re.sub(r"<[^>]+>", " ", description or ""))
-    starts = [m.start() for m in _DETAILS_BLOCK_RE.finditer(text)]
-    if starts and len(text) - starts[-1] <= _DETAILS_BLOCK_MAX_CHARS:
-        text = text[: starts[-1]]
-    return " ".join(text.split())
+    return " ".join(without_details_block(text)[0].split())
+
+
+def is_cut_off(description) -> bool:
+    """True when the text is only the opening of a posting, ending in "…"."""
+    text = posting_text(description)
+    return len(text) <= _CUT_OFF_MAX_CHARS and bool(_CUT_OFF_END_RE.search(text))
+
+
+def needs_us_work_authorization(description) -> bool:
+    """True when applicants need the right to work in the US. "The US or Canada"
+    leaves a choice; "the US and Canada" may need both."""
+    text = US_AND_CANADA_RE.sub(
+        lambda m: m.group() if re.search(r"(?i)\band\b(?!/or)|&|as\s+well\s+as", m.group()) else " ",
+        posting_text(description),
+    )
+    return any(not _NOT_NEEDED_RE.match(text, m.end()) for m in _US_WORK_RE.finditer(text))
 
 
 def review_hold_reason(job: dict) -> str | None:
@@ -85,6 +138,14 @@ def review_hold_reason(job: dict) -> str | None:
         return None
     if len(posting_text(job.get("description"))) < MIN_POSTING_CHARS:
         return HOLD_THIN_POSTING
+    if is_cut_off(job.get("description")):
+        if (job.get("extra") or {}).get("behind_human_check"):
+            return HOLD_BEHIND_HUMAN_CHECK
+        return HOLD_CUT_OFF_POSTING
+    if (job.get("extra") or {}).get("open_to_canada") is False:
+        return HOLD_NOT_SHOWN_OPEN_TO_CANADA
+    if needs_us_work_authorization(job.get("description")):
+        return HOLD_US_WORK_AUTHORIZATION
     return None
 
 
@@ -103,13 +164,15 @@ def insert_completeness_issues(job: dict) -> list[str]:
 
 
 def preserve_core_fields_on_empty_scrape(row: dict, existing_data: dict) -> dict:
-    """Keep existing title/description when the scrape produced empty/placeholder values.
+    """Keep existing title/description when the scrape produced empty, cut-off or
+    placeholder values.
 
     Prevents ``SHOULD_OVERRIDE_EXISTING`` from wiping good DB content after a
     partial selector break.
     """
-    if not is_usable_description(row.get("description")) and is_usable_description(
-        existing_data.get("description")
+    scraped, existing = row.get("description"), existing_data.get("description")
+    if is_usable_description(existing) and (
+        not is_usable_description(scraped) or (is_cut_off(scraped) and not is_cut_off(existing))
     ):
         row["description"] = existing_data["description"]
     if not is_usable_job_title(row.get("job_title")) and is_usable_job_title(

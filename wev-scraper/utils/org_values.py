@@ -21,6 +21,7 @@ import os
 import re
 import time
 import unicodedata
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
@@ -123,6 +124,7 @@ class ValuesPage:
     links: tuple[str, ...] = ()  # absolute hrefs; only set by the direct fetcher
     lang: str | None = None  # <html lang>, two letters; direct fetcher only
     alternates: tuple[tuple[str, str], ...] = ()  # (lang, url) other-language versions
+    html: str = field(default="", repr=False, compare=False)  # direct fetcher only
 
 
 @dataclass
@@ -1024,6 +1026,9 @@ _BLOCK_TAGS = {
 
 
 _BOLD_TAGS = {"strong", "b"}
+# What sites put around a page's own text.
+_SURROUNDING_TAGS = {"form", "nav", "aside", "footer"}
+_CONTAINER_TAGS = {"div", "section", "article", "main", "td"}
 _LANG_SWITCH_TEXT = {
     "en": {"en", "eng", "english", "anglais"},
     "fr": {"fr", "fra", "français", "francais", "french"},
@@ -1034,6 +1039,14 @@ class _TextAndLinks(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
+        # Indexes into parts: where each container begins and ends (None while
+        # open), where each form, menu, sidebar or footer begins, and the ranges
+        # of those and of links.
+        self.containers: list[tuple[str, int, int | None]] = []
+        self.surroundings: list[int] = []
+        self.not_prose: list[tuple[int, int]] = []
+        self._open_ranges: list[tuple[str, int]] = []
+        self._open: list[int] = []  # indexes into containers
         self.links: list[str] = []
         self.lang: str | None = None
         self.alternates: list[tuple[str, str]] = []  # (lang, href)
@@ -1047,6 +1060,13 @@ class _TextAndLinks(HTMLParser):
             self.lang = a["lang"][:2].lower()
         if tag == "link" and (a.get("rel") or "").lower() == "alternate" and a.get("hreflang") and a.get("href"):
             self.alternates.append((a["hreflang"][:2].lower(), a["href"]))
+        if tag in _SURROUNDING_TAGS:
+            self.surroundings.append(len(self.parts))
+        elif tag in _CONTAINER_TAGS:
+            self._open.append(len(self.containers))
+            self.containers.append((tag, len(self.parts), None))
+        if tag == "a" or tag in _SURROUNDING_TAGS:
+            self._open_ranges.append((tag, len(self.parts)))
         if tag in _SKIP_TAGS:
             self._skip += 1
         elif tag in _BLOCK_TAGS:
@@ -1061,6 +1081,16 @@ class _TextAndLinks(HTMLParser):
                 self._anchor_text = []
 
     def handle_endtag(self, tag):
+        for n in range(len(self._open_ranges) - 1, -1, -1):
+            if self._open_ranges[n][0] == tag:
+                self.not_prose.append((self._open_ranges.pop(n)[1], len(self.parts)))
+                break
+        if any(self.containers[i][0] == tag for i in self._open):
+            closed = None
+            while closed != tag:
+                i = self._open.pop()
+                closed, start, _ = self.containers[i]
+                self.containers[i] = (closed, start, len(self.parts))
         if tag in _SKIP_TAGS:
             self._skip = max(0, self._skip - 1)
         elif tag in _BLOCK_TAGS:
@@ -1082,6 +1112,32 @@ class _TextAndLinks(HTMLParser):
             self.parts.append(data)
 
 
+def _tidy_text(parts: list[str]) -> str:
+    text = re.sub(r"[ \t\r\f\v\u00a0]+", " ", "".join(parts))
+    text = re.sub(r"\*\*[ \t]*\*\*", "", text)  # empty or adjacent bold runs on one line
+    return re.sub(r"\s*\n\s*", "\n", text).strip()
+
+
+def containers_innermost_first(html: str) -> Iterable[tuple[str, str, Callable[[], str]]]:
+    """(a container's own text, its text and what follows up to the next form,
+    menu, sidebar or footer, a function for the prose after that) for each
+    container on the page. One of those *inside* the container is part of it,
+    not its end. Prose is text outside them and outside links."""
+    parser = _TextAndLinks()
+    parser.feed(html)
+    parser.close()
+    for _tag, start, end in reversed(parser.containers):
+        until = None if end is None else next((i for i in parser.surroundings if i >= end), None)
+
+        def prose_after(until=until) -> str:
+            if until is None:
+                return ""
+            hidden = {i for a, b in parser.not_prose for i in range(a, b)}
+            return _tidy_text([p for i, p in enumerate(parser.parts) if i >= until and i not in hidden])
+
+        yield _tidy_text(parser.parts[start:end]), _tidy_text(parser.parts[start:until]), prose_after
+
+
 def html_to_page(url: str, html: str) -> ValuesPage:
     """Visible text (one block per line, bold as **…**), links, language and
     other-language versions of an HTML page."""
@@ -1091,9 +1147,7 @@ def html_to_page(url: str, html: str) -> ValuesPage:
         parser.close()
     except Exception:  # pragma: no cover - HTMLParser is lenient
         pass
-    text = re.sub(r"[ \t\r\f\v\u00a0]+", " ", "".join(parser.parts))
-    text = re.sub(r"\*\*[ \t]*\*\*", "", text)  # empty or adjacent bold runs on one line
-    text = re.sub(r"\s*\n\s*", "\n", text).strip()
+    text = _tidy_text(parser.parts)
     links: list[str] = []
     seen_links: set[str] = set()
     for href in parser.links:
@@ -1110,7 +1164,14 @@ def html_to_page(url: str, html: str) -> ValuesPage:
         if absolute.startswith("http") and lang != parser.lang and (lang, absolute) not in seen_alternates:
             seen_alternates.add((lang, absolute))
             alternates.append((lang, absolute))
-    return ValuesPage(url=url, text=text, links=tuple(links), lang=parser.lang, alternates=tuple(alternates))
+    return ValuesPage(
+        url=url,
+        text=text,
+        links=tuple(links),
+        lang=parser.lang,
+        alternates=tuple(alternates),
+        html=html or "",
+    )
 
 
 _DIRECT_HEADERS = {
@@ -1133,18 +1194,76 @@ def _safe_public_url(url: str) -> bool:
     return _is_safe_public_url(url)
 
 
-def http_page_fetcher(url: str) -> ValuesPage | None:
-    """GET an org-controlled *url* and return its text; None on failure.
+@dataclass(frozen=True)
+class PublicFile:
+    url: str  # after redirects
+    content_type: str
+    body: bytes
+    encoding: str
+
+    @property
+    def text(self) -> str:
+        try:
+            return self.body.decode(self.encoding, errors="replace")
+        except LookupError:  # the site names a charset that is not a text one
+            return self.body.decode("utf-8", errors="replace")
+
+
+# Reads a page behind a bot check with a person's help: address -> (final
+# address, HTML), or None. Set while boards are scraped (see ``person_reads_checks``).
+CheckReader = Callable[[str], "tuple[str, str] | None"]
+_check_reader: CheckReader | None = None
+# Pages not read because of a bot check, so a report can say so.
+behind_human_check: set[str] = set()
+
+
+@contextmanager
+def person_reads_checks(reader: CheckReader):
+    """While active, a page that shows a bot check is handed to *reader*."""
+    global _check_reader
+    _check_reader = reader
+    try:
+        yield
+    finally:
+        _check_reader = None
+
+
+def _shows_human_check(resp) -> bool:
+    return (
+        resp.headers.get("cf-mitigated") == "challenge"
+        or "sg-captcha" in resp.headers
+        or "/.well-known/sgcaptcha/" in str(resp.url)
+    )
+
+
+def _read_with_person(requested: str, current: str, max_bytes: int) -> PublicFile | None:
+    page = _check_reader(current) if _check_reader else None
+    if page is None:
+        behind_human_check.add(requested)
+        return None
+    behind_human_check.discard(requested)
+    final_url, html = page
+    body = html.encode("utf-8")
+    # The browser follows redirects itself, so check where it ended up.
+    if len(body) > max_bytes or not _safe_public_url(final_url):
+        return None
+    return PublicFile(final_url.split("#", 1)[0], "text/html", body, "utf-8")
+
+
+def fetch_public_file(url: str, *, types: tuple[str, ...], max_bytes: int | None = None) -> PublicFile | None:
+    """GET an org-controlled *url* whose content type contains one of *types*;
+    None on failure.
 
     Every hop is checked with ``_safe_public_url`` (redirects are followed by
-    hand), the body is capped at ``MAX_DIRECT_BYTES`` and the whole fetch at
+    hand), the body is capped (``MAX_DIRECT_BYTES`` by default) and the whole fetch at
     ``2 * DIRECT_TIMEOUT_SEC``. One retry on 429, honoring Retry-After
-    (capped). The returned page's url is the final URL after redirects.
+    (capped).
     """
     if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("ORG_VALUES_ALLOW_FETCH_IN_TESTS"):
         return None
     import httpx
 
+    max_bytes = max_bytes or MAX_DIRECT_BYTES
     current, redirects, waited = url, 0, False
     deadline = time.monotonic() + 2 * DIRECT_TIMEOUT_SEC
     try:
@@ -1159,6 +1278,8 @@ def http_page_fetcher(url: str) -> ValuesPage | None:
                     return None
                 wait = 0.0
                 with client.stream("GET", current, timeout=min(DIRECT_TIMEOUT_SEC, remaining)) as resp:
+                    if _shows_human_check(resp):
+                        return _read_with_person(url, current, max_bytes)
                     if resp.is_redirect:
                         location = resp.headers.get("location")
                         if not location or redirects >= MAX_DIRECT_REDIRECTS:
@@ -1171,25 +1292,34 @@ def http_page_fetcher(url: str) -> ValuesPage | None:
                         wait = min(DIRECT_429_MAX_WAIT_SEC, float(retry_after) if retry_after.isdigit() else 5.0)
                     else:
                         ctype = resp.headers.get("content-type", "")
-                        if resp.status_code >= 400 or ("html" not in ctype and "text" not in ctype):
+                        if resp.status_code >= 400 or not any(t in ctype for t in types):
                             return None
                         length = resp.headers.get("content-length", "")
-                        if length.isdigit() and int(length) > MAX_DIRECT_BYTES:
+                        if length.isdigit() and int(length) > max_bytes:
                             return None
                         body = bytearray()
                         for chunk in resp.iter_bytes():
                             body += chunk
-                            if len(body) > MAX_DIRECT_BYTES or time.monotonic() > deadline:
+                            if len(body) > max_bytes or time.monotonic() > deadline:
                                 logger.info("org_values: %s too large or too slow; skipped", current)
                                 return None
-                        text = body.decode(resp.encoding or "utf-8", errors="replace")
-                        return html_to_page(current.split("#", 1)[0], text)
+                        return PublicFile(current.split("#", 1)[0], ctype, bytes(body), resp.encoding or "utf-8")
                 # Rate-limited: wait what the site asks (capped), then try once more.
                 waited = True
                 time.sleep(min(wait, max(0.0, deadline - time.monotonic())))
     except Exception as exc:
         logger.info("org_values: direct fetch failed for %s: %s", url, exc)
         return None
+
+
+def http_page_fetcher(url: str) -> ValuesPage | None:
+    """GET an org-controlled web page and return its text; None on failure.
+
+    See ``fetch_public_file`` for the limits. The returned page's url is the
+    final URL after redirects.
+    """
+    file = fetch_public_file(url, types=("html", "text"))
+    return html_to_page(file.url, file.text) if file else None
 
 
 _NAV_LINK_RE = re.compile(

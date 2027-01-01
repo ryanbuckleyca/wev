@@ -257,6 +257,7 @@ def test_catch_up_with_skip_orgs_does_not_retry_parked_orgs(monkeypatch, skip_or
         patch.object(cu, "find_unprocessed_organizations", return_value=[]),
         patch.object(cu, "maintain_organization_duplicates", return_value=[]),
         patch.object(cu, "review_parked_organizations", return_value=[]) as review,
+        patch.object(cu, "restore_gated_jobs", return_value=0),
         patch.object(cu, "find_unprocessed_jobs", return_value=[]),
     ):
         cu.catch_up_unprocessed(skip_orgs=skip_orgs)
