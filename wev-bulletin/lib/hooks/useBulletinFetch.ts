@@ -26,6 +26,7 @@ const BULLETIN_URL_KEYS = [
   'source',
   'nonSse',
   'salary',
+  'canadian',
   'posted',
   'sort',
   'page',

@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { useBulletinFetch } from './useBulletinFetch';
 import type { BulletinFilters } from '@/lib/bulletin/job-query';
 import type { InitialBulletinData } from '@/lib/bulletin/types';
 import type { JobPosting } from '@/lib/supabase';
 
+const searchParams = vi.hoisted(() => ({ current: new URLSearchParams() }));
 vi.mock('next/navigation', () => ({
-  useSearchParams: vi.fn(() => ({ has: () => false })),
+  useSearchParams: () => searchParams.current,
 }));
 
 vi.mock('next-intl', () => ({
@@ -69,6 +70,7 @@ describe('useBulletinFetch', () => {
   });
 
   afterEach(() => {
+    searchParams.current = new URLSearchParams();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -89,6 +91,30 @@ describe('useBulletinFetch', () => {
 
     expect(result.current.jobsOnPage).toEqual([ssrJob]);
     expect(result.current.loading).toBe(false);
+  });
+
+  it('drops the unfiltered SSR jobs when the link has the Canadian-only filter on', async () => {
+    searchParams.current = new URLSearchParams('canadian=true');
+    const { result } = renderHook(() =>
+      useBulletinFetch(
+        'en',
+        {
+          ...baseOptions,
+          filters: { ...emptyFilters, canadianOnly: true },
+          filtersReady: true,
+          sessionCookie: false,
+        },
+        initialData,
+      ),
+    );
+
+    expect(result.current.jobsOnPage).toEqual([]);
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining('canadian=true'),
+        expect.anything(),
+      ),
+    );
   });
 
   it('clears hydrated jobs and stays loading when a session cookie is present', () => {
