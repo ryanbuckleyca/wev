@@ -119,6 +119,20 @@ def split_trailing_initials(name: str) -> tuple[str, str | None]:
     return name, None
 
 
+# "(ON)" or "(USA)" after a name is a place, not the organization's initials.
+_PLACES_NOT_INITIALS = frozenset(
+    "AB BC MB NB NL NS NT NU ON PE PEI QC SK YT CA CAN US USA UK".split()
+)
+
+
+def split_official_initials(name: str) -> tuple[str, str | None]:
+    """``split_trailing_initials`` that leaves a place: "CMHA (BC)" stays whole."""
+    base, initials = split_trailing_initials(name)
+    if initials and initials.upper().replace(".", "") in _PLACES_NOT_INITIALS:
+        return name, None
+    return base, initials
+
+
 def _strip_trailing_acronym(name: str) -> str:
     """Drop a trailing parenthetical acronym, e.g. '… Ecology (CCFE)' → '… Ecology'."""
     return split_trailing_initials(name)[0]

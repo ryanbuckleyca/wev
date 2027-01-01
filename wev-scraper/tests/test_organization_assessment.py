@@ -3489,6 +3489,7 @@ _TURTLES = "Ontario Turtle Conservation Centre"
         (_TURTLES, f"{_TURTLES} (ON)", _TURTLES, _TURTLES),
         (_TURTLES, f"{_TURTLES} (open daily)", _TURTLES, _TURTLES),
         (_TURTLES, "Canadian Wildlife Federation (CWF)", _TURTLES, _TURTLES),
+        ("Arts Council", "Funded by the Ontario Arts Council (OAC).", "", "Arts Council"),
         ("Centre for Community Organizations (COCo)", "Centre for Community Organizations (COCO)", "",
          "Centre for Community Organizations (COCo)"),
     ],

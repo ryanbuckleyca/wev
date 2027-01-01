@@ -34,17 +34,13 @@ from utils.governance_taxonomy import (
     resolve_governance,
 )
 from utils.job_values_prompts import get_taxonomy, get_work_values_set
-from utils.location_parser import (
-    _CA_PROVINCE_CODES,
-    is_province_like_municipality,
-    parse_address_with_geocodio,
-)
+from utils.location_parser import is_province_like_municipality, parse_address_with_geocodio
 from utils.organization_cache import (
     clean_organization_display_name,
     evidence_domain,
     extract_domain,
     make_cache_key,
-    split_trailing_initials,
+    split_official_initials,
 )
 from utils.organization_language import (
     VALID_ORG_LANGUAGES,
@@ -1255,10 +1251,6 @@ def verify_description(result: AssessedOrgResult, owned: list[tuple[str, str]]) 
         flags, "extracted", *extra)})
 
 
-# "(ON)" or "(USA)" after a name is a place, not the organization's initials.
-_PLACES_NOT_INITIALS = _CA_PROVINCE_CODES | {"CA", "US", "USA", "UK"}
-
-
 def use_own_initials(result: AssessedOrgResult, owned: list[tuple[str, str]], raw_name: str) -> AssessedOrgResult:
     """Name the organization with its initials when its own pages do.
 
@@ -1267,15 +1259,15 @@ def use_own_initials(result: AssessedOrgResult, owned: list[tuple[str, str]], ra
     those pages or in *raw_name*.
     """
     name = result["canonical_name"]
-    base, initials = split_trailing_initials(name)
+    base, initials = split_official_initials(name)
     if initials is None and name.endswith((")", "]")):
         return result  # "(COCo)", "(Horizon Carrière)": already has a short name
     words = r"\s+".join(re.sub("['’]", "['’]", re.escape(word)) for word in base.split())
     written = re.compile(rf"(?<!\w)(?i:{words})\s*\(\s*[\"“«]?\s*([A-Z][A-Za-z0-9.&/-]{{1,14}})\s*[\"”»]?\s*\)")
     for _url, page in owned:
         for match in written.finditer(page):
-            found = split_trailing_initials(f"{base} ({match.group(1)})")[1]
-            if found and found.upper() not in _PLACES_NOT_INITIALS:
+            found = split_official_initials(f"{base} ({match.group(1)})")[1]
+            if found and not _within_longer_name(page[: match.start()]):
                 return _renamed(result, f"{base} ({found})")
     if initials and not any(
         re.search(rf"(?<!\w){re.escape(initials)}(?!\w)", text)
@@ -1285,10 +1277,16 @@ def use_own_initials(result: AssessedOrgResult, owned: list[tuple[str, str]], ra
     return result
 
 
+def _within_longer_name(before: str) -> bool:
+    """The text before a name ends in a capitalized word: "Ontario" Arts Council."""
+    word = re.search(r"(\w[\w'’.-]*)[ \t]+$", before[-60:])
+    return bool(word) and word[1][0].isupper() and word[1].lower() not in {"the", "le", "la", "les"}
+
+
 def name_with_found_initials(name: str, result: AssessedOrgResult) -> str:
     """A saved *name*, plus the initials this run found for the same name."""
     found = result.get("canonical_name") or ""
-    initials = split_trailing_initials(found)[1]
+    initials = split_official_initials(found)[1]
     if initials and not name.endswith((")", "]")) and make_cache_key(found) == make_cache_key(name):
         return f"{name} ({initials})"
     return name

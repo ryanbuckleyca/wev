@@ -49,7 +49,7 @@ from utils.organization_cache import (  # noqa: E402
     employer_apex,
     evidence_domain,
     extract_domain,
-    split_trailing_initials,
+    split_official_initials,
 )
 from utils.slug import nfkd_to_ascii  # noqa: E402
 
@@ -106,7 +106,7 @@ def normalize_name(name: str | None) -> str:
     share the same key, as do a name with and without its initials:
     ``… Conservation Centre (OTCC)``. Accents are folded via NFKD.
     """
-    ascii_str = nfkd_to_ascii(split_trailing_initials((name or "").strip())[0])
+    ascii_str = nfkd_to_ascii(split_official_initials((name or "").strip())[0])
     lowered = ascii_str.lower().strip()
     spaced = re.sub(r"[^a-z0-9]+", " ", lowered)
     return re.sub(r"\s+", " ", spaced).strip()
@@ -231,7 +231,7 @@ def choose_survivor(rows: list[OrgRow]) -> OrgRow:
         rows,
         key=lambda r: (
             0 if r.domain else 1,
-            0 if split_trailing_initials(r.name)[1] else 1,
+            0 if split_official_initials(r.name)[1] else 1,
             -r.job_count,
             r.id,
         ),
@@ -289,6 +289,18 @@ def classify_cluster(
                 "websites are shared/social/ATS hosts only "
                 f"({', '.join(shared_hosts)}); not usable as merge evidence"
             ),
+            survivor_id=survivor.id,
+            merge_ids=merge_ids,
+            domains=domains,
+            rows=row_dicts,
+        )
+
+    initials = sorted({i.upper() for r in rows if (i := split_official_initials(r.name)[1])})
+    if len(initials) > 1:
+        return ClusterDecision(
+            bucket="review",
+            normalized_name=normalized,
+            reason=f"same name with different initials: {', '.join(initials)}; {domain_detail}",
             survivor_id=survivor.id,
             merge_ids=merge_ids,
             domains=domains,
