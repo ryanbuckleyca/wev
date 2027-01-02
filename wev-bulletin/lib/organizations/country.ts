@@ -16,6 +16,13 @@ export const COUNTRY_CODES: readonly string[] = (
   'WS YE YT ZA ZM ZW'
 ).split(' ');
 
+const CANADIAN_PROVINCES = new Set('AB BC MB NB NL NS NT NU ON PE QC SK YT'.split(' '));
+
+/** An organization abroad keeps its state in `province`; the filters list only Canadian ones. */
+export function isCanadianProvince(value: string): boolean {
+  return CANADIAN_PROVINCES.has(value);
+}
+
 const VALID_COUNTRY_CODES = new Set(COUNTRY_CODES);
 
 export function isCountryCode(value: string): boolean {

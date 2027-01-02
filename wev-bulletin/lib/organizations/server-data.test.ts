@@ -367,14 +367,14 @@ describe('organizations/server-data', () => {
         data: {
           global: {
             governance_categories: ['GOV_4'],
-            provinces: ['Quebec'],
-            municipalities: [{ province: 'Quebec', municipality: 'Montreal' }],
+            provinces: ['QC'],
+            municipalities: [{ province: 'QC', municipality: 'Montreal' }],
             languages: ['fr'],
           },
           available: {
             governance_categories: ['GOV_4'],
-            provinces: ['Quebec'],
-            municipalities: [{ province: 'Quebec', municipality: 'Montreal' }],
+            provinces: ['QC'],
+            municipalities: [{ province: 'QC', municipality: 'Montreal' }],
             languages: ['fr'],
           },
         },
@@ -388,8 +388,8 @@ describe('organizations/server-data', () => {
       });
 
       expect(options.governanceCategories).toEqual(['GOV_4']);
-      expect(options.provinces).toEqual(['Quebec']);
-      expect(options.municipalitiesByProvince).toEqual({ Quebec: ['Montreal'] });
+      expect(options.provinces).toEqual(['QC']);
+      expect(options.municipalitiesByProvince).toEqual({ QC: ['Montreal'] });
       expect(options.languages).toEqual(['fr']);
     });
 
@@ -398,14 +398,14 @@ describe('organizations/server-data', () => {
         data: {
           global: {
             governance_categories: ['GOV_4', 'GOV_1'],
-            provinces: ['Ontario'],
-            municipalities: [{ province: 'Ontario', municipality: 'Toronto' }],
+            provinces: ['ON'],
+            municipalities: [{ province: 'ON', municipality: 'Toronto' }],
             languages: ['en'],
           },
           available: {
             governance_categories: ['GOV_1'],
-            provinces: ['Ontario'],
-            municipalities: [{ province: 'Ontario', municipality: 'Toronto' }],
+            provinces: ['ON'],
+            municipalities: [{ province: 'ON', municipality: 'Toronto' }],
             languages: ['en'],
           },
         },
@@ -420,6 +420,24 @@ describe('organizations/server-data', () => {
 
       expect(options.governanceCategories).toEqual(['GOV_1', 'GOV_4']);
       expect(options.availableGovernanceCategories).toEqual(['GOV_1']);
+    });
+
+    it('leaves out states and cities outside Canada', async () => {
+      const raw = {
+        provinces: ['WA', 'QC', 'NY'],
+        municipalities: [
+          { province: 'WA', municipality: 'Seattle' },
+          { province: 'QC', municipality: 'Montreal' },
+        ],
+      };
+      mockRpc.mockResolvedValueOnce({ data: { global: raw, available: raw }, error: null });
+
+      const options = await fetchOrganizationFilterOptions(7);
+
+      expect(options.provinces).toEqual(['QC']);
+      expect(options.availableProvinces).toEqual(['QC']);
+      expect(options.municipalitiesByProvince).toEqual({ QC: ['Montreal'] });
+      expect(options.availableMunicipalitiesByProvince).toEqual({ QC: ['Montreal'] });
     });
   });
 

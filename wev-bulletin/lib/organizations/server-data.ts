@@ -8,6 +8,7 @@ import { applyOpenJobsFilter } from '@/lib/bulletin/age-filter';
 import { BULLETIN_MAX_AGE_DAYS } from '@/lib/bulletin/constants';
 import { attachSkillLabels, parseLocale, resolveSkillLabels } from '@/lib/resolve-skill-labels';
 import { expandSectorFilterIds } from '@/lib/sectors';
+import { isCanadianProvince } from './country';
 import { ORG_INDEX_PAGE_SIZE, ORG_JOBS_PER_PAGE, ORG_CACHE_TAG } from './constants';
 import { buildSectorIndexCards, type SectorIndexCard } from './sector-index';
 import { buildGovernanceIndexCards, type GovernanceIndexCard } from './governance-index';
@@ -361,13 +362,16 @@ const fetchOrganizationFilterOptionsCached = unstable_cache(
       const governanceCategories = Array.isArray(raw?.governance_categories)
         ? (raw.governance_categories as string[])
         : [];
-      const provinces = Array.isArray(raw?.provinces) ? raw.provinces : [];
+      const provinces = (Array.isArray(raw?.provinces) ? raw.provinces : []).filter(
+        isCanadianProvince,
+      );
       const languages = Array.isArray(raw?.languages) ? raw.languages : [];
       const sectors = Array.isArray(raw?.sectors) ? raw.sectors : [];
       const rawMunicipalities = Array.isArray(raw?.municipalities) ? raw.municipalities : [];
 
       const municipalitiesByProv: Record<string, Set<string>> = {};
       for (const m of rawMunicipalities) {
+        if (!isCanadianProvince(m.province)) continue;
         if (!municipalitiesByProv[m.province]) {
           municipalitiesByProv[m.province] = new Set();
         }
