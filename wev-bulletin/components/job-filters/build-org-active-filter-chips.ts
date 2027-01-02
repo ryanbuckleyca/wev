@@ -12,7 +12,7 @@ interface BuildOrgFilterChipsInput {
   filters: OrganizationFilters;
   onRemoveActivity: () => void;
   onRemoveNonSse: () => void;
-  onRemoveCanadianOnly: () => void;
+  onRemoveOrgBase: () => void;
   onRemoveSearch: () => void;
   onRemoveProvince: (province: string) => void;
   onRemoveMunicipality: (municipality: string) => void;
@@ -39,7 +39,7 @@ export function buildOrgActiveFilterChips({
   filters,
   onRemoveActivity,
   onRemoveNonSse,
-  onRemoveCanadianOnly,
+  onRemoveOrgBase,
   onRemoveSearch,
   onRemoveProvince,
   onRemoveMunicipality,
@@ -69,11 +69,11 @@ export function buildOrgActiveFilterChips({
     });
   }
 
-  if (filters.canadianOnly) {
+  if (filters.orgBase !== 'all') {
     chips.push({
-      id: 'canadianOnly',
-      label: tFilters('chips.canadianOnly'),
-      onRemove: onRemoveCanadianOnly,
+      id: 'orgBase',
+      label: tFilters(`chips.orgBase.${filters.orgBase}`),
+      onRemove: onRemoveOrgBase,
     });
   }
 

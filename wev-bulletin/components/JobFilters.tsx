@@ -11,7 +11,7 @@ import FilterIcon from './FilterIcon';
 import JobSearch from './JobSearch';
 import StyledLink from './StyledLink';
 import BooleanFilterRow from './job-filters/BooleanFilterRow';
-import CanadianOnlyFilter from './job-filters/CanadianOnlyFilter';
+import OrgBaseFilter from './job-filters/OrgBaseFilter';
 import CheckboxFilterSection from './job-filters/CheckboxFilterSection';
 import {
   FILTER_LIST_BOX_CLASS,
@@ -42,8 +42,8 @@ export default function JobFilters(props: JobFiltersProps) {
     setShowNonSse: onShowNonSseChange,
     showJobsWithoutSalary,
     setShowJobsWithoutSalary: onShowJobsWithoutSalaryChange,
-    canadianOnly,
-    setCanadianOnly: onCanadianOnlyChange,
+    orgBase,
+    setOrgBase: onOrgBaseChange,
     postedWithin,
     setPostedWithin: onPostedWithinChange,
     filtersExpanded,
@@ -121,7 +121,7 @@ export default function JobFilters(props: JobFiltersProps) {
             />
           </div>
 
-          <CanadianOnlyFilter checked={canadianOnly} onCheckedChange={onCanadianOnlyChange} />
+          <OrgBaseFilter value={orgBase} onChange={onOrgBaseChange} />
 
           <div className="grid grid-cols-1 md:grid-cols-2 md:grid-rows-[auto_auto_auto] md:items-start gap-x-4 gap-y-4 mb-2">
             <div

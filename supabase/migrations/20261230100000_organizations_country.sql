@@ -1,8 +1,8 @@
 -- organizations.country: where the organization is based, so the site can tag
--- organizations outside Canada as "Foreign" and offer a Canadian-only filter.
+-- organizations outside Canada as "Foreign" and offer an All, Canadian or Foreign filter.
 --
 -- NULL means nobody has checked. It is never shown as foreign, and the
--- Canadian-only filter keeps it: most existing rows are Canadian and have no
+-- filter counts it as Canadian: most existing rows are Canadian and have no
 -- country yet.
 alter table public.organizations add column if not exists country text;
 

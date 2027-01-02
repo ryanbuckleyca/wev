@@ -1,4 +1,4 @@
-import { isForeignCountry } from '@/lib/organizations/country';
+import { isForeignCountry, type OrgBase } from '@/lib/organizations/country';
 import { jobNeededLanguage } from '@/lib/bulletin/job-language';
 import type { JobMatchData, JobPosting } from '@/lib/supabase';
 import { toAnnual } from '@/lib/compensation/helpers';
@@ -46,7 +46,7 @@ export type BulletinFilters = {
   showNonSse: boolean;
   showJobsWithoutSalary: boolean;
   /** When true, jobs at organizations known to be based outside Canada are hidden. */
-  canadianOnly: boolean;
+  orgBase: OrgBase;
   postedWithin: PostedWithinSelection;
   now?: number;
 };
@@ -100,7 +100,8 @@ export function filterJobs(jobs: JobPosting[], filters: BulletinFilters): JobPos
 
     if (filters.showNonSse === false && !job.is_sse) return false;
     if (!filters.showJobsWithoutSalary && job.has_compensation !== true) return false;
-    if (filters.canadianOnly && isForeignCountry(job.org_country)) return false;
+    if (filters.orgBase === 'canadian' && isForeignCountry(job.org_country)) return false;
+    if (filters.orgBase === 'foreign' && !isForeignCountry(job.org_country)) return false;
 
     if (cutoffMs != null) {
       const postedMs = parseDateMs(job.date_posted);

@@ -6,11 +6,13 @@ import {
 } from './params';
 
 describe('parseOrgIndexSearchParams', () => {
-  it('shows foreign organizations unless canadian=true', () => {
+  it('reads where organizations are based, and ignores anything else', () => {
     const parse = (query: string) =>
-      parseOrgIndexSearchParams(new URLSearchParams(query), false).canadianOnly;
-    expect(parse('')).toBe(false);
-    expect(parse('canadian=true')).toBe(true);
+      parseOrgIndexSearchParams(new URLSearchParams(query), false).orgBase;
+    expect(parse('')).toBe('all');
+    expect(parse('based=canadian')).toBe('canadian');
+    expect(parse('based=foreign')).toBe('foreign');
+    expect(parse('based=mars')).toBe('all');
   });
 
   it('canonicalizes legacy sector URL values and preserves unknowns', () => {

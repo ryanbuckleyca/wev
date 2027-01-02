@@ -7,7 +7,7 @@ import type { OrgIndexEntry } from '@/lib/organizations/types';
 const emptyFilters: OrganizationFilters = {
   searchQuery: '',
   showNonSse: false,
-  canadianOnly: false,
+  orgBase: 'all',
   selectedProvinces: [],
   selectedMunicipalities: [],
   selectedLanguages: [],

@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import Collapsible from './Collapsible';
-import CanadianOnlyFilter from './job-filters/CanadianOnlyFilter';
+import OrgBaseFilter from './job-filters/OrgBaseFilter';
 import CheckboxFilterSection from './job-filters/CheckboxFilterSection';
 import {
   FILTER_LIST_BOX_CLASS,
@@ -55,8 +55,8 @@ export default function OrganizationFilters({
     setSearchQuery,
     showNonSse,
     setShowNonSse,
-    canadianOnly,
-    setCanadianOnly,
+    orgBase,
+    setOrgBase,
     selectedProvinces,
     setSelectedProvinces,
     selectedMunicipalities,
@@ -89,7 +89,7 @@ export default function OrganizationFilters({
     filters,
     onRemoveActivity: () => setActivityWindow('all'),
     onRemoveNonSse: () => setShowNonSse(false),
-    onRemoveCanadianOnly: () => setCanadianOnly(false),
+    onRemoveOrgBase: () => setOrgBase('all'),
     onRemoveSearch: () => setSearchQuery(''),
     onRemoveProvince: (p) => setSelectedProvinces(toggleArrayItem(p, selectedProvinces)),
     onRemoveMunicipality: (m) =>
@@ -160,7 +160,7 @@ export default function OrganizationFilters({
       />
 
       <Collapsible id="org-filters-content" isOpen={filtersExpanded} className="p-6">
-        <CanadianOnlyFilter checked={canadianOnly} onCheckedChange={setCanadianOnly} />
+        <OrgBaseFilter value={orgBase} onChange={setOrgBase} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 md:grid-rows-[auto_auto_auto] md:items-start gap-x-4 gap-y-4 mb-2">
           <div className="flex flex-col min-h-0">

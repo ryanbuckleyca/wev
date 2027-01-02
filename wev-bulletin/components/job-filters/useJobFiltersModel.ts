@@ -98,8 +98,8 @@ export function useJobFiltersModel({
     setShowNonSse: onShowNonSseChange,
     showJobsWithoutSalary,
     setShowJobsWithoutSalary: onShowJobsWithoutSalaryChange,
-    canadianOnly,
-    setCanadianOnly: onCanadianOnlyChange,
+    orgBase,
+    setOrgBase: onOrgBaseChange,
     postedWithin,
     setPostedWithin: onPostedWithinChange,
     profileWorkTypes = [],
@@ -155,7 +155,7 @@ export function useJobFiltersModel({
     isWorkTypesDefault &&
     !showNonSse &&
     !showJobsWithoutSalary &&
-    !canadianOnly &&
+    orgBase === 'all' &&
     postedWithin === PRODUCT_DEFAULT_POSTED_WITHIN;
 
   const filteredJobsCountResolved = filteredJobsCount ?? 0;
@@ -169,7 +169,7 @@ export function useJobFiltersModel({
           // Non-SSE is an admin-only control — never surface the chip to others.
           showNonSse: isAdmin && showNonSse,
           showJobsWithoutSalary,
-          canadianOnly,
+          orgBase,
           searchQuery,
           selectedWorkTypes,
           selectedProvinces,
@@ -185,7 +185,7 @@ export function useJobFiltersModel({
           onPostedWithinChange,
           onShowNonSseChange,
           onShowJobsWithoutSalaryChange,
-          onCanadianOnlyChange,
+          onOrgBaseChange,
           onSearchChange,
           onWorkTypesChange,
           onProvincesChange,
@@ -228,8 +228,8 @@ export function useJobFiltersModel({
       selectedSources,
       selectedWorkTypes,
       showJobsWithoutSalary,
-      canadianOnly,
-      onCanadianOnlyChange,
+      orgBase,
+      onOrgBaseChange,
       showNonSse,
       t,
     ],

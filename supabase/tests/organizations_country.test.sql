@@ -1,10 +1,10 @@
 -- organizations.country: returned by the directory, filtered by
--- p_canadian_only, and carried onto matched_jobs.
+-- p_org_base, and carried onto matched_jobs.
 -- Run with: supabase test db
 
 begin;
 
-select plan(5);
+select plan(6);
 
 insert into public.sources (id, name, url)
 values ('00000000-0000-4000-8000-0000000000cc', 'Country Test Source', 'https://example.test');
@@ -30,16 +30,23 @@ select is(
 
 select is(
   (select string_agg(name, ',' order by name)
-   from public.get_active_organizations(null, p_search => 'Country Test', p_canadian_only => true)),
+   from public.get_active_organizations(null, p_search => 'Country Test', p_org_base => 'canadian')),
   'Country Test Canadian,Country Test Unknown',
-  'p_canadian_only drops foreign organizations and keeps unchecked ones'
+  'canadian drops foreign organizations and keeps unchecked ones'
 );
 
 select is(
   (select max(total_count)
-   from public.get_active_organizations(null, p_search => 'Country Test', p_canadian_only => true)),
+   from public.get_active_organizations(null, p_search => 'Country Test', p_org_base => 'canadian')),
   2::bigint,
   'the total counts only the organizations kept'
+);
+
+select is(
+  (select string_agg(name, ',' order by name)
+   from public.get_active_organizations(null, p_search => 'Country Test', p_org_base => 'foreign')),
+  'Country Test Foreign',
+  'foreign keeps only organizations known to be based elsewhere'
 );
 
 select is(

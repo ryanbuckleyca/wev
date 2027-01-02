@@ -1,15 +1,15 @@
 -- get_active_organizations: return each organization's country, and add
--- p_canadian_only, which leaves out organizations known to be based elsewhere.
--- One with no country set stays in (see 20261230100000_organizations_country.sql).
+-- p_org_base: 'canadian', 'foreign', or 'all'. One with no country set counts as
+-- Canadian (see 20261230100000_organizations_country.sql).
 --
 -- The returned columns change, so the function has to be dropped and remade.
--- Calls without p_canadian_only work as before.
+-- Calls without p_org_base work as before.
 drop function if exists public.get_active_organizations(
   timestamp with time zone, integer, integer, text, boolean,
   text[], text[], uuid, text, text[], text[], text[]
 );
 
-CREATE OR REPLACE FUNCTION public.get_active_organizations(min_date timestamp with time zone, p_limit integer DEFAULT 20, p_offset integer DEFAULT 0, p_search text DEFAULT NULL::text, p_sse_only boolean DEFAULT true, p_provinces text[] DEFAULT NULL::text[], p_municipalities text[] DEFAULT NULL::text[], p_user_id uuid DEFAULT NULL::uuid, p_sort text DEFAULT 'org-asc'::text, p_languages text[] DEFAULT NULL::text[], p_sectors text[] DEFAULT NULL::text[], p_governance_categories text[] DEFAULT NULL::text[], p_canadian_only boolean DEFAULT false)
+CREATE OR REPLACE FUNCTION public.get_active_organizations(min_date timestamp with time zone, p_limit integer DEFAULT 20, p_offset integer DEFAULT 0, p_search text DEFAULT NULL::text, p_sse_only boolean DEFAULT true, p_provinces text[] DEFAULT NULL::text[], p_municipalities text[] DEFAULT NULL::text[], p_user_id uuid DEFAULT NULL::uuid, p_sort text DEFAULT 'org-asc'::text, p_languages text[] DEFAULT NULL::text[], p_sectors text[] DEFAULT NULL::text[], p_governance_categories text[] DEFAULT NULL::text[], p_org_base text DEFAULT 'all'::text)
  RETURNS TABLE(id bigint, name text, slug text, description text, website text, location text, is_sse boolean, "values" text, logo_url text, created_at timestamp with time zone, sse_rating text, sse_details jsonb, mission_statement text, values_list text[], values_rated jsonb, municipality text, province text, lat double precision, lng double precision, geocode_accuracy_type text, active_job_count bigint, total_count bigint, value_score double precision, shared_values text[], sector_id text, language text, description_en text, description_fr text, mission_statement_en text, mission_statement_fr text, latest_job_posted timestamp with time zone, governance_subtype text, governance_category text, country text)
  LANGUAGE plpgsql
  SET search_path TO 'public'
@@ -77,7 +77,11 @@ BEGIN
         OR o.mission_statement_fr ILIKE '%' || p_search || '%'
       )
       AND (p_sse_only IS FALSE OR o.is_sse = true)
-      AND (p_canadian_only IS NOT TRUE OR o.country IS NULL OR o.country = 'CA')
+      AND CASE p_org_base
+        WHEN 'canadian' THEN o.country IS NULL OR o.country = 'CA'
+        WHEN 'foreign' THEN o.country IS NOT NULL AND o.country <> 'CA'
+        ELSE true
+      END
       AND (p_provinces IS NULL OR cardinality(p_provinces) = 0 OR o.province = ANY(p_provinces))
       AND (p_municipalities IS NULL OR cardinality(p_municipalities) = 0 OR o.municipality = ANY(p_municipalities))
       AND (p_languages IS NULL OR cardinality(p_languages) = 0 OR o.language = ANY(p_languages))
@@ -153,11 +157,11 @@ $function$;
 
 grant execute on function public.get_active_organizations(
   timestamp with time zone, integer, integer, text, boolean,
-  text[], text[], uuid, text, text[], text[], text[], boolean
+  text[], text[], uuid, text, text[], text[], text[], text
 ) to anon, authenticated, service_role;
 
 comment on function public.get_active_organizations(
   timestamp with time zone, integer, integer, text, boolean,
-  text[], text[], uuid, text, text[], text[], text[], boolean
+  text[], text[], uuid, text, text[], text[], text[], text
 ) is
-  'Organization directory listing. Filters by p_governance_categories (and sectors/geo/etc). p_canadian_only leaves out organizations whose country is set and is not CA.';
+  'Organization directory listing. Filters by p_governance_categories (and sectors/geo/etc). p_org_base: all, canadian (country unset or CA), or foreign (country set and not CA).';

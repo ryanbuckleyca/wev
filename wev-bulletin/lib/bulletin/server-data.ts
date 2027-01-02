@@ -17,6 +17,7 @@ import { expandSourceFilterSelection } from './source-brands';
 import { expandSectorFilterIds } from '@/lib/sectors';
 import { MATCHED_JOB_VALUES_COLUMN, withMatchedJobValues } from '@/lib/jobs/employer-values';
 import { CACHE_DATABASE } from '@/lib/supabase/cache-database';
+import type { OrgBase } from '@/lib/organizations/country';
 
 // Re-exported for callers that historically imported these from server-data.
 export {
@@ -58,7 +59,7 @@ export type BulletinQueryInput = {
   /** Opt back into jobs without listed compensation (default hides them). */
   includeUnlistedPay: boolean;
   /** Leave out jobs at organizations known to be based outside Canada. */
-  canadianOnly: boolean;
+  orgBase: OrgBase;
 };
 
 type BulletinSupabase = Awaited<ReturnType<typeof createClient>>;
@@ -142,7 +143,9 @@ function applyBulletinFilters(query: any, input: BulletinQueryInput) {
     query = query.overlaps('search_municipalities', normalizedMunis);
   }
   // An organization with no country set has not been checked, so it stays in.
-  if (input.canadianOnly) query = query.or('org_country.is.null,org_country.eq.CA');
+  if (input.orgBase === 'canadian') query = query.or('org_country.is.null,org_country.eq.CA');
+  // `neq` leaves out organizations with no country.
+  if (input.orgBase === 'foreign') query = query.neq('org_country', 'CA');
   if (input.emps.length) query = query.in('employment_type', input.emps);
   if (input.srcs.length) {
     query = query.in('source', expandSourceFilterSelection(input.srcs));
@@ -282,7 +285,7 @@ function productBaselineInput(locale: 'en' | 'fr'): BulletinQueryInput {
     langs: [],
     onlySse: true,
     includeUnlistedPay: false,
-    canadianOnly: false,
+    orgBase: 'all',
   };
 }
 

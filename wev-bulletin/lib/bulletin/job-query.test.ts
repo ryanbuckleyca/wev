@@ -53,7 +53,7 @@ describe('job-query', () => {
     selectedLanguages: [],
     showNonSse: true, // true = show all jobs (for most filter tests we want both jobs visible)
     showJobsWithoutSalary: true,
-    canadianOnly: false,
+    orgBase: 'all',
     postedWithin: 'any',
     now: new Date('2024-01-15').getTime(),
   };
@@ -83,12 +83,13 @@ describe('job-query', () => {
       ).toHaveLength(1);
     });
 
-    it('hides only jobs known to be at foreign organizations', () => {
+    it('sorts a job with no known country with the Canadian ones', () => {
       const jobs = ['CA', 'US', null].map((org_country) => ({ ...mockJobs[0], org_country }));
       expect(filterJobs(jobs, defaultFilters)).toHaveLength(3);
-      expect(
-        filterJobs(jobs, { ...defaultFilters, canadianOnly: true }).map((job) => job.org_country),
-      ).toEqual(['CA', null]);
+      const shown = (orgBase: 'canadian' | 'foreign') =>
+        filterJobs(jobs, { ...defaultFilters, orgBase }).map((job) => job.org_country);
+      expect(shown('canadian')).toEqual(['CA', null]);
+      expect(shown('foreign')).toEqual(['US']);
     });
 
     it('filters by SSE', () => {

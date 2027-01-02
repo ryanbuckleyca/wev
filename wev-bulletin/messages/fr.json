@@ -175,10 +175,15 @@
       "label": "Afficher les emplois sans salaire",
       "description": "Lorsque cette option est cochée, les emplois sans rémunération listée sont inclus"
     },
-    "canadianOnly": {
-      "label": "Organisations canadiennes seulement",
+    "orgBase": {
+      "label": "Organisations",
       "infoLabel": "À propos de ce filtre",
-      "description": "Nous affichons aussi quelques organisations établies hors du Canada, car elles ont publié des offres ouvertes aux personnes qui vivent ici. Elles portent l’étiquette « Étrangère ». Activez ce filtre pour les masquer."
+      "description": "« Canadiennes » affiche les organisations établies au Canada. Nous affichons aussi quelques organisations établies hors du Canada, car elles ont publié des offres ouvertes aux personnes qui vivent ici. Elles portent l’étiquette « Étrangère ».",
+      "options": {
+        "all": "Toutes",
+        "canadian": "Canadiennes",
+        "foreign": "Étrangères"
+      }
     },
     "postedWithin": {
       "label": "Publié dans",
@@ -276,7 +281,10 @@
       "allOrgs": "Tous les org.",
       "allJobs": "Tous les emplois",
       "includingNoSalary": "Inclut salaire non listé",
-      "canadianOnly": "Canadiennes seulement",
+      "orgBase": {
+        "canadian": "Canadiennes seulement",
+        "foreign": "Étrangères seulement"
+      },
       "search": "Recherche :",
       "work": "Travail :",
       "selected": "sélectionné",

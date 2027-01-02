@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@/test-utils';
 import ForeignTag from './ForeignTag';
-import CanadianOnlyFilter from './job-filters/CanadianOnlyFilter';
+import OrgBaseFilter from './job-filters/OrgBaseFilter';
 
 describe('ForeignTag', () => {
   it('explains itself when pressed', async () => {
@@ -12,14 +12,16 @@ describe('ForeignTag', () => {
   });
 });
 
-describe('CanadianOnlyFilter', () => {
-  it('explains itself without turning the filter on', async () => {
-    let changes = 0;
-    render(<CanadianOnlyFilter checked={false} onCheckedChange={() => (changes += 1)} />);
+describe('OrgBaseFilter', () => {
+  it('explains itself without changing the choice', async () => {
+    const onChange = vi.fn();
+    render(<OrgBaseFilter value="all" onChange={onChange} />);
+    expect(screen.getByRole('radiogroup', { name: 'Organizations' })).toBeVisible();
+    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'About this filter' }));
-    expect(await screen.findByText(/Turn this on to hide them/)).toBeVisible();
-    expect(changes).toBe(0);
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Canadian organizations only' }));
-    expect(changes).toBe(1);
+    expect(await screen.findByText(/based outside Canada/)).toBeVisible();
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('radio', { name: 'Foreign' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('foreign');
   });
 });

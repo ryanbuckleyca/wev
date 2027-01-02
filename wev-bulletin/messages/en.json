@@ -175,10 +175,15 @@
       "label": "Show jobs without salary",
       "description": "When checked, jobs that don't list pay are included"
     },
-    "canadianOnly": {
-      "label": "Canadian organizations only",
+    "orgBase": {
+      "label": "Organizations",
       "infoLabel": "About this filter",
-      "description": "We also list some organizations based outside Canada, because they have posted jobs open to people living here. They have a “Foreign” tag. Turn this on to hide them."
+      "description": "Canadian shows organizations based in Canada. We also list some organizations based outside Canada, because they have posted jobs open to people living here. They have a “Foreign” tag.",
+      "options": {
+        "all": "All",
+        "canadian": "Canadian",
+        "foreign": "Foreign"
+      }
     },
     "postedWithin": {
       "label": "Posted within",
@@ -276,7 +281,10 @@
       "allOrgs": "All orgs",
       "allJobs": "All jobs",
       "includingNoSalary": "Including unlisted pay",
-      "canadianOnly": "Canadian only",
+      "orgBase": {
+        "canadian": "Canadian only",
+        "foreign": "Foreign only"
+      },
       "search": "Search:",
       "work": "Work:",
       "selected": "selected",

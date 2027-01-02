@@ -26,7 +26,7 @@ const BULLETIN_URL_KEYS = [
   'source',
   'nonSse',
   'salary',
-  'canadian',
+  'based',
   'posted',
   'sort',
   'page',
@@ -144,7 +144,7 @@ export function useBulletinFetch(
       // nonSse=true means "include non-SSE jobs"; absence means SSE-only (the default)
       if (filters.showNonSse) params.set('nonSse', 'true');
       if (filters.showJobsWithoutSalary) params.set('nosal', 'true');
-      if (filters.canadianOnly) params.set('canadian', 'true');
+      if (filters.orgBase !== 'all') params.set('based', filters.orgBase);
 
       filters.selectedOrganizations.forEach((o) => params.append('orgs', o));
       filters.selectedGovernanceCategories.forEach((g) => params.append('governance', g));

@@ -5,6 +5,7 @@ import { SSE_GOVERNANCE_FILTER_CATEGORIES } from '@/lib/organizations/governance
 import { isValidSector } from '@/lib/sectors';
 import { parseLocale } from '@/lib/resolve-skill-labels';
 import { createClient } from '@/lib/supabase/server';
+import { parseOrgBase } from '@/lib/organizations/country';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,7 +82,7 @@ export async function GET(request: Request) {
     }
 
     const includeUnlistedPay = searchParams.get('nosal') === 'true';
-    const canadianOnly = searchParams.get('canadian') === 'true';
+    const orgBase = parseOrgBase(searchParams.get('based'));
 
     const supabase = await createClient();
 
@@ -103,7 +104,7 @@ export async function GET(request: Request) {
       langs,
       onlySse,
       includeUnlistedPay,
-      canadianOnly,
+      orgBase,
     };
 
     const payload = await fetchBulletinQueryPayload(input, supabase);

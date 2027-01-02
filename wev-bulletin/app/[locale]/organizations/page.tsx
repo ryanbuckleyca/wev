@@ -45,7 +45,7 @@ export default async function OrganizationsIndexPage({ params, searchParams }: P
     page,
     searchQuery,
     sseOnly,
-    canadianOnly,
+    orgBase,
     provinces,
     municipalities,
     languages,
@@ -59,7 +59,7 @@ export default async function OrganizationsIndexPage({ params, searchParams }: P
   const showBrowseIndex =
     !searchQuery &&
     sseOnly &&
-    !canadianOnly &&
+    orgBase === 'all' &&
     provinces.length === 0 &&
     municipalities.length === 0 &&
     languages.length === 0 &&
@@ -72,7 +72,7 @@ export default async function OrganizationsIndexPage({ params, searchParams }: P
       page,
       searchQuery,
       sseOnly,
-      canadianOnly,
+      orgBase,
       provinces,
       municipalities,
       languages,

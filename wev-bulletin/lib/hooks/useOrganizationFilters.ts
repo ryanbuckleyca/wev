@@ -7,16 +7,17 @@ import {
   parseAsInteger,
   parseAsNativeArrayOf,
   parseAsString,
+  parseAsStringLiteral,
   useQueryState,
 } from 'nuqs';
+import { ORG_BASES, type OrgBase } from '@/lib/organizations/country';
 import { parseActivityWindow, type ActivityWindow } from '@/lib/organizations/params';
 
 export interface OrganizationFilters {
   searchQuery: string;
   /** When true, non-SSE orgs are included. Default is false (SSE-only view). */
   showNonSse: boolean;
-  /** When true, organizations known to be based outside Canada are hidden. */
-  canadianOnly: boolean;
+  orgBase: OrgBase;
   selectedProvinces: string[];
   selectedMunicipalities: string[];
   selectedLanguages: string[];
@@ -40,8 +41,8 @@ export interface OrganizationFilterControls {
   setSearchQuery: (value: string | null) => Promise<unknown> | void;
   showNonSse: boolean;
   setShowNonSse: (value: boolean | null) => Promise<unknown> | void;
-  canadianOnly: boolean;
-  setCanadianOnly: (value: boolean | null) => Promise<unknown> | void;
+  orgBase: OrgBase;
+  setOrgBase: (value: OrgBase | null) => Promise<unknown> | void;
   selectedProvinces: string[];
   setSelectedProvinces: (value: string[] | null) => Promise<unknown> | void;
   selectedMunicipalities: string[];
@@ -68,9 +69,9 @@ export function useOrganizationFilters(): OrganizationFilterControls {
   const [searchQuery, setSearchQuery] = useQueryState('q', parseAsString.withDefault(''));
   // showNonSse defaults to false → SSE-only view by default, without an active filter
   const [showNonSse, setShowNonSse] = useQueryState('nonSse', parseAsBoolean.withDefault(false));
-  const [canadianOnly, setCanadianOnly] = useQueryState(
-    'canadian',
-    parseAsBoolean.withDefault(false),
+  const [orgBase, setOrgBase] = useQueryState(
+    'based',
+    parseAsStringLiteral(ORG_BASES).withDefault('all'),
   );
   const [selectedProvinces, setSelectedProvinces] = useQueryState(
     'province',
@@ -107,7 +108,7 @@ export function useOrganizationFilters(): OrganizationFilterControls {
     () => ({
       searchQuery,
       showNonSse,
-      canadianOnly,
+      orgBase,
       selectedProvinces,
       selectedMunicipalities,
       selectedLanguages,
@@ -118,7 +119,7 @@ export function useOrganizationFilters(): OrganizationFilterControls {
     [
       searchQuery,
       showNonSse,
-      canadianOnly,
+      orgBase,
       selectedProvinces,
       selectedMunicipalities,
       selectedLanguages,
@@ -133,7 +134,7 @@ export function useOrganizationFilters(): OrganizationFilterControls {
     () =>
       !!searchQuery ||
       showNonSse ||
-      canadianOnly ||
+      orgBase !== 'all' ||
       selectedProvinces.length > 0 ||
       selectedMunicipalities.length > 0 ||
       selectedLanguages.length > 0 ||
@@ -143,7 +144,7 @@ export function useOrganizationFilters(): OrganizationFilterControls {
     [
       searchQuery,
       showNonSse,
-      canadianOnly,
+      orgBase,
       selectedProvinces,
       selectedMunicipalities,
       selectedLanguages,
@@ -158,7 +159,7 @@ export function useOrganizationFilters(): OrganizationFilterControls {
     () =>
       !searchQuery &&
       !showNonSse &&
-      !canadianOnly &&
+      orgBase === 'all' &&
       selectedProvinces.length === 0 &&
       selectedMunicipalities.length === 0 &&
       selectedLanguages.length === 0 &&
@@ -168,7 +169,7 @@ export function useOrganizationFilters(): OrganizationFilterControls {
     [
       searchQuery,
       showNonSse,
-      canadianOnly,
+      orgBase,
       selectedProvinces,
       selectedMunicipalities,
       selectedLanguages,
@@ -182,7 +183,7 @@ export function useOrganizationFilters(): OrganizationFilterControls {
     (nonSseDefault: boolean) => {
       void setSearchQuery('');
       void setShowNonSse(nonSseDefault);
-      void setCanadianOnly(false);
+      void setOrgBase('all');
       void setSelectedProvinces([]);
       void setSelectedMunicipalities([]);
       void setSelectedLanguages([]);
@@ -194,7 +195,7 @@ export function useOrganizationFilters(): OrganizationFilterControls {
     [
       setSearchQuery,
       setShowNonSse,
-      setCanadianOnly,
+      setOrgBase,
       setSelectedProvinces,
       setSelectedMunicipalities,
       setSelectedLanguages,
@@ -224,8 +225,8 @@ export function useOrganizationFilters(): OrganizationFilterControls {
     setSearchQuery,
     showNonSse,
     setShowNonSse,
-    canadianOnly,
-    setCanadianOnly,
+    orgBase,
+    setOrgBase,
     selectedProvinces,
     setSelectedProvinces,
     selectedMunicipalities,

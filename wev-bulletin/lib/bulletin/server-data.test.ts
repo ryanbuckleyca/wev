@@ -20,6 +20,7 @@ const { mockQuery, mockSupabase } = vi.hoisted(() => {
     textSearch: vi.fn(),
     gte: vi.fn(),
     or: vi.fn(),
+    neq: vi.fn(),
     in: vi.fn(),
     overlaps: vi.fn(),
     is: vi.fn(),
@@ -81,6 +82,7 @@ describe('server-data', () => {
     mockQuery.textSearch.mockReturnValue(mockQuery);
     mockQuery.gte.mockReturnValue(mockQuery);
     mockQuery.or.mockReturnValue(mockQuery);
+    mockQuery.neq.mockReturnValue(mockQuery);
     mockQuery.in.mockReturnValue(mockQuery);
     mockQuery.overlaps.mockReturnValue(mockQuery);
     mockQuery.is.mockReturnValue(mockQuery);
@@ -113,7 +115,7 @@ describe('server-data', () => {
       langs: [],
       onlySse: false,
       includeUnlistedPay: false,
-      canadianOnly: false,
+      orgBase: 'all' as const,
     };
 
     it('successfully fetches bulletin payload', async () => {
@@ -138,8 +140,13 @@ describe('server-data', () => {
       const countryFilter = 'org_country.is.null,org_country.eq.CA';
       await fetchBulletinQueryPayload(defaultInput);
       expect(mockQuery.or).not.toHaveBeenCalledWith(countryFilter);
-      await fetchBulletinQueryPayload({ ...defaultInput, canadianOnly: true });
+      await fetchBulletinQueryPayload({ ...defaultInput, orgBase: 'canadian' });
       expect(mockQuery.or).toHaveBeenCalledWith(countryFilter);
+    });
+
+    it('shows only organizations known to be foreign', async () => {
+      await fetchBulletinQueryPayload({ ...defaultInput, orgBase: 'foreign' });
+      expect(mockQuery.neq).toHaveBeenCalledWith('org_country', 'CA');
     });
 
     it('expands branded Source filters to both board source names', async () => {

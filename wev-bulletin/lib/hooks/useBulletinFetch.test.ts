@@ -27,7 +27,7 @@ const emptyFilters: BulletinFilters = {
   selectedLanguages: [],
   showNonSse: false,
   showJobsWithoutSalary: false,
-  canadianOnly: false,
+  orgBase: 'all',
   postedWithin: '2-weeks',
 };
 
@@ -93,14 +93,14 @@ describe('useBulletinFetch', () => {
     expect(result.current.loading).toBe(false);
   });
 
-  it('drops the unfiltered SSR jobs when the link has the Canadian-only filter on', async () => {
-    searchParams.current = new URLSearchParams('canadian=true');
+  it('drops the unfiltered SSR jobs when the link filters by where organizations are based', async () => {
+    searchParams.current = new URLSearchParams('based=canadian');
     const { result } = renderHook(() =>
       useBulletinFetch(
         'en',
         {
           ...baseOptions,
-          filters: { ...emptyFilters, canadianOnly: true },
+          filters: { ...emptyFilters, orgBase: 'canadian' },
           filtersReady: true,
           sessionCookie: false,
         },
@@ -111,7 +111,7 @@ describe('useBulletinFetch', () => {
     expect(result.current.jobsOnPage).toEqual([]);
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(
-        expect.stringContaining('canadian=true'),
+        expect.stringContaining('based=canadian'),
         expect.anything(),
       ),
     );

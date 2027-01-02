@@ -16,6 +16,14 @@ export const COUNTRY_CODES: readonly string[] = (
   'WS YE YT ZA ZM ZW'
 ).split(' ');
 
+/** The "Organizations" filter: everyone, those based in Canada, or those based elsewhere. */
+export const ORG_BASES = ['all', 'canadian', 'foreign'] as const;
+export type OrgBase = (typeof ORG_BASES)[number];
+
+export function parseOrgBase(raw: string | null): OrgBase {
+  return ORG_BASES.find((base) => base === raw) ?? 'all';
+}
+
 const CANADIAN_PROVINCES = new Set('AB BC MB NB NL NS NT NU ON PE QC SK YT'.split(' '));
 
 /** An organization abroad keeps its state in `province`; the filters list only Canadian ones. */

@@ -6,7 +6,7 @@ import type { OrganizationFilters } from './useOrganizationFilters';
 const baseFilters: OrganizationFilters = {
   searchQuery: '',
   showNonSse: false,
-  canadianOnly: false,
+  orgBase: 'all',
   selectedProvinces: [],
   selectedMunicipalities: [],
   selectedLanguages: [],

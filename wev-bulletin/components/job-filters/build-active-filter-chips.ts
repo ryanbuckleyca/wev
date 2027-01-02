@@ -3,6 +3,7 @@ import { PRODUCT_DEFAULT_POSTED_WITHIN } from '@/lib/bulletin/constants';
 import { getJobLanguageLabel, getWorkTypeLabel } from '@/lib/bulletin/filter-labels';
 import { truncateMiddle } from '@/lib/string-utils';
 import { postedWithinChipOptions, type PostedWithinValue } from './posted-within-options';
+import type { OrgBase } from '@/lib/organizations/country';
 
 const MAX_TAG_LENGTH = 20;
 
@@ -12,7 +13,7 @@ export type ActiveFilterChipInputs = {
   postedWithin: PostedWithinValue;
   showNonSse: boolean;
   showJobsWithoutSalary: boolean;
-  canadianOnly: boolean;
+  orgBase: OrgBase;
   searchQuery: string;
   selectedWorkTypes: string[];
   selectedProvinces: string[];
@@ -28,7 +29,7 @@ export type ActiveFilterChipInputs = {
   onPostedWithinChange: (value: PostedWithinValue) => void;
   onShowNonSseChange: (value: boolean) => void;
   onShowJobsWithoutSalaryChange: (value: boolean) => void;
-  onCanadianOnlyChange: (value: boolean) => void;
+  onOrgBaseChange: (value: OrgBase) => void;
   onSearchChange: (value: string) => void;
   onWorkTypesChange: (value: string[]) => void;
   onProvincesChange: (value: string[]) => void;
@@ -110,11 +111,11 @@ export function buildActiveFilterChips(
     });
   }
 
-  if (input.canadianOnly) {
+  if (input.orgBase !== 'all') {
     chips.push({
-      id: 'canadianOnly',
-      label: t('filters.chips.canadianOnly'),
-      onRemove: () => input.onCanadianOnlyChange(false),
+      id: 'orgBase',
+      label: t(`filters.chips.orgBase.${input.orgBase}`),
+      onRemove: () => input.onOrgBaseChange('all'),
     });
   }
 
