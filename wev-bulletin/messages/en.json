@@ -192,6 +192,7 @@
         "2Weeks": "2 weeks",
         "3Weeks": "3 weeks",
         "1Month": "1 month",
+        "6Weeks": "6 weeks",
         "any": "Any"
       },
       "short": {
@@ -199,6 +200,7 @@
         "2Weeks": "2 wks",
         "3Weeks": "3 wks",
         "1Month": "1 mo",
+        "6Weeks": "6 wks",
         "any": "Any"
       }
     },

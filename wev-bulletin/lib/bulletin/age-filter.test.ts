@@ -8,6 +8,7 @@ describe('postedWithinToDays', () => {
     expect(postedWithinToDays('2-weeks')).toBe(14);
     expect(postedWithinToDays('3-weeks')).toBe(21);
     expect(postedWithinToDays('1-month')).toBe(28);
+    expect(postedWithinToDays('6-weeks')).toBe(BULLETIN_MAX_AGE_DAYS);
     expect(postedWithinToDays('any')).toBeNull();
     expect(postedWithinToDays('nonsense')).toBeNull();
   });
@@ -79,6 +80,14 @@ describe('applyBulletinAgeFilter', () => {
     // A summer date: time-zone data disagrees on B.C. winters from 2026 on.
     expect(bulletinToday(new Date('2026-07-15T06:59:00Z'))).toBe('2026-07-14');
     expect(bulletinToday(new Date('2026-07-15T07:01:00Z'))).toBe('2026-07-15');
+  });
+
+  it('uses only the whole-day ceiling for 6 weeks, so the cutoff day stays in', () => {
+    const query = makeQuery();
+
+    applyBulletinAgeFilter(query, '6-weeks');
+
+    expect(query.gte.mock.calls).toEqual([['date_posted', bulletinAgeCutoffIso()]]);
   });
 
   it('applies a second tighter cutoff for a postedWithin window', () => {

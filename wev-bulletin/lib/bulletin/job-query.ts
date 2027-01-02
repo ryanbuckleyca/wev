@@ -12,6 +12,7 @@ export const POSTED_WITHIN_FILTER_OPTIONS = [
   '2-weeks',
   '3-weeks',
   '1-month',
+  '6-weeks',
   'any',
 ] as const;
 

@@ -41,7 +41,8 @@ export function applyBulletinAgeFilter(query: any, postedWithin: string) {
   query = applyOpenJobsFilter(query).gte('date_posted', bulletinAgeCutoffIso());
 
   const postedWithinDays = postedWithinToDays(postedWithin);
-  if (postedWithinDays != null) {
+  // The widest window is the ceiling itself, already applied by whole day above.
+  if (postedWithinDays != null && postedWithinDays < BULLETIN_MAX_AGE_DAYS) {
     query = query.gte('date_posted', daysAgoIso(postedWithinDays));
   }
   return query;

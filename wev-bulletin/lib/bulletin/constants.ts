@@ -22,6 +22,7 @@ export const POSTED_WITHIN_DAYS = {
   '2-weeks': 14,
   '3-weeks': 21,
   '1-month': 28,
+  '6-weeks': BULLETIN_MAX_AGE_DAYS,
 } as const;
 
 export const PRODUCT_DEFAULT_POSTED_WITHIN_DAYS = POSTED_WITHIN_DAYS[PRODUCT_DEFAULT_POSTED_WITHIN];

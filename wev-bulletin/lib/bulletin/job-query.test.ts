@@ -15,7 +15,13 @@ describe('availablePostedWithinOptions', () => {
 
   it('offers any only when running locally', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    expect(availablePostedWithinOptions()).toEqual(['1-week', '2-weeks', '3-weeks', '1-month']);
+    expect(availablePostedWithinOptions()).toEqual([
+      '1-week',
+      '2-weeks',
+      '3-weeks',
+      '1-month',
+      '6-weeks',
+    ]);
 
     vi.stubEnv('NODE_ENV', 'development');
     expect(availablePostedWithinOptions()).toContain('any');
