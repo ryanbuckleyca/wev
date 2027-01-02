@@ -8,7 +8,9 @@ describe('ForeignTag', () => {
   it('explains itself when pressed', async () => {
     render(<ForeignTag country="US" />);
     await userEvent.click(screen.getByRole('button', { name: 'Foreign: Based outside Canada' }));
-    expect(await screen.findByText(/posted jobs open to people living in Canada/)).toBeVisible();
+    expect(
+      await screen.findByText(/Check each posting to see if people living in Canada can apply/),
+    ).toBeVisible();
   });
 });
 

@@ -178,7 +178,7 @@
     "orgBase": {
       "label": "Organizations",
       "infoLabel": "About this filter",
-      "description": "Canadian shows organizations based in Canada. We also list some organizations based outside Canada, because they have posted jobs open to people living here. They have a “Foreign” tag.",
+      "description": "Canadian shows organizations based in Canada. We also list some organizations based outside Canada. They have a “Foreign” tag.",
       "options": {
         "all": "All",
         "canadian": "Canadian",
@@ -305,7 +305,7 @@
   "foreignTag": {
     "label": "Foreign",
     "title": "Based outside Canada",
-    "description": "This organization has posted jobs open to people living in Canada. Check the posting for work permit, tax and contract details."
+    "description": "This organization is based in another country. Check each posting to see if people living in Canada can apply, and for work permit, tax and contract details."
   },
   "sort": {
     "label": "Sort:",

@@ -178,7 +178,7 @@
     "orgBase": {
       "label": "Organisations",
       "infoLabel": "À propos de ce filtre",
-      "description": "« Canadiennes » affiche les organisations établies au Canada. Nous affichons aussi quelques organisations établies hors du Canada, car elles ont publié des offres ouvertes aux personnes qui vivent ici. Elles portent l’étiquette « Étrangère ».",
+      "description": "« Canadiennes » affiche les organisations établies au Canada. Nous affichons aussi quelques organisations établies hors du Canada. Elles portent l’étiquette « Étrangère ».",
       "options": {
         "all": "Toutes",
         "canadian": "Canadiennes",
@@ -305,7 +305,7 @@
   "foreignTag": {
     "label": "Étrangère",
     "title": "Organisation établie hors du Canada",
-    "description": "Cette organisation a publié des offres ouvertes aux personnes qui vivent au Canada. Consultez l’offre pour les détails sur le permis de travail, l’impôt et le contrat."
+    "description": "Cette organisation est établie dans un autre pays. Consultez chaque offre pour savoir si les personnes qui vivent au Canada peuvent postuler, et pour les détails sur le permis de travail, l’impôt et le contrat."
   },
   "sort": {
     "label": "Trier :",
