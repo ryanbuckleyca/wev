@@ -3,6 +3,7 @@ import { PRODUCT_DEFAULT_POSTED_WITHIN } from '@/lib/bulletin/constants';
 import { getJobLanguageLabel, getWorkTypeLabel } from '@/lib/bulletin/filter-labels';
 import { truncateMiddle } from '@/lib/string-utils';
 import { postedWithinChipOptions, type PostedWithinValue } from './posted-within-options';
+import type { OrgBase } from '@/lib/organizations/country';
 
 const MAX_TAG_LENGTH = 20;
 
@@ -12,6 +13,7 @@ export type ActiveFilterChipInputs = {
   postedWithin: PostedWithinValue;
   showNonSse: boolean;
   showJobsWithoutSalary: boolean;
+  orgBase: OrgBase;
   searchQuery: string;
   selectedWorkTypes: string[];
   selectedProvinces: string[];
@@ -27,6 +29,7 @@ export type ActiveFilterChipInputs = {
   onPostedWithinChange: (value: PostedWithinValue) => void;
   onShowNonSseChange: (value: boolean) => void;
   onShowJobsWithoutSalaryChange: (value: boolean) => void;
+  onOrgBaseChange: (value: OrgBase) => void;
   onSearchChange: (value: string) => void;
   onWorkTypesChange: (value: string[]) => void;
   onProvincesChange: (value: string[]) => void;
@@ -105,6 +108,14 @@ export function buildActiveFilterChips(
       id: 'salary',
       label: t('filters.chips.includingNoSalary'),
       onRemove: () => input.onShowJobsWithoutSalaryChange(false),
+    });
+  }
+
+  if (input.orgBase !== 'all') {
+    chips.push({
+      id: 'orgBase',
+      label: t(`filters.chips.orgBase.${input.orgBase}`),
+      onRemove: () => input.onOrgBaseChange('all'),
     });
   }
 

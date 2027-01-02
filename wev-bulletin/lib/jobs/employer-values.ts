@@ -6,31 +6,32 @@
  * Job cards still read `job.values`; these helpers fill it from the employer.
  */
 
-/** PostgREST embed for a query on `jobs`: the employer's values. */
-export const EMPLOYER_VALUES_EMBED = 'employer:organizations(values_list)';
+/** PostgREST embed for a query on `jobs`: the employer's values and country. */
+export const EMPLOYER_VALUES_EMBED = 'employer:organizations(values_list, country)';
 
 /** PostgREST column for a query on `matched_jobs`, returned as `values`. */
 export const MATCHED_JOB_VALUES_COLUMN = 'values:org_values_list';
 
-type EmployerValues = { values_list?: string[] | null };
+type EmployerValues = { values_list?: string[] | null; country?: string | null };
 // PostgREST returns a single related row; untyped clients type it as a list.
 export type EmployerEmbed = EmployerValues | EmployerValues[] | null;
 
-function employerValues(employer: EmployerEmbed | undefined): string[] {
-  const row = Array.isArray(employer) ? employer[0] : employer;
-  return row?.values_list ?? [];
+function employerRow(employer: EmployerEmbed | undefined): EmployerValues | null {
+  return (Array.isArray(employer) ? employer[0] : employer) ?? null;
 }
 
 /**
- * Replace the embedded employer with `values` = the employer's values.
+ * Replace the embedded employer with `values` = the employer's values, and
+ * `org_country` = its country (the name matched_jobs uses).
  * Rows without an employer, or whose employer publishes none, get [].
  */
 export function withEmployerValues<T extends { employer?: EmployerEmbed }>(
   rows: T[],
-): (Omit<T, 'employer'> & { values: string[] })[] {
+): (Omit<T, 'employer'> & { values: string[]; org_country: string | null })[] {
   return rows.map(({ employer, ...rest }) => ({
     ...rest,
-    values: employerValues(employer),
+    values: employerRow(employer)?.values_list ?? [],
+    org_country: employerRow(employer)?.country ?? null,
   }));
 }
 

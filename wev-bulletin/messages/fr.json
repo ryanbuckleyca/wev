@@ -175,6 +175,16 @@
       "label": "Afficher les emplois sans salaire",
       "description": "Lorsque cette option est cochée, les emplois sans rémunération listée sont inclus"
     },
+    "orgBase": {
+      "label": "Organisations",
+      "infoLabel": "À propos de ce filtre",
+      "description": "« Canadiennes » affiche les organisations établies au Canada. Nous affichons aussi quelques organisations établies hors du Canada. Elles portent l’étiquette « Étrangère ».",
+      "options": {
+        "all": "Toutes",
+        "canadian": "Canadiennes",
+        "foreign": "Étrangères"
+      }
+    },
     "postedWithin": {
       "label": "Publié dans",
       "options": {
@@ -271,6 +281,10 @@
       "allOrgs": "Tous les org.",
       "allJobs": "Tous les emplois",
       "includingNoSalary": "Inclut salaire non listé",
+      "orgBase": {
+        "canadian": "Canadiennes seulement",
+        "foreign": "Étrangères seulement"
+      },
       "search": "Recherche :",
       "work": "Travail :",
       "selected": "sélectionné",
@@ -287,6 +301,11 @@
       "language": "langue",
       "languages": "langues"
     }
+  },
+  "foreignTag": {
+    "label": "Étrangère",
+    "title": "Organisation établie hors du Canada",
+    "description": "Cette organisation est établie dans un autre pays. Consultez chaque offre pour savoir si les personnes qui vivent au Canada peuvent postuler, et pour les détails sur le permis de travail, l’impôt et le contrat."
   },
   "sort": {
     "label": "Trier :",
@@ -961,6 +980,7 @@
         "missionStatementFr": "Énoncé de mission (français)",
         "website": "URL du site web",
         "location": "Emplacement",
+        "country": "Pays",
         "type": "Type d'organisation",
         "governance": "Forme de gouvernance",
         "sector": "Secteur",
@@ -974,7 +994,8 @@
         "bilingual": "Bilingue"
       },
       "hints": {
-        "language": "La langue dans laquelle l'organisation communique publiquement. Utilisée pour le filtrage et le jumelage."
+        "language": "La langue dans laquelle l'organisation communique publiquement. Utilisée pour le filtrage et le jumelage.",
+        "country": "Le pays où l’organisation est établie. Tout pays autre que le Canada affiche l’étiquette « Étrangère »."
       },
       "placeholders": {
         "name": "p. ex., Centraide Montréal",
@@ -987,6 +1008,7 @@
         "missionStatementFr": "Énoncé de mission en français...",
         "website": "https://exemple.org",
         "location": "Commencez à taper une ville…",
+        "selectCountry": "Non vérifié",
         "selectType": "Sélectionnez un type...",
         "selectGovernance": "Sélectionnez une forme de gouvernance...",
         "selectSector": "Sélectionnez un secteur...",
@@ -1063,6 +1085,7 @@
         "invalidGovernance": "Veuillez sélectionner une forme de gouvernance valide",
         "invalidSector": "Veuillez sélectionner un secteur valide",
         "invalidLanguage": "Veuillez sélectionner une langue publique valide",
+        "invalidCountry": "Veuillez sélectionner un pays valide",
         "invalidValues": "Une ou plusieurs valeurs sélectionnées ne sont pas reconnues",
         "tooManyValues": "Vous pouvez sélectionner au maximum 5 valeurs",
         "slug_taken": "Cet identifiant est déjà utilisé",

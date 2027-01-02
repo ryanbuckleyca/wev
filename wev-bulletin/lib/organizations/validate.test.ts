@@ -81,6 +81,23 @@ describe('validateOrgInput', () => {
   });
 });
 
+describe('country', () => {
+  it('accepts a country code, and rejects anything else', () => {
+    expect(validateOrgInput({ name: 'Org', country: 'US' })).toBeNull();
+    expect(validateOrgInput({ name: 'Org', country: '' })).toBeNull();
+    expect(validateOrgInput({ name: 'Org', country: 'Canada' })).toEqual({
+      field: 'country',
+      error: 'invalid_country',
+    });
+  });
+
+  it('leaves the saved country alone unless the update sends one', () => {
+    expect(buildOrgUpdateFields({ name: 'Org' })).not.toHaveProperty('country');
+    expect(buildOrgUpdateFields({ country: 'US' }).country).toBe('US');
+    expect(buildOrgUpdateFields({ country: null }).country).toBeNull();
+  });
+});
+
 describe('buildOrgPayload', () => {
   it('leaves ambiguous community-civic unclassified instead of remapping', () => {
     const payload = buildOrgPayload({

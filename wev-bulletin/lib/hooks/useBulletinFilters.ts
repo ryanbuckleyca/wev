@@ -25,6 +25,7 @@ import {
   type JobSortOption,
   type PostedWithinSelection,
 } from '@/lib/bulletin/job-query';
+import { ORG_BASES, type OrgBase } from '@/lib/organizations/country';
 
 type QueryStateSetter<T> = (value: T) => Promise<unknown> | void;
 
@@ -54,6 +55,8 @@ export interface BulletinFilterControls {
   setShowNonSse: QueryStateSetter<boolean>;
   showJobsWithoutSalary: boolean;
   setShowJobsWithoutSalary: QueryStateSetter<boolean>;
+  orgBase: OrgBase;
+  setOrgBase: QueryStateSetter<OrgBase>;
   postedWithin: PostedWithinSelection;
   setPostedWithin: QueryStateSetter<PostedWithinSelection>;
   filtersExpanded: boolean;
@@ -213,6 +216,10 @@ export function useBulletinFilters(
     'salary',
     parseAsBoolean.withDefault(false),
   );
+  const [orgBase, setOrgBase] = useQueryState(
+    'based',
+    parseAsStringLiteral(ORG_BASES).withDefault('all'),
+  );
   const [postedWithin, setPostedWithin] = useQueryState(
     'posted',
     parseAsStringLiteral(POSTED_WITHIN_FILTER_OPTIONS).withDefault(PRODUCT_DEFAULT_POSTED_WITHIN),
@@ -333,6 +340,7 @@ export function useBulletinFilters(
       selectedLanguages,
       showNonSse: effectiveShowNonSse,
       showJobsWithoutSalary,
+      orgBase,
       postedWithin,
     }),
     [
@@ -348,6 +356,7 @@ export function useBulletinFilters(
       selectedLanguages,
       effectiveShowNonSse,
       showJobsWithoutSalary,
+      orgBase,
       postedWithin,
     ],
   );
@@ -374,6 +383,7 @@ export function useBulletinFilters(
     selectedLanguages.length > 0 ||
     effectiveShowNonSse ||
     showJobsWithoutSalary ||
+    orgBase !== 'all' ||
     postedWithin !== PRODUCT_DEFAULT_POSTED_WITHIN;
 
   // Shared reset: clears every filter field back to its blank/empty value.
@@ -406,8 +416,9 @@ export function useBulletinFilters(
   const applyProductBaseline = useCallback(() => {
     void setShowNonSse(false);
     void setShowJobsWithoutSalary(false);
+    void setOrgBase('all');
     void setPostedWithin(PRODUCT_DEFAULT_POSTED_WITHIN);
-  }, [setShowNonSse, setShowJobsWithoutSalary, setPostedWithin]);
+  }, [setShowNonSse, setShowJobsWithoutSalary, setOrgBase, setPostedWithin]);
 
   const clearAllFilters = useCallback(() => {
     resetCommonFilters();
@@ -447,6 +458,8 @@ export function useBulletinFilters(
     setShowNonSse,
     showJobsWithoutSalary,
     setShowJobsWithoutSalary,
+    orgBase,
+    setOrgBase,
     postedWithin,
     setPostedWithin,
     filtersExpanded,

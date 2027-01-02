@@ -7,6 +7,7 @@
 
 import { BULLETIN_MAX_AGE_DAYS } from '@/lib/bulletin/constants';
 import { canonicalizeSectorId } from '@/lib/sectors';
+import { parseOrgBase, type OrgBase } from './country';
 import { resolveOrgSortBy } from './utils';
 
 /** Activity window values synced between URL, client hooks, and server. */
@@ -44,6 +45,7 @@ export interface OrgIndexParams {
   page: number;
   searchQuery: string;
   sseOnly: boolean;
+  orgBase: OrgBase;
   provinces: string[];
   municipalities: string[];
   languages: string[];
@@ -67,6 +69,7 @@ export function parseOrgIndexSearchParams(
   const searchQuery = searchParams.get('q') ?? '';
   // nonSse=true means "include non-SSE orgs"; absence means SSE-only (the default view).
   const sseOnly = searchParams.get('nonSse') !== 'true';
+  const orgBase = parseOrgBase(searchParams.get('based'));
   const requestedSortBy =
     searchParams.get('sortBy') ?? (hasMatchScores ? 'value-match-desc' : 'org-asc');
   const sortBy = resolveOrgSortBy(requestedSortBy, hasMatchScores);
@@ -92,6 +95,7 @@ export function parseOrgIndexSearchParams(
     page,
     searchQuery,
     sseOnly,
+    orgBase,
     provinces,
     municipalities,
     languages,

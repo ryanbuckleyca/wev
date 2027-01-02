@@ -12,6 +12,7 @@ import { pickOrgLocalizedText } from '@/lib/organizations/localized';
 import { computeOrgValueMatch } from '@/lib/organizations/value-match';
 import type { OrgRecord } from '@/lib/organizations/types';
 import OrgValuesMatchFooter from './OrgValuesMatchFooter';
+import ForeignTag from './ForeignTag';
 import SectorTooltip from './SectorTooltip';
 import GovernanceTooltip from './GovernanceTooltip';
 import { buttonVariants } from '@/components/ui/Button';
@@ -65,6 +66,7 @@ export default function OrganizationProfileHeader({
         <div className="flex-1">
           <div className="flex items-center gap-3 mb-6">
             <h1 className="text-3xl font-bold text-foreground">{org.name}</h1>
+            <ForeignTag country={org.country} />
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-x-6 gap-y-2 text-muted-foreground mt-4">

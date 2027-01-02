@@ -25,6 +25,7 @@ export interface OrgIndexEntry {
   location: OrgRecord['location'];
   municipality: OrgRecord['municipality'];
   province: OrgRecord['province'];
+  country: OrgRecord['country'];
   is_sse: OrgRecord['is_sse'];
   governance_subtype: OrgRecord['governance_subtype'];
   governance_category: OrgRecord['governance_category'];

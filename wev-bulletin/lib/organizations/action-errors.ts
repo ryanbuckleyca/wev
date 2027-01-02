@@ -14,6 +14,7 @@ const VALIDATION_ERROR_KEYS: Record<string, string> = {
   invalid_values: 'errors.invalidValues',
   invalid_sector: 'errors.invalidSector',
   invalid_language: 'errors.invalidLanguage',
+  invalid_country: 'errors.invalidCountry',
   too_many_values: 'errors.tooManyValues',
 };
 

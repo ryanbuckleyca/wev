@@ -36,6 +36,8 @@ export interface JobPosting {
   source?: string | null;
   organization_id?: number | null;
   organization_slug?: string | null;
+  /** The employer's country code (CA, US...); null when nobody has checked. */
+  org_country?: string | null;
   values?: string[];
   skills?: string[];
   /** Pre-resolved skill labels keyed by concept URI, injected by /api/bulletin */

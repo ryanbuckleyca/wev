@@ -34,6 +34,7 @@ function buildFetchKey(
     sortBy,
     filters.searchQuery,
     filters.showNonSse,
+    filters.orgBase,
     filters.selectedProvinces.join(','),
     filters.selectedMunicipalities.join(','),
     filters.selectedLanguages.join(','),
@@ -56,6 +57,7 @@ function buildSearchParams(
   if (filters.searchQuery) params.set('q', filters.searchQuery);
   // nonSse=true means "show non-SSE orgs" — server interprets absence as SSE-only
   if (filters.showNonSse) params.set('nonSse', 'true');
+  if (filters.orgBase !== 'all') params.set('based', filters.orgBase);
   // Activity window: only set when not default ('all')
   if (filters.activityWindow !== 'all') params.set('activity', filters.activityWindow);
   // Param names must match useOrganizationFilters URL keys and the API route's getAll() keys

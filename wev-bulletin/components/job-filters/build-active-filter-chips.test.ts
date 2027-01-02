@@ -7,6 +7,7 @@ function createInput(overrides: Partial<ActiveFilterChipInputs> = {}): ActiveFil
     postedWithin: '2-weeks',
     showNonSse: false,
     showJobsWithoutSalary: false,
+    orgBase: 'all',
     searchQuery: '',
     selectedWorkTypes: [],
     selectedProvinces: [],
@@ -22,6 +23,7 @@ function createInput(overrides: Partial<ActiveFilterChipInputs> = {}): ActiveFil
     onPostedWithinChange: vi.fn(),
     onShowNonSseChange: vi.fn(),
     onShowJobsWithoutSalaryChange: vi.fn(),
+    onOrgBaseChange: vi.fn(),
     onSearchChange: vi.fn(),
     onWorkTypesChange: vi.fn(),
     onProvincesChange: vi.fn(),
@@ -50,6 +52,17 @@ const t = (key: string) => {
 };
 
 describe('buildActiveFilterChips', () => {
+  it.each([
+    ['canadian', 'Canadian only'],
+    ['foreign', 'Foreign only'],
+  ] as const)('adds a removable chip for %s organizations', (orgBase, label) => {
+    const input = createInput({ orgBase });
+    const chips = buildActiveFilterChips(input, t);
+    expect(chips.map((chip) => chip.label)).toEqual([label]);
+    chips[0].onRemove?.();
+    expect(input.onOrgBaseChange).toHaveBeenCalledWith('all');
+  });
+
   it('builds chips in stable order with remove handlers', () => {
     const input = createInput({
       postedWithin: '1-week',

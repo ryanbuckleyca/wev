@@ -33,6 +33,7 @@ describe('buildOrgActiveFilterChips', () => {
   const baseFilters: OrganizationFilters = {
     searchQuery: '',
     showNonSse: false,
+    orgBase: 'all',
     selectedProvinces: [],
     selectedMunicipalities: [],
     selectedLanguages: [],
@@ -46,6 +47,7 @@ describe('buildOrgActiveFilterChips', () => {
   const baseChipHandlers = {
     onRemoveActivity: vi.fn(),
     onRemoveNonSse: vi.fn(),
+    onRemoveOrgBase: vi.fn(),
     onRemoveSearch: vi.fn(),
     onRemoveProvince: vi.fn(),
     onRemoveMunicipality: vi.fn(),
@@ -64,6 +66,18 @@ describe('buildOrgActiveFilterChips', () => {
     });
 
     expect(chips).toEqual([]);
+  });
+
+  it('creates a removable chip for where organizations are based', () => {
+    const onRemove = vi.fn();
+    const chips = buildOrgActiveFilterChips({
+      filters: { ...baseFilters, orgBase: 'foreign' },
+      ...baseChipHandlers,
+      onRemoveOrgBase: onRemove,
+    });
+    expect(chips.map((chip) => chip.id)).toEqual(['orgBase']);
+    chips[0].onRemove?.();
+    expect(onRemove).toHaveBeenCalledOnce();
   });
 
   it('creates a chip for activity window', () => {
@@ -184,6 +198,7 @@ describe('buildOrgActiveFilterChips', () => {
       filters: {
         searchQuery: 'test',
         showNonSse: true,
+        orgBase: 'all',
         selectedProvinces: ['Ontario'],
         selectedMunicipalities: ['Toronto'],
         selectedLanguages: ['bilingual'],

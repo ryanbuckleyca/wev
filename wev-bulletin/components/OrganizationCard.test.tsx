@@ -28,6 +28,7 @@ function makeOrg(overrides: Partial<OrgIndexEntry> = {}): OrgIndexEntry {
     location: 'City',
     municipality: null,
     province: null,
+    country: null,
     is_sse: false,
     governance_subtype: null,
     governance_category: null,
@@ -46,6 +47,15 @@ function makeOrg(overrides: Partial<OrgIndexEntry> = {}): OrgIndexEntry {
 }
 
 describe('OrganizationCard', () => {
+  it.each([
+    ['US', true],
+    ['CA', false],
+    [null, false],
+  ])('country %s: Foreign tag shown = %s', (country, shown) => {
+    render(<OrganizationCard {...baseProps} org={makeOrg({ country })} />);
+    expect(screen.queryByText('Foreign') !== null).toBe(shown);
+  });
+
   // Feature: organizations, Property 14
   it('Property 14: SSE badge renders iff is_sse is true', () => {
     fc.assert(
