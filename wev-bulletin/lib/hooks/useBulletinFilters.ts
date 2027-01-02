@@ -20,7 +20,7 @@ import { PRODUCT_DEFAULT_POSTED_WITHIN } from '@/lib/bulletin/constants';
 import { canonicalizeSourceSelection } from '@/lib/bulletin/source-brands';
 import {
   JOB_SORT_OPTIONS,
-  POSTED_WITHIN_FILTER_OPTIONS,
+  availablePostedWithinOptions,
   type BulletinFilters,
   type JobSortOption,
   type PostedWithinSelection,
@@ -222,7 +222,7 @@ export function useBulletinFilters(
   );
   const [postedWithin, setPostedWithin] = useQueryState(
     'posted',
-    parseAsStringLiteral(POSTED_WITHIN_FILTER_OPTIONS).withDefault(PRODUCT_DEFAULT_POSTED_WITHIN),
+    parseAsStringLiteral(availablePostedWithinOptions()).withDefault(PRODUCT_DEFAULT_POSTED_WITHIN),
   );
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [currentPage, setCurrentPage] = useQueryState('page', parseAsInteger.withDefault(1));

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyBulletinAgeFilter, postedWithinToDays } from './age-filter';
 import { BULLETIN_MAX_AGE_DAYS, bulletinAgeCutoffIso, bulletinToday } from './constants';
 
@@ -14,6 +14,10 @@ describe('postedWithinToDays', () => {
 });
 
 describe('applyBulletinAgeFilter', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   function makeQuery() {
     const query = {
       gte: vi.fn((_column: string, _value: string) => query),
@@ -30,6 +34,26 @@ describe('applyBulletinAgeFilter', () => {
     expect(query.gte).toHaveBeenCalledTimes(1);
     expect(query.gte.mock.calls[0]?.[0]).toBe('date_posted');
     expect(typeof query.gte.mock.calls[0]?.[1]).toBe('string');
+  });
+
+  it('drops every date limit for any when running locally', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const query = makeQuery();
+
+    expect(applyBulletinAgeFilter(query, 'any')).toBe(query);
+
+    expect(query.gte).not.toHaveBeenCalled();
+    expect(query.or).not.toHaveBeenCalled();
+  });
+
+  it('keeps the date limits for any on a deployed site', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const query = makeQuery();
+
+    applyBulletinAgeFilter(query, 'any');
+
+    expect(query.gte).toHaveBeenCalledTimes(1);
+    expect(query.or).toHaveBeenCalledTimes(1);
   });
 
   it('keeps jobs posted any time on the cutoff day, like the publisher', () => {

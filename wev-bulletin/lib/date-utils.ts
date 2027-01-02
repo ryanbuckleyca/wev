@@ -21,9 +21,9 @@ export function parseDateString(raw: string): Date {
 
 /**
  * Parse a date string to a millisecond timestamp.
- * Returns NaN if the string is unparseable — callers in sort comparisons
+ * Returns NaN if the string is missing or unparseable — callers in sort comparisons
  * should guard against NaN to avoid unpredictable ordering.
  */
-export function parseDateMs(raw: string): number {
-  return parseDateString(raw).getTime();
+export function parseDateMs(raw: string | null): number {
+  return raw ? parseDateString(raw).getTime() : Number.NaN;
 }

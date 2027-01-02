@@ -112,12 +112,14 @@ export default function JobCard({
         : places.length === 1
           ? placeLabel(places[0])
           : job.location || t('jobCard.remote');
+    const summary = `${job.organization} - ${title} • ${location}`;
+    if (!job.date_posted) return summary;
     const dateStr = parseDateString(job.date_posted).toLocaleDateString(dateLocale, {
       month: 'short',
       day: 'numeric',
       timeZone: 'America/New_York',
     });
-    return `${job.organization} - ${title} • ${location} • ${dateStr}`;
+    return `${summary} • ${dateStr}`;
   }, [dateLocale, job, t]);
 
   const formatDate = useCallback(

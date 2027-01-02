@@ -29,11 +29,3 @@ export const postedWithinChipOptions: Record<PostedWithinOption, PostedWithinLab
     fallbackShort: '1 mo',
   },
 };
-
-export const postedWithinButtonValues: readonly PostedWithinValue[] = [
-  '1-week',
-  '2-weeks',
-  '3-weeks',
-  '1-month',
-  'any',
-];
