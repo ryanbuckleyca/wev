@@ -17,6 +17,7 @@ import { expandSourceFilterSelection } from './source-brands';
 import { expandSectorFilterIds } from '@/lib/sectors';
 import { MATCHED_JOB_VALUES_COLUMN, withMatchedJobValues } from '@/lib/jobs/employer-values';
 import { CACHE_DATABASE } from '@/lib/supabase/cache-database';
+import { fetchAllPagedRows } from '@/lib/supabase/fetch-all-rows';
 import type { OrgBase } from '@/lib/organizations/country';
 
 // Re-exported for callers that historically imported these from server-data.
@@ -91,25 +92,28 @@ export const BULLETIN_FACET_SELECT =
 /**
  * Facet rows for the current search/age window.
  * Intentionally omits SSE/salary/work/language filters so multi-select options stay visible.
+ * Paged, since one response stops at 1,000 rows and would drop options.
  */
 export async function fetchBulletinFacetRows(
   supabase: any,
   vectorColumn: string,
   opts: { searchQuery: string; postedWithin: string },
 ): Promise<any[]> {
-  let query = supabase.from('matched_jobs').select(BULLETIN_FACET_SELECT);
-  query = applySearchFilter(query, vectorColumn, opts.searchQuery);
-  query = applyBulletinAgeFilter(query, opts.postedWithin);
+  return fetchAllPagedRows<any>(async (from, to) => {
+    let query = supabase.from('matched_jobs').select(BULLETIN_FACET_SELECT);
+    query = applySearchFilter(query, vectorColumn, opts.searchQuery);
+    query = applyBulletinAgeFilter(query, opts.postedWithin);
 
-  const { data, error } = await query.limit(5000);
-  if (error) {
-    throwBulletinQueryError(error, {
-      searchQuery: opts.searchQuery,
-      searchColumn: vectorColumn,
-    });
-  }
+    const { data, error } = await query.order('id', { ascending: true }).range(from, to);
+    if (error) {
+      throwBulletinQueryError(error, {
+        searchQuery: opts.searchQuery,
+        searchColumn: vectorColumn,
+      });
+    }
 
-  return data ?? [];
+    return { data, error: null };
+  });
 }
 
 function applyNonFacetFilters(query: any, input: BulletinQueryInput) {
@@ -186,7 +190,7 @@ export async function fetchBulletinQueryPayload(
 
     switch (input.sortBy) {
       case 'date-asc':
-        query = query.order('date_posted', { ascending: true });
+        query = query.order('date_posted', { ascending: true, nullsFirst: false });
         break;
       case 'match-desc':
         query = query.order('match_score', { ascending: false });
@@ -211,7 +215,7 @@ export async function fetchBulletinQueryPayload(
         break;
       case 'date-desc':
       default:
-        query = query.order('date_posted', { ascending: false });
+        query = query.order('date_posted', { ascending: false, nullsFirst: false });
         break;
     }
 

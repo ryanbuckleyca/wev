@@ -1,6 +1,32 @@
-import { describe, it, expect } from 'vitest';
-import { filterJobs, sortJobs, type BulletinFilters, type JobSortOption } from './job-query';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import {
+  availablePostedWithinOptions,
+  filterJobs,
+  sortJobs,
+  type BulletinFilters,
+  type JobSortOption,
+} from './job-query';
 import type { JobPosting, JobMatchData } from '@/lib/supabase';
+
+describe('availablePostedWithinOptions', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('offers any only when running locally', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(availablePostedWithinOptions()).toEqual([
+      '1-week',
+      '2-weeks',
+      '3-weeks',
+      '1-month',
+      '6-weeks',
+    ]);
+
+    vi.stubEnv('NODE_ENV', 'development');
+    expect(availablePostedWithinOptions()).toContain('any');
+  });
+});
 
 describe('job-query', () => {
   const mockJobs: JobPosting[] = [
@@ -224,6 +250,12 @@ describe('job-query', () => {
       expect(sorted[0].id).toBe('1');
       const sortedAsc = sortJobs(mockJobs, 'date-asc', matchData);
       expect(sortedAsc[0].id).toBe('2');
+    });
+
+    it('puts jobs with no date last in both directions', () => {
+      const jobs = [{ ...mockJobs[0], id: 'undated', date_posted: null }, ...mockJobs];
+      expect(sortJobs(jobs, 'date-desc', matchData).at(-1)?.id).toBe('undated');
+      expect(sortJobs(jobs, 'date-asc', matchData).at(-1)?.id).toBe('undated');
     });
 
     it('sorts by match scores', () => {

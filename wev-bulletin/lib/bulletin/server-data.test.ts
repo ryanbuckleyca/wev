@@ -9,6 +9,7 @@ import {
   fetchServerMatchData,
   fetchServerBookmarks,
   fetchServerProfile,
+  fetchBulletinFacetRows,
   fetchBulletinQueryPayload,
   fetchServerBulletinJobs,
 } from './server-data';
@@ -122,6 +123,27 @@ describe('server-data', () => {
       const result = await fetchBulletinQueryPayload(defaultInput);
       expect(result).toHaveProperty('jobs');
       expect(result).toHaveProperty('total');
+    });
+
+    it('reads filter options past the 1,000-row response cap', async () => {
+      const page = Array.from({ length: 1000 }, () => ({ organization: 'First page' }));
+      const query: any = { select: () => query, gte: () => query, or: () => query };
+      query.order = vi.fn(() => query);
+      query.range = vi.fn((from: number) =>
+        Promise.resolve({
+          data: from === 0 ? page : [{ organization: 'Second page' }],
+          error: null,
+        }),
+      );
+
+      const rows = await fetchBulletinFacetRows({ from: () => query }, 'fts_en', {
+        searchQuery: '',
+        postedWithin: '1-month',
+      });
+
+      expect(rows).toHaveLength(1001);
+      expect(rows.at(-1)).toEqual({ organization: 'Second page' });
+      expect(query.order).toHaveBeenCalledWith('id', { ascending: true });
     });
 
     it('applies filters and search', async () => {

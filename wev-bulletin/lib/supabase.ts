@@ -24,7 +24,8 @@ export interface JobPosting {
   location_provinces?: (string | null)[] | null;
   location_links?: (string | null)[] | null;
   work_type: 'remote' | 'hybrid' | 'office';
-  date_posted: string;
+  /** Null when the source gave no date; the board then hides the job, except in local all-time view. */
+  date_posted: string | null;
   close_date: string | null;
   wage: string | null;
   listing_url: string;

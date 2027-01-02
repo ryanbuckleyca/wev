@@ -3,7 +3,7 @@ import { jobNeededLanguage } from '@/lib/bulletin/job-language';
 import type { JobMatchData, JobPosting } from '@/lib/supabase';
 import { toAnnual } from '@/lib/compensation/helpers';
 import { parseDateMs } from '@/lib/date-utils';
-import { POSTED_WITHIN_DAYS } from './constants';
+import { POSTED_WITHIN_DAYS, allTimeJobsAllowed } from './constants';
 import { jobPlaces } from './job-places';
 import { matchesSourceSelection } from './source-brands';
 
@@ -12,10 +12,16 @@ export const POSTED_WITHIN_FILTER_OPTIONS = [
   '2-weeks',
   '3-weeks',
   '1-month',
+  '6-weeks',
   'any',
 ] as const;
 
 export type PostedWithinSelection = (typeof POSTED_WITHIN_FILTER_OPTIONS)[number];
+
+/** The choices this site offers: "Any" only when running locally. */
+export function availablePostedWithinOptions(): PostedWithinSelection[] {
+  return POSTED_WITHIN_FILTER_OPTIONS.filter((value) => value !== 'any' || allTimeJobsAllowed());
+}
 
 export const JOB_SORT_OPTIONS = [
   'date-desc',
@@ -136,6 +142,8 @@ export function sortJobs(
   if (jobs.length === 0) return jobs;
 
   const needsDate = sortBy === 'date-desc' || sortBy === 'date-asc';
+  // Jobs with no date go last either way.
+  const dateFallback = sortBy === 'date-asc' ? Number.MAX_SAFE_INTEGER : Number.MIN_SAFE_INTEGER;
   const needsSalary = sortBy === 'salary-desc' || sortBy === 'salary-asc';
   const salaryFallback = sortBy === 'salary-asc' ? Number.POSITIVE_INFINITY : -1;
 
@@ -143,7 +151,7 @@ export function sortJobs(
   // happens in O(N) rather than O(N log N) comparisons.
   const sortKeys = jobs.map((job) => ({
     job,
-    postedMs: needsDate ? parseDateMs(job.date_posted) : 0,
+    postedMs: needsDate && job.date_posted ? parseDateMs(job.date_posted) : dateFallback,
     annualSortValue: needsSalary ? getAnnualSortValue(job, salaryFallback) : 0,
     match: matchData.get(job.id),
   }));

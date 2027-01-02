@@ -78,13 +78,15 @@ export default function JobCardDetails({ job, locale, t, formatDate }: JobCardDe
           <br />
         </div>
       )}
-      <div className="job-detail-line">
-        <span className="job-label">{t('jobCard.when')} </span>
-        <span className="job-value">
-          {t('jobCard.posted')} {formatDate(job.date_posted)}
-        </span>
-        <br />
-      </div>
+      {job.date_posted && (
+        <div className="job-detail-line">
+          <span className="job-label">{t('jobCard.when')} </span>
+          <span className="job-value">
+            {t('jobCard.posted')} {formatDate(job.date_posted)}
+          </span>
+          <br />
+        </div>
+      )}
       <div className="job-detail-line">
         {(() => {
           const compensationDisplay = formatCompensation(job, locale, {

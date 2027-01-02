@@ -1,7 +1,15 @@
 /** Product default posted window (URL/API/SSR/Clear/Suggested). */
 export const PRODUCT_DEFAULT_POSTED_WITHIN = '2-weeks' as const;
 
-/** Hard ceiling: jobs older than this never appear, regardless of postedWithin. */
+/**
+ * Whether "Any" (jobs from all time, closed ones too) is offered. Only under
+ * `next dev`, on a developer's own computer; deployed sites are production builds.
+ */
+export function allTimeJobsAllowed(): boolean {
+  return process.env.NODE_ENV === 'development';
+}
+
+/** Hard ceiling: jobs older than this never appear, except under {@link allTimeJobsAllowed}. */
 export const BULLETIN_MAX_AGE_DAYS = 42;
 
 /**
@@ -14,6 +22,7 @@ export const POSTED_WITHIN_DAYS = {
   '2-weeks': 14,
   '3-weeks': 21,
   '1-month': 28,
+  '6-weeks': BULLETIN_MAX_AGE_DAYS,
 } as const;
 
 export const PRODUCT_DEFAULT_POSTED_WITHIN_DAYS = POSTED_WITHIN_DAYS[PRODUCT_DEFAULT_POSTED_WITHIN];

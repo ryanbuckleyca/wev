@@ -1,6 +1,7 @@
 import {
   BULLETIN_MAX_AGE_DAYS,
   POSTED_WITHIN_DAYS,
+  allTimeJobsAllowed,
   bulletinAgeCutoffIso,
   bulletinToday,
 } from './constants';
@@ -30,12 +31,18 @@ export function applyOpenJobsFilter(query: any) {
   return query.or(`close_date.is.null,close_date.gte.${bulletinToday()}`);
 }
 
-/** Open jobs only, under the {@link BULLETIN_MAX_AGE_DAYS} ceiling + optional tighter postedWithin window. */
+/**
+ * Open jobs only, under the {@link BULLETIN_MAX_AGE_DAYS} ceiling + optional tighter postedWithin window.
+ * Running locally, `'any'` means all time: no ceiling, and closed jobs stay in.
+ */
 export function applyBulletinAgeFilter(query: any, postedWithin: string) {
+  if (postedWithin === 'any' && allTimeJobsAllowed()) return query;
+
   query = applyOpenJobsFilter(query).gte('date_posted', bulletinAgeCutoffIso());
 
   const postedWithinDays = postedWithinToDays(postedWithin);
-  if (postedWithinDays != null) {
+  // The widest window is the ceiling itself, already applied by whole day above.
+  if (postedWithinDays != null && postedWithinDays < BULLETIN_MAX_AGE_DAYS) {
     query = query.gte('date_posted', daysAgoIso(postedWithinDays));
   }
   return query;

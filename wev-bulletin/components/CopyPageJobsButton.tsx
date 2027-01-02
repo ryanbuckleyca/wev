@@ -62,7 +62,9 @@ function formatJobsAsText(
         `${t('jobCard.what')} ${job.job_title}`,
         `${t('jobCard.where')} ${jobWhere(job) || t('jobCard.nA')}`,
         ...(job.summary ? [`${t('jobCard.why')} ${job.summary}`] : []),
-        `${t('jobCard.when')} ${t('jobCard.posted')} ${formatDate(job.date_posted, locale)}`,
+        ...(job.date_posted
+          ? [`${t('jobCard.when')} ${t('jobCard.posted')} ${formatDate(job.date_posted, locale)}`]
+          : []),
         `${t('jobCard.howMuch')} ${formatHowMuch(job, t, locale)}`,
       ];
       return lines.join('\n');
@@ -93,7 +95,11 @@ function formatJobsAsHTML(
         `<b>${t('jobCard.what')}</b> ${what}`,
         `<b>${t('jobCard.where')}</b> ${escapeHtml(jobWhere(job) || t('jobCard.nA'))}`,
         ...(job.summary ? [`<b>${t('jobCard.why')}</b> ${escapeHtml(job.summary)}`] : []),
-        `<b>${t('jobCard.when')}</b> ${t('jobCard.posted')} ${escapeHtml(formatDate(job.date_posted, locale))}`,
+        ...(job.date_posted
+          ? [
+              `<b>${t('jobCard.when')}</b> ${t('jobCard.posted')} ${escapeHtml(formatDate(job.date_posted, locale))}`,
+            ]
+          : []),
         `<b>${t('jobCard.howMuch')}</b> ${escapeHtml(formatHowMuch(job, t, locale))}`,
       ];
       return lines.join('<br>');

@@ -12,6 +12,7 @@ import {
   toggleProvinceSelection,
   toggleSelection,
 } from '@/lib/bulletin/filter-options';
+import { availablePostedWithinOptions } from '@/lib/bulletin/job-query';
 import {
   buildJobLanguageOptions,
   getJobLanguageLabel,
@@ -24,11 +25,7 @@ import { WORK_TYPES, normalizeWorkTypes, type WorkType } from '@/lib/work-types'
 import type { JobFiltersProps } from './types';
 import { useBulletinFilterContext } from '@/contexts/BulletinFilterContext';
 import { buildActiveFilterChips } from './build-active-filter-chips';
-import {
-  postedWithinButtonValues,
-  postedWithinChipOptions,
-  type PostedWithinOption,
-} from './posted-within-options';
+import { postedWithinChipOptions } from './posted-within-options';
 
 const EMPTY_WORK_TYPES: WorkType[] = [];
 
@@ -348,12 +345,12 @@ export function useJobFiltersModel({
 
   const postedWithinOptions = useMemo(
     () =>
-      postedWithinButtonValues.map((value) => ({
+      availablePostedWithinOptions().map((value) => ({
         value,
         label:
           value === 'any'
             ? t('filters.postedWithin.options.any')
-            : t(postedWithinChipOptions[value as PostedWithinOption].fullKey),
+            : t(postedWithinChipOptions[value].fullKey),
       })),
     [t],
   );

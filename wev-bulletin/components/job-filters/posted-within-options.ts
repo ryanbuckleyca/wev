@@ -1,4 +1,4 @@
-export type PostedWithinOption = '1-week' | '2-weeks' | '3-weeks' | '1-month';
+export type PostedWithinOption = '1-week' | '2-weeks' | '3-weeks' | '1-month' | '6-weeks';
 export type PostedWithinValue = PostedWithinOption | 'any';
 
 export type PostedWithinLabel = {
@@ -28,12 +28,9 @@ export const postedWithinChipOptions: Record<PostedWithinOption, PostedWithinLab
     shortKey: 'filters.postedWithin.short.1Month',
     fallbackShort: '1 mo',
   },
+  '6-weeks': {
+    fullKey: 'filters.postedWithin.options.6Weeks',
+    shortKey: 'filters.postedWithin.short.6Weeks',
+    fallbackShort: '6 wks',
+  },
 };
-
-export const postedWithinButtonValues: readonly PostedWithinValue[] = [
-  '1-week',
-  '2-weeks',
-  '3-weeks',
-  '1-month',
-  'any',
-];

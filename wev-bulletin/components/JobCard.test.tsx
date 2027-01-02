@@ -71,6 +71,12 @@ function renderJobCard(overrides: Partial<Parameters<typeof JobCard>[0]> = {}) {
 }
 
 describe('JobCard', () => {
+  it('leaves out the posting date when the job has none', () => {
+    renderJobCard({ job: { ...defaultJob, date_posted: null } });
+    expect(screen.getByText('Software Engineer')).toBeInTheDocument();
+    expect(screen.queryByText(/Posted:/)).not.toBeInTheDocument();
+  });
+
   it('tags a job at an organization outside Canada', () => {
     renderJobCard({ job: { ...defaultJob, org_country: 'US' } });
     expect(screen.getByText('Foreign')).toBeInTheDocument();
